@@ -1,211 +1,182 @@
 # Raid Review
 
-Performance tracking tool for a WoW mythic raid guild. Officers paste a WarcraftLogs report link; the app fetches fights, deaths (first 2 per pull), and defensive/HP-pot usage automatically. Browse a dashboard, per-raider views, and deep-linked tool-check tables.
+Performance tracking tool for a WoW mythic raid guild (MyGuild). Officers paste a WarcraftLogs report link; the app fetches fights, deaths (first 2 per pull), and defensive/HP-pot usage automatically.
+
+**Live app:** https://myguild-raidreview.azurewebsites.net  
+**Login:** shared officer password in `.env` → `APP_PASSWORD`
+
+> **Migration in progress:** currently hosted on Azure App Service + Azure PostgreSQL. Moving to GCP.
 
 ---
 
-## Pre-flight checklist — complete in order before running anything
+## Stack
 
-### Tools to install
-
-- [ ] **Python 3.11+**
-      [python.org/downloads](https://www.python.org/downloads/) — verify with `python3 --version`
-
-- [ ] **Git**
-      [git-scm.com/downloads](https://git-scm.com/downloads) — verify with `git --version`
-
-- [ ] **Azure CLI**
-      [learn.microsoft.com/cli/azure/install-azure-cli](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli) — verify with `az --version`
-      Bicep support ships with `az` and auto-installs on first use. You can also pre-install it with `az bicep install`.
-
-### Accounts and credentials
-
-- [ ] **Azure subscription access**
-      Log in: `az login`
-      Set the correct subscription: `az account set --subscription <subscription-id>`
-
-- [ ] **WarcraftLogs API client**
-  1. Log in to [www.warcraftlogs.com](https://www.warcraftlogs.com)
-  2. Go to [warcraftlogs.com/api/clients](https://www.warcraftlogs.com/api/clients)
-  3. Create a new client. The redirect URI can be anything (e.g. `http://localhost`) — it is not used.
-  4. Note the **Client ID** and **Client Secret** — you will need them in `.env`.
+- **Backend:** FastAPI + Jinja2 (server-rendered, no frontend build step)
+- **Styling:** Bootstrap 5 CDN, vanilla JS
+- **Database:** PostgreSQL (Azure Flexible Server B1ms, North Europe)
+- **Hosting:** Azure App Service Basic B1 Linux, North Europe — resource group `rg-raidreview`
+- **Migrations:** Alembic — 8 migrations applied (001–008)
+- **Data source:** WarcraftLogs v2 GraphQL API (OAuth2 client credentials)
 
 ---
 
-## Local development setup (Step 1)
+## Local development
 
 ```bash
-# 1. Enter the project folder
-cd raid-review-app
-
-# 2. Create and activate a virtual environment
+cd /Users/rombardi/raid-review-app
 python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-
-# 3. Install dependencies
 pip install -r requirements.txt
 
-# 4. Create your .env from the example
-cp .env.example .env
-# Edit .env — fill in DATABASE_URL, WCL_CLIENT_ID, WCL_CLIENT_SECRET, SECRET_KEY, APP_PASSWORD
+# Start dev server (nohup keeps it running in background)
+nohup .venv/bin/uvicorn app.main:app --reload --port 8000 > /tmp/raidreview-dev.log 2>&1 &
 ```
 
-Generate a SECRET_KEY:
+- Open http://localhost:8000
+- Connects directly to the live Azure PostgreSQL DB (firewall rule in place for local IP `31.209.42.65`)
+- Check logs: `tail -f /tmp/raidreview-dev.log`
+- Kill server: `pkill -f "uvicorn app.main:app"`
+
+**Important:** use `.venv/bin/python` directly — `source .venv/bin/activate && python` does not work in non-interactive shells.
+
+### Run against live DB via script
 
 ```bash
-python -c "import secrets; print(secrets.token_hex(32))"
+cd /Users/rombardi/raid-review-app
+.venv/bin/python - <<'EOF'
+# your script here
+EOF
 ```
 
 ---
 
-## Deploy the database — Azure PostgreSQL (Step 2)
-
-Find your current public IP:
+## Deploy to Azure
 
 ```bash
-curl -s https://api.ipify.org
-```
+cd /Users/rombardi/raid-review-app
+zip -r /tmp/raidreview.zip . \
+  --exclude "*.venv/*" --exclude "*__pycache__*" \
+  --exclude "*.pytest_cache*" --exclude ".env" \
+  --exclude "*.pyc" --exclude "*.git*" -q
 
-Create a resource group if you don't have one:
-
-```bash
-az group create --name rg-raidreview --location swedencentral
-```
-
-Deploy PostgreSQL (replace values):
-
-```bash
-az deployment group create \
+az webapp deploy \
+  --name myguild-raidreview \
   --resource-group rg-raidreview \
-  --template-file infra/db.bicep \
-  --parameters suffix=YOUR_SUFFIX \
-               dbAdminPassword='YourSecureP@ssw0rd!' \
-               localIpAddress=$(curl -s https://api.ipify.org)
+  --src-path /tmp/raidreview.zip \
+  --type zip
 ```
 
-The deployment output includes `serverFqdn` and a ready-to-paste `connectionString`.
-Copy the `connectionString` value into `DATABASE_URL` in your `.env`.
-
-> **Note:** The database takes 3–5 minutes to provision.
+Migrations run automatically when applied locally — local dev connects directly to Azure PostgreSQL. No separate migration step on deploy.
 
 ---
 
-## Create the schema (Step 3)
+## Migrations
+
+Current chain: `001 → 002 → 003 → 004 → 005 → 006 → 007 → 008`
+
+Next migration: `009_*.py` with `down_revision = "008"`
+
+Apply locally (hits live Azure DB):
 
 ```bash
 alembic upgrade head
 ```
 
-Verify tables were created by connecting to the database with `psql`, Azure Data Studio, or DBeaver.
-
 ---
 
-## Run locally (Steps 4–9)
-
-```bash
-uvicorn app.main:app --reload --port 8000
-```
-
-Open [http://localhost:8000](http://localhost:8000) and log in with the `APP_PASSWORD` from `.env`.
-
-**Ingest a real report:** go to `/ingest`, paste a WarcraftLogs URL, and click "Fetch & ingest".
-
----
-
-## Run the test suite
+## Tests
 
 ```bash
 pytest -v
 ```
 
-Tests use an in-memory SQLite database and mock the WCL API client — no live database or credentials needed.
+Uses in-memory SQLite and mocks the WCL API — no live DB or credentials needed.
 
 ---
 
-## Deploy to Azure App Service (Step 10)
+## Design decisions and WCL quirks
 
-Once the app works locally, deploy it:
+These are non-obvious and will burn you if ignored.
 
-```bash
-az deployment group create \
-  --resource-group rg-raidreview \
-  --template-file infra/app.bicep \
-  --parameters suffix=YOUR_SUFFIX \
-               databaseUrl='postgresql://...' \
-               wclClientId='...' \
-               wclClientSecret='...' \
-               secretKey='...' \
-               appPassword='...'
-```
+**Deaths**
+- Deaths are fetched via `dataType: DamageTaken` with `overkill > 0` — NOT `dataType: Deaths` (that returns `ability_id=0` and is useless).
+- Only the **first 2 unique raiders** per pull are stored. Everything after the 2nd death (defensives, pots, further deaths) is discarded — the 2-death cutoff is calculated from raw WCL events, not the stored deaths.
+- A raider can only appear once per pull in the deaths table (dedup on raider+pull).
+- `Death.last_hits` stores a JSON array of up to 3 `DamageTaken` events (amount > 0) before the killing blow, in chronological order. Last entry is the killing blow. Fetched with `target.type = 'Player'` — do NOT add `amount > 0` to the WCL filter, that is invalid syntax and silently returns 0 events.
 
-Then deploy the app code:
+**Multi-fight WCL fetch**
+- The WCL API with multiple `fightIDs` stops pagination at the first fight's boundary. You must fetch **one fight at a time** and merge results. See `fetch_damage_taken_for_fights` in `app/services/wcl.py`.
 
-```bash
-az webapp up \
-  --name app-raidreview-YOUR_SUFFIX \
-  --resource-group rg-raidreview \
-  --runtime PYTHON:3.11
-```
+**Ability data types**
+- Defensive CDs: `dataType: Casts`
+- HP pots / healthstones: `dataType: Healing` (not Casts — they register as heal events)
+- Passive procs (Cheat Death, Cauterize, Protective Light): `dataType: Buffs`, filter `type = 'applybuff'`
 
-**Important:** After deployment, add the App Service's outbound IPs to the PostgreSQL firewall:
+**Wipe-wipe detection**
+- 5+ player deaths within 3 seconds → each of those deaths is flagged `is_wipe_wipe=True` on the `Death` row. Deaths before the cluster still count toward the 2-death limit. Requires re-ingest to apply.
 
-```bash
-# Get outbound IPs
-az webapp show --name app-raidreview-YOUR_SUFFIX --resource-group rg-raidreview \
-  --query outboundIpAddresses -o tsv
+**Tiers**
+- Auto-created from WCL zone ID/name on first ingest. Every ingest sets `is_current=True` on the ingested tier — no manual step needed when a new season starts.
 
-# Add each IP as a firewall rule on the PostgreSQL server
-az postgres flexible-server firewall-rule create \
-  --resource-group rg-raidreview \
-  --name pgserver-raidreview-YOUR_SUFFIX \
-  --rule-name AllowAppService1 \
-  --start-ip-address <IP> --end-ip-address <IP>
-```
-
-Run migrations against the production database:
-
-```bash
-DATABASE_URL='postgresql://...' alembic upgrade head
-```
+**Role/spec detection**
+- Auto-detected from the WCL actor `icon` field (e.g. `"Warrior-Protection"` → tank).
 
 ---
 
-## Adding HP pot ability IDs
+## Adding a tracked ability
 
-The default list seeds Healthstone (ID 5512) but does NOT include current-expansion health potion IDs, which change every major patch. To add more:
+1. Insert into live DB:
 
-1. Find the spell ID on [wowhead.com](https://www.wowhead.com) or from a WCL log.
-2. Insert a row directly:
-   ```sql
-   INSERT INTO tracked_abilities (ability_id, ability_name, category)
-   VALUES (12345, 'Potion of the Dying Dawn', 'hp_pot');
-   ```
-   Or simply add it to the `_DEFAULT_ABILITIES` list in `app/main.py` and delete the `tracked_abilities` table rows to trigger a re-seed on next startup.
+```python
+from app.database import SessionLocal
+from app.models import TrackedAbility
+db = SessionLocal()
+db.add(TrackedAbility(
+    ability_id=12345,
+    ability_name="Name",
+    category="defensive_cd",   # or "hp_pot"
+    wcl_data_type="cast",      # or "heal" or "buff"
+    spec_filter=None           # or "Fury,Arms" etc.
+))
+db.commit()
+```
+
+2. Also add to `_DEFAULT_ABILITIES` in `app/main.py` for fresh deployments:
+   - 3-tuple `(id, name, category)` — standard cast defensives
+   - 4-tuple `(id, name, category, spec_filter)` — spec-filtered
+   - 5-tuple `(id, name, category, spec_filter, wcl_data_type)` — buff/heal types
+
+3. Re-deploy after code changes.
+4. Existing ingested reports will NOT pick up new abilities — must re-ingest.
+
+**Do not re-add:** Netherwalk (removed from game), Anti-Magic Zone and Darkness (raid externals, not personal), Flash Heal (replaced by Protective Light buff tracking).
 
 ---
 
-## Data model summary
+## Data model
 
-| Table               | Purpose                                                                                   |
-| ------------------- | ----------------------------------------------------------------------------------------- |
-| `tiers`             | One row per WCL zone (auto-created on ingest). Set `is_current=true` for the active tier. |
-| `raiders`           | One row per player. Class auto-detected from WCL; role/spec set manually in the UI.       |
-| `reports`           | One row per ingested WCL report code. Never overwritten.                                  |
-| `fights`            | One row per mythic boss attempt in a report.                                              |
-| `deaths`            | First 2 deaths per fight only. Cascade deaths (3+) are discarded at ingestion time.       |
-| `cast_events`       | Every cast of a tracked ability (defensive CD or HP pot) per fight.                       |
-| `tracked_abilities` | Configurable list of ability IDs the ingestion pipeline watches.                          |
-| `raider_notes`      | Officer comments and focus areas. Never touched by ingestion.                             |
-| `raider_status`     | 🟢/🟡/🔴 per raider. Never set automatically.                                             |
+| Table               | Purpose |
+| ------------------- | ------- |
+| `tiers`             | One per WCL zone. `is_current` drives default dashboard queries; auto-promoted on every ingest. |
+| `raiders`           | One per player. Class/spec/role auto-set from WCL. `is_active=False` hides from dashboard without deleting data. |
+| `reports`           | One per WCL report code. Re-ingest supported via force checkbox on `/ingest`. |
+| `fights`            | One per mythic boss attempt (difficulty=5). |
+| `deaths`            | First 2 unique raiders per pull. `ability_id` links to Wowhead. `last_hits` JSON stores up to 3 prior hits. `is_wipe_wipe` flags cascade deaths. |
+| `cast_events`       | Defensive CDs (cast/buff) and HP pots (heal) per fight, with `heal_amount` for pots. |
+| `tracked_abilities` | Configurable list. `wcl_data_type` = cast\|heal\|buff. Optional `spec_filter` (comma-separated). |
+| `raider_notes`      | Officer comments and improvement notes. Never touched by ingestion. |
+| `raider_status`     | Per-raider status indicator. Never set automatically. |
 
 ---
 
-## Cost estimate (Azure, monthly)
+## Azure infrastructure
 
-| Resource                   | SKU              | ~USD/month |
-| -------------------------- | ---------------- | ---------- |
-| App Service                | Basic B1 (Linux) | ~$13       |
-| PostgreSQL Flexible Server | Burstable B1ms   | ~$12       |
-| **Total**                  |                  | **~$25**   |
+| Resource | Name | SKU | Region |
+| -------- | ---- | --- | ------ |
+| App Service | `myguild-raidreview` | Basic B1 Linux | North Europe |
+| PostgreSQL | `pgserver-raidreview-raidneu1` | Flexible Server B1ms | North Europe |
+| Resource group | `rg-raidreview` | — | Sweden Central |
 
-Both are always-on dedicated instances — no spin-down or weekly pausing.
+- Subscription: Coruscant 2.0
+- DB: `raidreview`, admin: `pgadmin`
+- IaC: `infra/db.bicep` (DB), `infra/app.bicep` (App Service)
+- Monthly cost: ~$25 USD (App Service ~$13 + PostgreSQL ~$12)
