@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Tiers — Raid Review{% endblock %}
+
+{% block content %}
+<h2 class="mb-3">Tiers</h2>
+<p class="text-muted">
+  Tiers are created automatically when a new WCL zone is ingested.
+  Use "Set as current" to tell the app which tier to show on the dashboard.
+</p>
+
+{% if not tiers %}
+<div class="alert alert-info">No tiers yet. Ingest a report to create the first tier automatically.</div>
+{% else %}
+<div class="table-responsive">
+  <table class="table table-hover align-middle">
+    <thead class="table-dark">
+      <tr>
+        <th>Name (WCL Zone)</th>
+        <th class="text-center">Current?</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for tier in tiers %}
+    <tr>
+      <td>
+        {{ tier.name }}
+        <span class="text-muted small">(zone {{ tier.wcl_zone_id }})</span>
+      </td>
+      <td class="text-center">
+        {% if tier.is_current %}
+          <span class="badge bg-success">Active</span>
+        {% else %}
+          <span class="badge bg-secondary">—</span>
+        {% endif %}
+      </td>
+      <td>
+        {% if not tier.is_current %}
+        <form method="post" action="/tiers/{{ tier.id }}/set-current" class="d-inline">
+          <button type="submit" class="btn btn-sm btn-outline-primary">Set as current</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

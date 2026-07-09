@@ -1,0 +1,165 @@
+"""Step 4-5 tests: ingestion logic, death capping, and cast event filtering."""
+import json
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from app.models import CastEvent, Death, Fight, Raider, Report, Tier, TrackedAbility
+from app.routers.ingest import run_ingestion
+
+FIXTURES = json.loads((Path(__file__).parent / "fixtures" / "sample_report.json").read_text())
+
+
+def _make_wcl_mock(report_key="report_metadata", deaths_key="deaths_all_fights", casts_key="casts_all_fights"):
+    mock = MagicMock()
+    mock.fetch_report.return_value = FIXTURES[report_key]
+    mock.fetch_all_deaths.return_value = FIXTURES[deaths_key]["reportData"]["report"]["events"]["data"]
+    mock.fetch_all_casts.return_value = FIXTURES[casts_key]["reportData"]["report"]["events"]["data"]
+    return mock
+
+
+def _seed_tracked_abilities(db):
+    db.add_all([
+        TrackedAbility(ability_id=45438, ability_name="Ice Block",        category="defensive_cd"),
+        TrackedAbility(ability_id=642,   ability_name="Divine Shield",    category="defensive_cd"),
+        TrackedAbility(ability_id=31224, ability_name="Cloak of Shadows", category="defensive_cd"),
+        TrackedAbility(ability_id=5512,  ability_name="Healthstone",      category="hp_pot"),
+    ])
+    db.flush()
+
+
+@patch("app.routers.ingest.WCLClient")
+def test_ingestion_creates_report_and_fights(MockWCL, db):
+    MockWCL.return_value = _make_wcl_mock()
+    _seed_tracked_abilities(db)
+
+    report = run_ingestion("https://www.warcraftlogs.com/reports/ABCDEFGH12345678", db)
+
+    assert report.wcl_code == "ABCDEFGH12345678"
+    assert db.query(Tier).count() == 1
+    assert db.query(Fight).count() == 3   # 3 mythic fights in the fixture
+    assert db.query(Report).count() == 1
+
+
+@patch("app.routers.ingest.WCLClient")
+def test_death_capping_max_2_per_fight(MockWCL, db):
+    """Fight 1 has 3 deaths in the fixture; only 2 should be stored."""
+    MockWCL.return_value = _make_wcl_mock()
+    _seed_tracked_abilities(db)
+
+    run_ingestion("ABCDEFGH12345678", db)
+
+    fight1 = db.query(Fight).filter(Fight.wcl_fight_id == 1).first()
+    deaths_fight1 = db.query(Death).filter(Death.fight_id == fight1.id).count()
+    assert deaths_fight1 == 2, f"Expected 2 deaths in fight 1, got {deaths_fight1}"
+
+    # fight 2: 1 death → 1 stored
+    fight2 = db.query(Fight).filter(Fight.wcl_fight_id == 2).first()
+    deaths_fight2 = db.query(Death).filter(Death.fight_id == fight2.id).count()
+    assert deaths_fight2 == 1
+
+    # Total deaths: 2 + 1 + 1 = 4 (not 5, because fight 1 is capped)
+    assert db.query(Death).count() == 4
+
+
+@patch("app.routers.ingest.WCLClient")
+def test_death_order_is_sequential(MockWCL, db):
+    MockWCL.return_value = _make_wcl_mock()
+    _seed_tracked_abilities(db)
+
+    run_ingestion("ABCDEFGH12345678", db)
+
+    fight1 = db.query(Fight).filter(Fight.wcl_fight_id == 1).first()
+    deaths = (
+        db.query(Death)
+        .filter(Death.fight_id == fight1.id)
+        .order_by(Death.death_order)
+        .all()
+    )
+    assert [d.death_order for d in deaths] == [1, 2]
+    # First death is at 50000 (Tankzilla), second at 60000 (Healbot)
+    assert deaths[0].time_ms == 50000
+    assert deaths[1].time_ms == 60000
+
+
+@patch("app.routers.ingest.WCLClient")
+def test_cast_events_stored_for_tracked_abilities(MockWCL, db):
+    """3 defensive CDs and 1 hp_pot in the fixture → 4 cast events stored."""
+    MockWCL.return_value = _make_wcl_mock()
+    _seed_tracked_abilities(db)
+
+    run_ingestion("ABCDEFGH12345678", db)
+
+    assert db.query(CastEvent).count() == 4
+    defensive_casts = db.query(CastEvent).filter(CastEvent.event_type == "defensive_cd").count()
+    hp_pot_casts    = db.query(CastEvent).filter(CastEvent.event_type == "hp_pot").count()
+    assert defensive_casts == 3
+    assert hp_pot_casts == 1
+
+
+@patch("app.routers.ingest.WCLClient")
+def test_raiders_auto_created_from_events(MockWCL, db):
+    MockWCL.return_value = _make_wcl_mock()
+    _seed_tracked_abilities(db)
+
+    run_ingestion("ABCDEFGH12345678", db)
+
+    raiders = db.query(Raider).all()
+    names = {r.name for r in raiders}
+    # All 4 players from the fixture should be present
+    assert {"Tankzilla", "Healbot", "Dpsmax", "Moredps"}.issubset(names)
+
+
+@patch("app.routers.ingest.WCLClient")
+def test_duplicate_report_raises(MockWCL, db):
+    MockWCL.return_value = _make_wcl_mock()
+    _seed_tracked_abilities(db)
+
+    run_ingestion("ABCDEFGH12345678", db)
+
+    with pytest.raises(ValueError, match="already been ingested"):
+        run_ingestion("ABCDEFGH12345678", db)
+
+
+@patch("app.routers.ingest.WCLClient")
+def test_tier_auto_detected_from_zone(MockWCL, db):
+    MockWCL.return_value = _make_wcl_mock()
+    _seed_tracked_abilities(db)
+
+    run_ingestion("ABCDEFGH12345678", db)
+
+    tier = db.query(Tier).first()
+    assert tier.wcl_zone_id == 39
+    assert tier.name == "Amirdrassil, the Dream's Hope"
+    assert tier.is_current is True
+
+
+@patch("app.routers.ingest.WCLClient")
+def test_deep_link_fields_stored(MockWCL, db):
+    """Deaths and CastEvents must store report_code for deep-link building."""
+    MockWCL.return_value = _make_wcl_mock()
+    _seed_tracked_abilities(db)
+
+    run_ingestion("ABCDEFGH12345678", db)
+
+    death = db.query(Death).first()
+    assert death.report_code == "ABCDEFGH12345678"
+    assert death.time_ms > 0
+
+    cast = db.query(CastEvent).first()
+    assert cast.report_code == "ABCDEFGH12345678"
+    assert cast.time_ms > 0
+
+
+@patch("app.routers.ingest.WCLClient")
+def test_pull_numbers_sequential_per_boss(MockWCL, db):
+    """The 3 Gnarlroot fights in the fixture should get pull numbers 1, 2, 3."""
+    MockWCL.return_value = _make_wcl_mock()
+    _seed_tracked_abilities(db)
+
+    run_ingestion("ABCDEFGH12345678", db)
+
+    fights = db.query(Fight).order_by(Fight.wcl_fight_id).all()
+    pull_numbers = [f.pull_number for f in fights]
+    assert pull_numbers == [1, 2, 3]

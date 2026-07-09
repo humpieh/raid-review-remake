@@ -1,0 +1,133 @@
+from contextlib import asynccontextmanager
+from datetime import datetime
+
+from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+
+from app.config import settings
+from app.database import SessionLocal
+from app.dependencies import NotAuthenticated
+from app.models import TrackedAbility
+from app.routers import auth, dashboard, guide, ingest, raiders, tools
+
+# Ability IDs sourced from the guild's tracker spec.
+# category: defensive_cd — personal defensive cooldowns
+# category: hp_pot       — healthstones and health potions
+_DEFAULT_ABILITIES: list[tuple] = [
+    # Defensive CDs
+    (48707, "Anti-Magic Shell", "defensive_cd"),
+    (48792, "Icebound Fortitude", "defensive_cd"),
+    (198589, "Blur", "defensive_cd"),
+    (49039,  "Lichborne", "defensive_cd"),
+    (22812, "Barkskin", "defensive_cd"),
+    (61336, "Survival Instincts", "defensive_cd"),
+    (363916, "Rewind", "defensive_cd"),
+    (342245, "Alter Time", "defensive_cd"),
+    (45438,  "Ice Block",  "defensive_cd"),
+    (414658, "Ice Cold",   "defensive_cd"),
+    (235450, "Prismatic Barrier", "defensive_cd"),
+    (235313, "Blazing Barrier", "defensive_cd"),
+    (11426, "Ice Barrier", "defensive_cd"),
+    (243435, "Fortifying Brew", "defensive_cd"),
+    (122470, "Touch of Karma", "defensive_cd"),
+    (116849, "Life Cocoon", "defensive_cd"),
+    (642, "Divine Shield", "defensive_cd"),
+    (184662, "Shield of Vengeance", "defensive_cd"),
+    (498, "Divine Protection", "defensive_cd"),
+    (47585, "Dispersion", "defensive_cd"),
+    (586, "Fade", "defensive_cd"),
+    (19236, "Desperate Prayer", "defensive_cd"),
+    (1966, "Feint", "defensive_cd"),
+    (31224, "Cloak of Shadows", "defensive_cd"),
+    (5277, "Evasion", "defensive_cd"),
+    (108271, "Astral Shift", "defensive_cd"),
+    (104773, "Unending Resolve",  "defensive_cd"),
+    (55233,  "Vampiric Blood",    "defensive_cd"),
+    (108416, "Dark Pact", "defensive_cd"),
+    (118038, "Die by the Sword",   "defensive_cd"),
+    (386208, "Defensive Stance",   "defensive_cd", "Fury,Arms"),
+    (871,    "Shield Wall",        "defensive_cd"),
+    (23920, "Spell Reflection", "defensive_cd"),
+    (186265, "Aspect of the Turtle",    "defensive_cd"),
+    (109304, "Exhilaration",            "defensive_cd"),
+    (264735, "Survival of the Fittest", "defensive_cd"),
+    (53480, "Roar of Sacrifice",        "defensive_cd"),
+    (1022,   "Blessing of Protection",  "defensive_cd"),
+    (6940,   "Blessing of Sacrifice",   "defensive_cd"),
+    (204018, "Blessing of Spellwarding","defensive_cd"),
+    (184364, "Enraged Regeneration",    "defensive_cd"),
+    (97462,  "Rallying Cry",            "defensive_cd"),
+    (33206,  "Pain Suppression",        "defensive_cd"),
+    (122783, "Diffuse Magic",          "defensive_cd"),
+    # HP pots — healthstones and current-expansion health potions
+    # These are fetched via WCL Healing dataType (they register as heals, not casts)
+    (5512,    "Healthstone",              "hp_pot"),
+    (6262,    "Healthstone",              "hp_pot"),
+    (452930,  "Demonic Healthstone",      "hp_pot"),
+    (387636,  "Soulburn: Healthstone",    "hp_pot"),
+    (1234768, "Silvermoon Health Potion", "hp_pot"),
+    (404840,  "Stinky Bright Potion",     "hp_pot"),
+    # Passive procs and self-buffs — tracked via WCL Buffs dataType (applybuff events)
+    (193065, "Protective Light", "defensive_cd", "Shadow", "buff"),
+    (45182,  "Cheat Death",      "defensive_cd", None,     "buff"),
+    (87023,  "Cauterize",        "defensive_cd", None,     "buff"),
+]
+
+
+_HP_POT_CATEGORIES = {"hp_pot"}
+
+
+def _seed_tracked_abilities(db) -> None:
+    if db.query(TrackedAbility).count() > 0:
+        return
+    for entry in _DEFAULT_ABILITIES:
+        ability_id, ability_name, category = entry[0], entry[1], entry[2]
+        spec_filter = entry[3] if len(entry) > 3 else None
+        if len(entry) > 4:
+            wcl_data_type = entry[4]
+        elif category in _HP_POT_CATEGORIES:
+            wcl_data_type = "heal"
+        else:
+            wcl_data_type = "cast"
+        db.add(TrackedAbility(
+            ability_id=ability_id,
+            ability_name=ability_name,
+            category=category,
+            wcl_data_type=wcl_data_type,
+            spec_filter=spec_filter,
+        ))
+    db.commit()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    with SessionLocal() as db:
+        _seed_tracked_abilities(db)
+    yield
+
+
+app = FastAPI(title="Raid Review", lifespan=lifespan)
+
+
+@app.exception_handler(NotAuthenticated)
+async def not_authenticated_handler(request: Request, exc: NotAuthenticated):
+    return RedirectResponse(url="/login", status_code=302)
+
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.secret_key,
+    same_site="lax",
+    https_only=False,   # set True once deployed behind HTTPS
+)
+
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
+
+app.include_router(auth.router)
+app.include_router(dashboard.router)
+app.include_router(ingest.router)
+app.include_router(raiders.router)
+app.include_router(tools.router)
+app.include_router(guide.router)

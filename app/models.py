@@ -1,0 +1,158 @@
+from datetime import datetime
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import DeclarativeBase, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Tier(Base):
+    __tablename__ = "tiers"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), nullable=False)
+    wcl_zone_id = Column(Integer, unique=True, nullable=False)
+    is_current = Column(Boolean, nullable=False, default=False)
+    start_date = Column(DateTime, nullable=True)
+    end_date = Column(DateTime, nullable=True)
+
+    reports = relationship("Report", back_populates="tier")
+
+
+class Raider(Base):
+    __tablename__ = "raiders"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), unique=True, nullable=False)
+    role = Column(String(20), nullable=True)       # tank / healer / dps
+    class_name = Column(String(50), nullable=True)
+    spec_name = Column(String(50), nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+
+    deaths = relationship("Death", back_populates="raider")
+    cast_events = relationship("CastEvent", back_populates="raider")
+    notes = relationship("RaiderNote", back_populates="raider")
+    status = relationship("RaiderStatus", back_populates="raider", uselist=False)
+
+
+class Report(Base):
+    __tablename__ = "reports"
+
+    id = Column(Integer, primary_key=True)
+    wcl_code = Column(String(50), unique=True, nullable=False)
+    tier_id = Column(Integer, ForeignKey("tiers.id"), nullable=False)
+    title = Column(String(200), nullable=True)
+    report_date = Column(DateTime, nullable=True)
+    ingested_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    tier = relationship("Tier", back_populates="reports")
+    fights = relationship("Fight", back_populates="report")
+
+
+class Fight(Base):
+    __tablename__ = "fights"
+
+    id = Column(Integer, primary_key=True)
+    report_id = Column(Integer, ForeignKey("reports.id"), nullable=False)
+    wcl_fight_id = Column(Integer, nullable=False)
+    boss_name = Column(String(100), nullable=False)
+    difficulty = Column(Integer, nullable=True)
+    is_kill = Column(Boolean, nullable=False, default=False)
+    is_wipe_wipe = Column(Boolean, nullable=False, default=False)
+    pull_number = Column(Integer, nullable=True)    # sequential per boss within the report
+    duration_ms = Column(BigInteger, nullable=True)
+    start_time_ms = Column(BigInteger, nullable=True)   # ms since report start
+    end_time_ms = Column(BigInteger, nullable=True)
+
+    __table_args__ = (UniqueConstraint("report_id", "wcl_fight_id", name="uq_fight_report_wcl"),)
+
+    report = relationship("Report", back_populates="fights")
+    deaths = relationship("Death", back_populates="fight")
+    cast_events = relationship("CastEvent", back_populates="fight")
+
+
+class Death(Base):
+    """Only the first 2 deaths per fight are stored (remaining are noise from cascade wipes)."""
+    __tablename__ = "deaths"
+
+    id = Column(Integer, primary_key=True)
+    fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False)
+    report_code = Column(String(50), nullable=False)    # denormalised for deep-link building
+    death_order = Column(Integer, nullable=False)        # 1 or 2 within the pull
+    time_ms = Column(BigInteger, nullable=False)         # ms since report start (for deep link)
+    ability_name = Column(String(200), nullable=True)
+    ability_id = Column(Integer, nullable=True)
+
+    is_wipe_wipe = Column(Boolean, nullable=False, default=False)
+    last_hits = Column(Text, nullable=True)   # JSON: [{name, id}, ...] last 3 hits before death
+
+    fight = relationship("Fight", back_populates="deaths")
+    raider = relationship("Raider", back_populates="deaths")
+
+
+class CastEvent(Base):
+    __tablename__ = "cast_events"
+
+    id = Column(Integer, primary_key=True)
+    fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False)
+    report_code = Column(String(50), nullable=False)    # denormalised for deep-link building
+    event_type = Column(String(20), nullable=False)      # defensive_cd | hp_pot
+    ability_name = Column(String(200), nullable=True)
+    ability_id = Column(Integer, nullable=True)
+    time_ms = Column(BigInteger, nullable=False)         # ms since report start (for deep link)
+    heal_amount = Column(Integer, nullable=True)         # populated for hp_pot events only
+
+    fight = relationship("Fight", back_populates="cast_events")
+    raider = relationship("Raider", back_populates="cast_events")
+
+
+class TrackedAbility(Base):
+    """Configurable list of ability IDs the ingestion pipeline watches for CastEvents."""
+    __tablename__ = "tracked_abilities"
+
+    id = Column(Integer, primary_key=True)
+    ability_id = Column(Integer, unique=True, nullable=False)
+    ability_name = Column(String(200), nullable=True)
+    category = Column(String(20), nullable=False)   # defensive_cd | hp_pot
+    wcl_data_type = Column(String(10), nullable=False, server_default="cast")  # cast | heal
+    spec_filter = Column(String(50), nullable=True)  # if set, only record events for raiders with this spec_name
+
+
+class RaiderNote(Base):
+    __tablename__ = "raider_notes"
+
+    id = Column(Integer, primary_key=True)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False)
+    boss_name = Column(String(100), nullable=True)      # null = general note for the raider
+    officer_comment = Column(Text, nullable=True)
+    focus_next_tier = Column(Text, nullable=True)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    __table_args__ = (UniqueConstraint("raider_id", "boss_name", name="uq_note_raider_boss"),)
+
+    raider = relationship("Raider", back_populates="notes")
+
+
+class RaiderStatus(Base):
+    __tablename__ = "raider_status"
+
+    id = Column(Integer, primary_key=True)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), unique=True, nullable=False)
+    status = Column(String(10), nullable=False, default="yellow")   # green | yellow | red
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    raider = relationship("Raider", back_populates="status")

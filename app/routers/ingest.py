@@ -1,0 +1,446 @@
+import json as _json
+import re
+from datetime import datetime
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.dependencies import flash, pop_flash, require_auth
+from app.models import (
+    CastEvent,
+    Death,
+    Fight,
+    Raider,
+    RaiderStatus,
+    Report,
+    Tier,
+    TrackedAbility,
+)
+from app.services.wcl import WCLClient
+from app.config import settings
+
+router = APIRouter()
+templates = Jinja2Templates(directory="app/templates")
+
+WCL_CODE_RE = re.compile(r"(?:warcraftlogs\.com/reports/)?([A-Za-z0-9]{16})")
+
+
+def _extract_code(url_or_code: str) -> str:
+    m = WCL_CODE_RE.search(url_or_code.strip())
+    if not m:
+        raise ValueError(f"Cannot find a WCL report code in: {url_or_code!r}")
+    return m.group(1)
+
+
+def _wcl_class_to_display(subtype: str) -> str:
+    mapping = {
+        "DeathKnight": "Death Knight",
+        "DemonHunter": "Demon Hunter",
+        "Evoker": "Evoker",
+        "Druid": "Druid",
+        "Hunter": "Hunter",
+        "Mage": "Mage",
+        "Monk": "Monk",
+        "Paladin": "Paladin",
+        "Priest": "Priest",
+        "Rogue": "Rogue",
+        "Shaman": "Shaman",
+        "Warlock": "Warlock",
+        "Warrior": "Warrior",
+    }
+    return mapping.get(subtype, subtype)
+
+
+_TANK_SPECS = {"Protection", "Blood", "Vengeance", "Guardian", "Brewmaster"}
+_HEALER_SPECS = {"Holy", "Discipline", "Restoration", "Mistweaver", "Preservation"}
+
+
+def _parse_role_from_icon(icon: Optional[str]):
+    """Return (spec_name, role) from a WCL actor icon like 'Warrior-Protection'."""
+    if not icon or "-" not in icon:
+        return None, None
+    spec = icon.split("-", 1)[1]
+    if spec in _TANK_SPECS:
+        return spec, "tank"
+    if spec in _HEALER_SPECS:
+        return spec, "healer"
+    return spec, "dps"
+
+
+def _get_or_create_tier(db: Session, zone_id: int, zone_name: str) -> Tier:
+    tier = db.query(Tier).filter(Tier.wcl_zone_id == zone_id).first()
+    if tier:
+        return tier
+    has_current = db.query(Tier).filter(Tier.is_current == True).first()
+    tier = Tier(
+        name=zone_name,
+        wcl_zone_id=zone_id,
+        is_current=(has_current is None),
+    )
+    db.add(tier)
+    db.flush()
+    return tier
+
+
+def _delete_report(code: str, db: Session) -> None:
+    report = db.query(Report).filter(Report.wcl_code == code).first()
+    if not report:
+        return
+    fight_ids = [f.id for f in db.query(Fight.id).filter(Fight.report_id == report.id).all()]
+    if fight_ids:
+        db.query(CastEvent).filter(CastEvent.fight_id.in_(fight_ids)).delete(synchronize_session=False)
+        db.query(Death).filter(Death.fight_id.in_(fight_ids)).delete(synchronize_session=False)
+        db.query(Fight).filter(Fight.report_id == report.id).delete(synchronize_session=False)
+    db.delete(report)
+    db.flush()
+
+
+def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
+    """
+    Full ingestion pipeline for a single WCL report.
+
+    Fetches report metadata, fights, deaths (first 2 per fight), and cast events
+    for tracked abilities. Raiders are resolved via an in-memory cache so we make
+    at most one DB round-trip per unique player name.  All event rows are queued
+    in the ORM identity map and written in a single commit.
+    """
+    code = _extract_code(report_url)
+
+    existing = db.query(Report).filter(Report.wcl_code == code).first()
+    if existing:
+        if force:
+            _delete_report(code, db)
+        else:
+            raise ValueError(f"Report {code} has already been ingested.")
+
+    wcl = WCLClient(settings.wcl_client_id, settings.wcl_client_secret)
+
+    # --- 1. Fetch report metadata ---
+    data = wcl.fetch_report(code)
+    rpt = data["reportData"]["report"]
+
+    if not rpt.get("zone"):
+        raise ValueError("This report has no zone information (is it a private log?).")
+
+    zone = rpt["zone"]
+    tier = _get_or_create_tier(db, zone["id"], zone["name"])
+
+    report = Report(
+        wcl_code=code,
+        tier_id=tier.id,
+        title=rpt.get("title"),
+        report_date=datetime.fromtimestamp(rpt["startTime"] / 1000),
+        ingested_at=datetime.utcnow(),
+    )
+    db.add(report)
+    db.flush()
+
+    # --- 2. Build in-memory lookup dicts ---
+    actors: dict[int, dict] = {a["id"]: a for a in rpt["masterData"]["actors"]}
+    ability_names: dict[int, str] = {
+        a["gameID"]: a["name"] for a in rpt["masterData"]["abilities"]
+    }
+
+    # --- 3. Filter to mythic boss fights ---
+    mythic_fights = [
+        f for f in rpt["fights"]
+        if f.get("difficulty") == 5 and f.get("kill") is not None
+    ]
+    if not mythic_fights:
+        raise ValueError(
+            "No mythic boss fights found in this report. "
+            "Make sure the log contains Mythic difficulty encounters."
+        )
+
+    # --- 4. Sequential pull numbers per boss within this report ---
+    boss_sequence: dict[str, list[int]] = {}
+    for fight in sorted(mythic_fights, key=lambda x: x["id"]):
+        boss_sequence.setdefault(fight["name"], []).append(fight["id"])
+    fight_pull_number: dict[int, int] = {}
+    for boss, fids in boss_sequence.items():
+        for i, fid in enumerate(fids, 1):
+            fight_pull_number[fid] = i
+
+    # --- 5. Create Fight rows in one flush ---
+    fight_map: dict[int, Fight] = {}
+    fight_objs = []
+    for f in mythic_fights:
+        fight = Fight(
+            report_id=report.id,
+            wcl_fight_id=f["id"],
+            boss_name=f["name"],
+            difficulty=f.get("difficulty"),
+            is_kill=bool(f.get("kill")),
+            pull_number=fight_pull_number[f["id"]],
+            duration_ms=f["endTime"] - f["startTime"],
+            start_time_ms=f["startTime"],
+            end_time_ms=f["endTime"],
+        )
+        fight_objs.append(fight)
+        db.add(fight)
+    db.flush()
+    for fight in fight_objs:
+        fight_map[fight.wcl_fight_id] = fight
+
+    fight_ids = list(fight_map.keys())
+
+    # --- 6. Raider cache — load existing raiders once, create new ones in batch ---
+    existing_raiders = db.query(Raider).all()
+    raider_cache: dict[str, Raider] = {r.name: r for r in existing_raiders}
+
+    def get_or_cache_raider(name: str, subtype: Optional[str], icon: Optional[str] = None) -> Optional[Raider]:
+        if not name or name == "Unknown":
+            return None
+        spec, role = _parse_role_from_icon(icon)
+        if name in raider_cache:
+            r = raider_cache[name]
+            if subtype and not r.class_name:
+                r.class_name = _wcl_class_to_display(subtype)
+            if spec and not r.spec_name:
+                r.spec_name = spec
+            if role and not r.role:
+                r.role = role
+            return r
+        r = Raider(
+            name=name,
+            class_name=_wcl_class_to_display(subtype) if subtype else None,
+            spec_name=spec,
+            role=role,
+        )
+        db.add(r)
+        db.flush()
+        db.add(RaiderStatus(raider_id=r.id, status="yellow", updated_at=datetime.utcnow()))
+        db.flush()
+        raider_cache[name] = r
+        return r
+
+    # --- 7. Deaths (first 2 per fight) ---
+    death_events = wcl.fetch_all_deaths(code, fight_ids)
+
+    deaths_per_fight: dict[int, list[dict]] = {}
+    for ev in death_events:
+        fid = ev.get("fight")
+        if fid not in fight_map:
+            continue
+        actor = actors.get(ev.get("targetID"), {})
+        if actor.get("type") != "Player":
+            continue
+        deaths_per_fight.setdefault(fid, []).append(ev)
+
+    # Detect raid-wide wipe mechanics: 8+ player deaths within a 3-second window.
+    # Individual deaths whose timestamps fall inside a cluster are flagged — deaths
+    # that happened BEFORE the cluster (legitimate individual mistakes) still count.
+    _WIPE_WIPE_MIN_DEATHS = 5
+    _WIPE_WIPE_WINDOW_MS  = 3_000
+
+    def _wipe_wipe_timestamps(timestamps: list[int]) -> set[int]:
+        """Returns timestamps that fall inside a wipe-wipe cluster."""
+        ts = sorted(timestamps)
+        clustered: set[int] = set()
+        for i in range(len(ts) - _WIPE_WIPE_MIN_DEATHS + 1):
+            if ts[i + _WIPE_WIPE_MIN_DEATHS - 1] - ts[i] <= _WIPE_WIPE_WINDOW_MS:
+                for j in range(i, len(ts)):
+                    if ts[j] - ts[i] <= _WIPE_WIPE_WINDOW_MS:
+                        clustered.add(ts[j])
+                    else:
+                        break
+        return clustered
+
+    wipe_wipe_ts_per_fight: dict[int, set[int]] = {}
+    for fid, evs in deaths_per_fight.items():
+        all_ts = [ev["timestamp"] for ev in evs]
+        clustered = _wipe_wipe_timestamps(all_ts)
+        if clustered:
+            fight_map[fid].is_wipe_wipe = True
+            wipe_wipe_ts_per_fight[fid] = clustered
+
+    # Build a cutoff timestamp per fight: the moment the 2nd death occurs.
+    # Any event (cast or heal) after this point is discarded — the pull is already lost.
+    # Fights with fewer than 2 deaths have no cutoff (float('inf')).
+    cutoff_per_fight: dict[int, float] = {}
+    for fid, evs in deaths_per_fight.items():
+        sorted_ts = sorted(ev["timestamp"] for ev in evs)
+        if len(sorted_ts) >= 2:
+            cutoff_per_fight[fid] = sorted_ts[1]
+
+    death_rows = []
+    death_meta: list[tuple] = []  # (Death row, wcl_fight_id, actor_id, death_ts)
+
+    for fid, evs in deaths_per_fight.items():
+        clustered_ts = wipe_wipe_ts_per_fight.get(fid, set())
+        seen_raider_ids: set[int] = set()
+        order = 0
+        for ev in sorted(evs, key=lambda e: e["timestamp"]):
+            if order >= 2:
+                break
+            actor = actors.get(ev.get("targetID"), {})
+            raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
+            if not raider:
+                continue
+            if raider.id in seen_raider_ids:
+                continue
+            seen_raider_ids.add(raider.id)
+            order += 1
+            raw_id = ev.get("abilityGameID")
+            ability_id = raw_id if raw_id else None   # treat 0 / None as unknown
+            ability_name = ability_names.get(ability_id) if ability_id else None
+            row = Death(
+                fight_id=fight_map[fid].id,
+                raider_id=raider.id,
+                report_code=code,
+                death_order=order,
+                time_ms=ev["timestamp"],
+                ability_name=ability_name,
+                ability_id=ability_id,
+                is_wipe_wipe=ev["timestamp"] in clustered_ts,
+            )
+            death_rows.append(row)
+            death_meta.append((row, fid, ev.get("targetID"), ev["timestamp"]))
+
+    db.add_all(death_rows)
+
+    # --- 7b. Fetch last 3 damage events before each death ---
+    # Only query fights where at least one death occurred (limits data volume)
+    fights_with_deaths = list({fid for _, fid, _, _ in death_meta})
+    if fights_with_deaths:
+        all_damage = wcl.fetch_damage_taken_for_fights(code, fights_with_deaths)
+
+        # Group by (wcl_fight_id, actor_id), sorted by timestamp
+        damage_by_fa: dict[tuple, list] = {}
+        for ev in all_damage:
+            key = (ev.get("fight"), ev.get("targetID"))
+            if key[0] and key[1]:
+                damage_by_fa.setdefault(key, []).append(ev)
+        for lst in damage_by_fa.values():
+            lst.sort(key=lambda e: e["timestamp"])
+
+        for death_row, wcl_fid, actor_id, death_ts in death_meta:
+            if not actor_id or not wcl_fid:
+                continue
+            prior = [
+                e for e in damage_by_fa.get((wcl_fid, actor_id), [])
+                if e["timestamp"] <= death_ts and e.get("amount", 0) > 0
+            ]
+            last3 = prior[-3:]
+            if last3:
+                hits = []
+                for e in last3:
+                    ab_id = e.get("abilityGameID") or None
+                    hits.append({
+                        "name": ability_names.get(ab_id, "Unknown") if ab_id else "Unknown",
+                        "id": ab_id,
+                    })
+                death_row.last_hits = _json.dumps(hits)
+
+    # --- 8. Cast/heal events for tracked abilities ---
+    # Defensive CDs → WCL Casts dataType; HP pots → WCL Healing dataType
+    tracked = db.query(TrackedAbility).all()
+    if tracked:
+        category_map: dict[int, str] = {t.ability_id: t.category for t in tracked}
+        spec_filter_map: dict[int, Optional[str]] = {t.ability_id: t.spec_filter for t in tracked}
+        cast_ids = [t.ability_id for t in tracked if t.wcl_data_type == "cast"]
+        heal_ids  = [t.ability_id for t in tracked if t.wcl_data_type == "heal"]
+        buff_ids  = [t.ability_id for t in tracked if t.wcl_data_type == "buff"]
+
+        event_rows = []
+
+        def _make_cast_row(ev: dict, heal_amount=None) -> Optional[CastEvent]:
+            fid = ev.get("fight")
+            if fid not in fight_map:
+                return None
+            # Discard anything that happened after the 2nd death in this pull
+            if ev["timestamp"] > cutoff_per_fight.get(fid, float("inf")):
+                return None
+            actor = actors.get(ev.get("sourceID"), {})
+            if actor.get("type") != "Player":
+                return None
+            raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
+            if not raider:
+                return None
+            ability_id = ev.get("abilityGameID")
+            required_spec = spec_filter_map.get(ability_id)
+            if required_spec and raider.spec_name not in [s.strip() for s in required_spec.split(",")]:
+                return None
+            return CastEvent(
+                fight_id=fight_map[fid].id,
+                raider_id=raider.id,
+                report_code=code,
+                event_type=category_map.get(ability_id, "defensive_cd"),
+                ability_name=ability_names.get(ability_id),
+                ability_id=ability_id,
+                time_ms=ev["timestamp"],
+                heal_amount=heal_amount,
+            )
+
+        if cast_ids:
+            for ev in wcl.fetch_all_casts(code, fight_ids, cast_ids):
+                row = _make_cast_row(ev)
+                if row:
+                    event_rows.append(row)
+
+        if heal_ids:
+            for ev in wcl.fetch_all_heals(code, fight_ids, heal_ids):
+                heal_amount = ev.get("amount")
+                row = _make_cast_row(ev, heal_amount=heal_amount)
+                if row:
+                    event_rows.append(row)
+
+        if buff_ids:
+            for ev in wcl.fetch_all_buffs(code, fight_ids, buff_ids):
+                row = _make_cast_row(ev)
+                if row:
+                    event_rows.append(row)
+
+        db.add_all(event_rows)
+
+    db.commit()
+    return report
+
+
+# ---------- Routes ----------
+
+@router.post("/ingest/clear-all")
+def ingest_clear_all(
+    request: Request,
+    db: Session = Depends(get_db),
+    _=Depends(require_auth),
+):
+    db.query(CastEvent).delete(synchronize_session=False)
+    db.query(Death).delete(synchronize_session=False)
+    db.query(Fight).delete(synchronize_session=False)
+    db.query(Report).delete(synchronize_session=False)
+    db.commit()
+    flash(request, "All ingested data cleared.", "success")
+    return RedirectResponse(url="/ingest", status_code=302)
+
+
+@router.get("/ingest", response_class=HTMLResponse)
+def ingest_page(request: Request, _=Depends(require_auth)):
+    return templates.TemplateResponse("ingest.html", {
+        "request": request,
+        "flash_messages": pop_flash(request),
+    })
+
+
+@router.post("/ingest")
+def ingest_submit(
+    request: Request,
+    report_url: str = Form(...),
+    force: str = Form(default=""),
+    db: Session = Depends(get_db),
+    _=Depends(require_auth),
+):
+    try:
+        report = run_ingestion(report_url, db, force=bool(force))
+        # Auto-promote the ingested report's tier to current
+        db.query(Tier).update({"is_current": False})
+        db.query(Tier).filter(Tier.id == report.tier_id).update({"is_current": True})
+        db.commit()
+        flash(request, f"Report {report.wcl_code} ingested successfully.", "success")
+    except Exception as exc:
+        flash(request, f"Ingestion failed: {exc}", "danger")
+    return RedirectResponse(url="/ingest", status_code=302)

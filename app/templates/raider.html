@@ -1,0 +1,434 @@
+{% extends "base.html" %}
+{% block title %}{{ raider.name }} — Raid Review{% endblock %}
+
+
+{% block content %}
+<!-- Raider header -->
+<div class="d-flex align-items-start gap-3 mb-4">
+  <div>
+    <h2 class="mb-0">{{ raider.name }}</h2>
+    <span class="text-muted">
+      {{ raider.class_name or "Unknown class" }}
+      {% if raider.spec_name %} · {{ raider.spec_name }}{% endif %}
+      {% if raider.role %} · {{ raider.role }}{% endif %}
+    </span>
+  </div>
+  <div class="ms-auto d-flex gap-2">
+    <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editRaiderModal">
+      Edit role / spec
+    </button>
+    {% if raider.is_active %}
+    <form method="post" action="/raiders/{{ raider.id }}/hide">
+      <button type="submit" class="btn btn-sm btn-outline-warning">Hide from dashboard</button>
+    </form>
+    {% else %}
+    <form method="post" action="/raiders/{{ raider.id }}/reactivate">
+      <button type="submit" class="btn btn-sm btn-outline-success">Reactivate</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if not raider.is_active %}
+<div class="alert alert-warning d-flex align-items-center justify-content-between py-2 mb-3">
+  <span>⚠ {{ raider.name }} is hidden from the dashboard and excluded from death statistics.</span>
+  <form method="post" action="/raiders/{{ raider.id }}/reactivate" class="ms-3 mb-0">
+    <button type="submit" class="btn btn-sm btn-success">Reactivate</button>
+  </form>
+</div>
+{% endif %}
+
+{% if all_tiers or raid_nights or boss_summary %}
+<div class="d-flex justify-content-end align-items-center gap-2 mb-2">
+  {% if all_tiers %}
+  <select class="form-select form-select-sm" id="tierFilter" style="min-width:180px;max-width:220px">
+    {% for t in all_tiers %}
+    <option value="{{ t.id }}" {% if t.id == selected_tier_id %}selected{% endif %} {% if t.is_current %}data-is-current="true"{% endif %}>
+      {{ t.name }}{% if t.is_current %} ★{% endif %}
+    </option>
+    {% endfor %}
+  </select>
+  {% endif %}
+  {% if raid_nights %}
+  <select class="form-select form-select-sm" id="nightFilter" style="min-width:160px;max-width:200px">
+    <option value="">All raid nights</option>
+    {% for n in raid_nights %}
+    <option value="{{ n }}">{{ n }}</option>
+    {% endfor %}
+  </select>
+  {% endif %}
+  {% if boss_summary %}
+  <select class="form-select form-select-sm" id="bossFilter" style="min-width:190px;max-width:220px">
+    <option value="">All bosses</option>
+    {% for b in boss_summary %}
+    <option value="{{ b.boss_name }}" data-nights="{{ b.nights|join(',') }}">{{ b.boss_name }}</option>
+    {% endfor %}
+  </select>
+  {% endif %}
+  <button class="btn btn-sm btn-outline-secondary" id="clearFiltersBtn" style="display:none">×</button>
+</div>
+{% endif %}
+
+<!-- Tabs -->
+<ul class="nav nav-tabs mb-3" id="raiderTabs">
+  <li class="nav-item">
+    <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#bossTab">Overview</button>
+  </li>
+  <li class="nav-item">
+    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#timelineTab">Death Timeline</button>
+  </li>
+  <li class="nav-item">
+    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#toolsTab">Defensives &amp; Pots</button>
+  </li>
+</ul>
+
+<div class="tab-content">
+
+  <!-- Boss Overview -->
+  <div class="tab-pane fade show active" id="bossTab">
+    {% if not tier %}
+    <div class="alert alert-warning">No active tier set.</div>
+    {% elif not boss_summary %}
+    <p class="text-muted">No fights recorded for {{ raider.name }} this tier.</p>
+    {% else %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle" id="bossTable">
+        <thead class="table-dark">
+          <tr>
+            <th>Boss</th>
+            <th class="text-center">Pulls</th>
+            <th class="text-center">Deaths</th>
+            <th style="width:220px">Officer Comment</th>
+            <th style="width:220px">Improvements</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for b in boss_summary %}
+        <tr data-nights="{{ b.nights|join(',') }}">
+          <td class="fw-semibold">{{ b.boss_name }}</td>
+          <td class="text-center">{{ b.pulls }}</td>
+          <td class="text-center">
+            <span class="badge {% if b.deaths == 0 %}bg-success{% elif b.deaths < 3 %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+              {{ b.deaths }}
+            </span>
+          </td>
+          <td class="text-muted small">{{ b.note.officer_comment if b.note and b.note.officer_comment else "—" }}</td>
+          <td class="text-muted small">{{ b.note.focus_next_tier if b.note and b.note.focus_next_tier else "—" }}</td>
+          <td>
+            <button class="btn btn-sm btn-outline-secondary"
+                    data-bs-toggle="modal"
+                    data-bs-target="#noteModal"
+                    data-boss="{{ b.boss_name }}"
+                    data-comment="{{ b.note.officer_comment if b.note else '' }}"
+                    data-focus="{{ b.note.focus_next_tier if b.note else '' }}">
+              Edit
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <div class="card mt-4" style="max-width:900px">
+      <div class="card-header">General Notes</div>
+      <div class="card-body">
+        <form method="post" action="/raiders/{{ raider.id }}/notes">
+          <input type="hidden" name="boss_name" value="">
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label">Officer Comment</label>
+              <textarea class="form-control" name="officer_comment" rows="4">{{ general_note.officer_comment or "" }}</textarea>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Improvements</label>
+              <textarea class="form-control" name="focus_next_tier" rows="4">{{ general_note.focus_next_tier or "" }}</textarea>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Death Timeline -->
+  <div class="tab-pane fade" id="timelineTab">
+    {% if not death_timeline %}
+    <p class="text-muted">No deaths recorded this tier.</p>
+    {% else %}
+    <div class="table-responsive">
+      <table class="table table-sm table-hover" id="deathTable">
+        <thead class="table-dark">
+          <tr><th>Date</th><th>Boss</th><th>Pull</th><th>Killed by</th><th>Survival Abilities</th><th>Link</th></tr>
+        </thead>
+        <tbody>
+        {% for d in death_timeline %}
+        <tr data-boss="{{ d.boss }}" data-night="{{ d.date.strftime('%Y-%m-%d') if d.date else '' }}">
+          <td class="text-muted small">{{ d.date.strftime("%Y-%m-%d") if d.date else "—" }}</td>
+          <td>{{ d.boss }}</td>
+          <td>
+            {{ d.pull }}
+            {% if d.is_kill %}<span class="badge bg-success ms-1" title="Died on a kill pull — not counted in dashboard stats">Kill</span>{% endif %}
+          </td>
+          <td>
+            {% if d.last_hits %}
+              {% for hit in d.last_hits %}
+              <div class="text-nowrap small">
+                {% if hit.id %}
+                <a href="https://www.wowhead.com/spell={{ hit.id }}" target="_blank" rel="noopener" class="text-decoration-none{% if loop.last %} fw-bold{% endif %}">{{ hit.name }}</a>
+                {% else %}
+                {% if loop.last %}<strong>{{ hit.name }}</strong>{% else %}{{ hit.name }}{% endif %}
+                {% endif %}
+              </div>
+              {% endfor %}
+            {% elif d.ability and d.ability_id %}
+              <a href="https://www.wowhead.com/spell={{ d.ability_id }}" target="_blank" rel="noopener" class="text-decoration-none fw-bold">{{ d.ability }}</a>
+            {% else %}
+              {{ d.ability or "—" }}
+            {% endif %}
+          </td>
+          <td class="small">
+            {% if d.survival_abilities %}
+              {% for aname, offset in d.survival_abilities %}
+              <div class="text-nowrap">
+                <span class="text-muted" style="min-width:3.5rem;display:inline-block;">{{ "%.2f"|format(offset) }}s</span>
+                {{ aname }}
+              </div>
+              {% endfor %}
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td><a href="{{ d.link }}" target="_blank" rel="noopener">↗</a></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Tool Usage -->
+  <div class="tab-pane fade" id="toolsTab">
+    {% if not cast_timeline %}
+    <p class="text-muted">No tool usage recorded this tier.</p>
+    {% else %}
+    <div class="table-responsive">
+      <table class="table table-sm table-hover" id="toolTable">
+        <thead class="table-dark">
+          <tr><th>Date</th><th>Boss</th><th>Pull</th><th>Ability</th><th>Type</th><th class="text-center">Uses</th><th>Link</th></tr>
+        </thead>
+        <tbody>
+        {% for c in cast_timeline %}
+        <tr data-boss="{{ c.boss }}" data-night="{{ c.date.strftime('%Y-%m-%d') if c.date else '' }}">
+          <td class="text-muted small">{{ c.date.strftime("%Y-%m-%d") if c.date else "—" }}</td>
+          <td>{{ c.boss }}</td>
+          <td>{{ c.pull }}</td>
+          <td>{{ c.ability }}</td>
+          <td><span class="badge bg-secondary">{{ c.type }}</span></td>
+          <td class="text-center">{{ c.count }}</td>
+          <td><a href="{{ c.link }}" target="_blank" rel="noopener">↗</a></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+
+
+</div><!-- tab-content -->
+
+<!-- Per-boss note modal -->
+<div class="modal fade" id="noteModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="post" action="/raiders/{{ raider.id }}/notes">
+        <div class="modal-header">
+          <h5 class="modal-title">Edit note — <span id="modalBossName"></span></h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" name="boss_name" id="modalBossInput">
+          <div class="mb-3">
+            <label class="form-label">Officer Comment</label>
+            <textarea class="form-control" name="officer_comment" id="modalComment" rows="3"></textarea>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Improvements</label>
+            <textarea class="form-control" name="focus_next_tier" id="modalFocus" rows="2"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Edit raider modal -->
+<div class="modal fade" id="editRaiderModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="post" action="/raiders/{{ raider.id }}/update">
+        <div class="modal-header">
+          <h5 class="modal-title">Edit {{ raider.name }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label">Role</label>
+            <select class="form-select" name="role">
+              <option value="" {% if not raider.role %}selected{% endif %}>— unset —</option>
+              <option value="tank"   {% if raider.role == 'tank'   %}selected{% endif %}>Tank</option>
+              <option value="healer" {% if raider.role == 'healer' %}selected{% endif %}>Healer</option>
+              <option value="dps"    {% if raider.role == 'dps'    %}selected{% endif %}>DPS</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Spec</label>
+            <input type="text" class="form-control" name="spec_name"
+                   value="{{ raider.spec_name or '' }}" placeholder="e.g. Protection">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+var activeNight = '';
+var activeBoss  = '';
+
+function applyFilters() {
+  // Death timeline + tools tab: filter by both night and boss
+  ['deathTable', 'toolTable'].forEach(function(tableId) {
+    document.querySelectorAll('#' + tableId + ' tbody tr').forEach(function(row) {
+      var nightOk = !activeNight || row.dataset.night === activeNight;
+      var bossOk  = !activeBoss  || row.dataset.boss  === activeBoss;
+      row.style.display = (nightOk && bossOk) ? '' : 'none';
+    });
+  });
+  // Boss overview: filter by night only (each row covers a full boss, not a single pull)
+  document.querySelectorAll('#bossTable tbody tr').forEach(function(row) {
+    var nights = (row.dataset.nights || '').split(',').filter(Boolean);
+    row.style.display = (!activeNight || nights.includes(activeNight)) ? '' : 'none';
+  });
+}
+
+function updateBossDropdown() {
+  if (!bossFilter) return;
+  var anyVisible = false;
+  Array.from(bossFilter.options).forEach(function(opt) {
+    if (!opt.value) return; // "All bosses" always visible
+    var nights = (opt.dataset.nights || '').split(',').filter(Boolean);
+    var hide = activeNight && !nights.includes(activeNight);
+    opt.hidden = hide;
+    if (opt.value === activeBoss && hide) { opt.selected = false; activeBoss = ''; }
+    if (!hide) anyVisible = true;
+  });
+  if (!activeBoss) bossFilter.value = '';
+}
+
+var tierFilter      = document.getElementById('tierFilter');
+var nightFilter     = document.getElementById('nightFilter');
+var bossFilter      = document.getElementById('bossFilter');
+var clearFiltersBtn = document.getElementById('clearFiltersBtn');
+
+var defaultTierId = '';
+if (tierFilter) {
+  var currentOpt = tierFilter.querySelector('option[data-is-current]');
+  if (currentOpt) defaultTierId = currentOpt.value;
+}
+
+function updateClearButton() {
+  if (!clearFiltersBtn) return;
+  var tierChanged = defaultTierId && tierFilter && tierFilter.value !== defaultTierId;
+  clearFiltersBtn.style.display = (tierChanged || activeNight || activeBoss) ? '' : 'none';
+}
+
+if (clearFiltersBtn) {
+  clearFiltersBtn.addEventListener('click', function() {
+    sessionStorage.setItem('rr_tier_id', '');
+    sessionStorage.setItem('rr_night',   '');
+    sessionStorage.setItem('rr_boss',    '');
+    window.location = window.location.pathname;
+  });
+}
+
+// Tier change — full reload, reset night + boss
+if (tierFilter) {
+  tierFilter.addEventListener('change', function() {
+    sessionStorage.setItem('rr_tier_id', this.value);
+    sessionStorage.setItem('rr_night',   '');
+    sessionStorage.setItem('rr_boss',    '');
+    window.location = window.location.pathname + '?tier_id=' + encodeURIComponent(this.value);
+  });
+}
+
+if (nightFilter) {
+  nightFilter.addEventListener('change', function() {
+    activeNight = this.value;
+    updateBossDropdown();
+    applyFilters();
+    updateClearButton();
+    sessionStorage.setItem('rr_night', activeNight);
+    sessionStorage.setItem('rr_boss',  activeBoss);
+    history.replaceState(null, '', window.location.pathname + (activeNight ? '?night=' + encodeURIComponent(activeNight) : ''));
+  });
+}
+
+if (bossFilter) {
+  bossFilter.addEventListener('change', function() {
+    activeBoss = this.value;
+    applyFilters();
+    updateClearButton();
+    sessionStorage.setItem('rr_boss', activeBoss);
+  });
+}
+
+// Restore filters from URL or sessionStorage
+(function() {
+  var urlParams = new URLSearchParams(window.location.search);
+  var savedTier = sessionStorage.getItem('rr_tier_id') || '';
+  var night     = urlParams.get('night') || sessionStorage.getItem('rr_night') || '';
+  var boss      = sessionStorage.getItem('rr_boss') || '';
+
+  // If saved tier differs from server-rendered tier, reload with it
+  if (savedTier && tierFilter && tierFilter.value !== savedTier) {
+    window.location = window.location.pathname + '?tier_id=' + encodeURIComponent(savedTier);
+    return;
+  }
+
+  if (night && nightFilter) { nightFilter.value = night; activeNight = night; }
+  if (boss && bossFilter) {
+    var valid = Array.from(bossFilter.options).some(function(o) { return o.value === boss; });
+    if (valid) { bossFilter.value = boss; activeBoss = boss; }
+  }
+  if (activeNight || activeBoss) { updateBossDropdown(); applyFilters(); }
+  if (activeNight) history.replaceState(null, '', window.location.pathname + '?night=' + encodeURIComponent(activeNight));
+  updateClearButton();
+})();
+</script>
+<script>
+// Populate the per-boss note modal from data attributes
+document.getElementById('noteModal').addEventListener('show.bs.modal', function(event) {
+  const btn = event.relatedTarget;
+  document.getElementById('modalBossName').textContent  = btn.dataset.boss;
+  document.getElementById('modalBossInput').value       = btn.dataset.boss;
+  document.getElementById('modalComment').value         = btn.dataset.comment;
+  document.getElementById('modalFocus').value           = btn.dataset.focus;
+});
+</script>
+{% endblock %}

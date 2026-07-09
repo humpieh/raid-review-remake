@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Guide — Raid Review{% endblock %}
+
+{% block content %}
+<h2 class="mb-1">Guide</h2>
+<p class="text-muted mb-4">Hur du använder MyGuild Raid Review.</p>
+
+<div class="accordion" id="guideAccordion">
+
+  <!-- INGESTNING -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#collapseIngest">
+        Lägga in en rapport (Ingest)
+      </button>
+    </h2>
+    <div id="collapseIngest" class="accordion-collapse collapse show" data-bs-parent="#guideAccordion">
+      <div class="accordion-body">
+        <p>Varje raidkväll loggas till WarcraftLogs. För att hämta in datan till Raid Review:</p>
+        <ol>
+          <li>Gå till <strong>Ingest</strong> i navigeringen.</li>
+          <li>Öppna rapporten på <a href="https://www.warcraftlogs.com" target="_blank" rel="noopener">warcraftlogs.com</a> och kopiera <strong>rapportkoden</strong> — det är de sista tecknen i URL:en, t.ex. <code>aBcDeFgH1234</code> från <code>warcraftlogs.com/reports/<strong>aBcDeFgH1234</strong></code>.</li>
+          <li>Klistra in koden i fältet och klicka <strong>Fetch &amp; ingest</strong>.</li>
+          <li>Systemet hämtar automatiskt alla mythic-försök, dödsfall, defensiva CDs och HP-potions.</li>
+        </ol>
+        <p><strong>Uppdatera en redan inlagrad rapport?</strong> Klistra in samma kod igen och bocka i <em>Force re-ingest (clears existing data for this report)</em>. Det raderar den gamla datan och hämtar allt på nytt.</p>
+        <p class="mb-0"><strong>Byte av säsong:</strong> När du ingestar en rapport från en ny raidzon skapas tiern automatiskt och sätts som aktiv. Du behöver inte göra något manuellt när en ny säsong börjar.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseDashboard">
+        Dashboard — rosteröversikten
+      </button>
+    </h2>
+    <div id="collapseDashboard" class="accordion-collapse collapse" data-bs-parent="#guideAccordion">
+      <div class="accordion-body">
+        <p>Dashboarden visar hela rostern för vald tier. Kolumnerna:</p>
+        <ul>
+          <li><strong>Namn</strong> — klicka för att gå till raiderens profil.</li>
+          <li><strong>Roll</strong> — tank, healer eller DPS, visas med WoW-rollikon.</li>
+          <li><strong>Klass / Spec</strong> — hämtas automatiskt från WarcraftLogs.</li>
+          <li><strong>Deaths</strong> — antal dödsfall på wipe-försök (kills räknas inte). Färgen är relativ till hela rostern:
+            <ul>
+              <li><span class="badge bg-danger">Röd</span> — sämsta 10 % av raidern.</li>
+              <li><span class="badge bg-warning text-dark">Gul</span> — 10–40 % sämst.</li>
+              <li><span class="badge bg-success">Grön</span> — resten. 0 dödsfall är alltid grönt.</li>
+            </ul>
+            Dödsprocentilerna räknas om automatiskt när du filtrerar — det är alltid relativt till de som syns.
+          </li>
+          <li><strong>Def. CDs</strong> — antal gånger en defensiv förmåga användes.</li>
+          <li><strong>HP Pots</strong> — antal healthstones och potions använda.</li>
+          <li><strong>Status</strong> — officers manuella bedömning: 🟢 Bra, 🟡 Håll koll, 🔴 Oro. Ändras direkt i dropdownen.</li>
+          <li><strong>Senaste review</strong> — senast en officer sparade en kommentar för den raidern.</li>
+        </ul>
+
+        <h6>Filter</h6>
+        <p>Tre filter uppe till höger, i fallande prioritet:</p>
+        <ol>
+          <li><strong>Tier</strong> — välj raidingsäsong. Aktuell säsong markeras med ★. Byte av tier laddar om sidan och nollställer resterande filter.</li>
+          <li><strong>Raid night</strong> — välj en specifik raidkväll. Bosslistan uppdateras direkt till att bara visa bossar som drogs den kvällen.</li>
+          <li><strong>Boss</strong> — filtrera på en specifik boss.</li>
+        </ol>
+        <p>Filtervalen sparas automatiskt i sessionen — om du navigerar till en raiderprofil och tillbaka sitter filtren kvar.</p>
+        <p>Klicka på en kolumnrubrik för att sortera tabellen.</p>
+        <p class="mb-0">Dolda raiders syns inte i tabellen och räknas inte in i dödsprocentilerna. De kan återaktiveras via <em>Hidden raiders</em>-sektionen längst ner på sidan.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- RAIDERPROFIL -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseRaider">
+        Raiderprofil
+      </button>
+    </h2>
+    <div id="collapseRaider" class="accordion-collapse collapse" data-bs-parent="#guideAccordion">
+      <div class="accordion-body">
+        <p>Klicka på en raiders namn i dashboarden för att komma till deras profil. Högst upp finns tre filter som gäller samtliga flikar:</p>
+        <ul>
+          <li><strong>Tier</strong> — välj säsong. Laddar om sidan.</li>
+          <li><strong>Raid night</strong> — filtrerar alla flikar direkt utan sidladdning. Boss-dropdownen uppdateras till att bara visa bossar från den valda kvällen.</li>
+          <li><strong>Boss</strong> — filtrerar Death Timeline och Defensives &amp; Pots samtidigt.</li>
+        </ul>
+
+        <h6>Overview</h6>
+        <p>Sammanfattning per boss: antal pulls, antal dödsfall och officer-kommentarer. Klicka på <em>Edit</em> för att lägga till en kommentar eller notera förbättringsområden per boss. Rader för bossar som inte drogs den valda raidkvällen döljs automatiskt när nattfilter är aktivt.</p>
+        <p>Nedanför bosstabellen finns <strong>General Notes</strong> — en fri officer-anteckning för raidern som inte är kopplad till en specifik boss. Officer Comment och Improvements visas sida vid sida.</p>
+
+        <h6>Death Timeline</h6>
+        <p>Alla dödsfall i kronologisk ordning. Kolumnen <em>Killed by</em> visar upp till tre förmågor — de sista träffarna innan dödsfallet. <strong>Den feta texten är det dödande slaget</strong>; raderna ovanför är de senaste träffarna som ledde fram till det. Alla förmågor är klickbara Wowhead-länkar. Kolumnen <em>Survival Abilities</em> visar defensiva CDs som användes inom 30 sekunder innan dödsfallet. Länk-ikonen (↗) tar dig direkt till det specifika tillfället i WarcraftLogs.</p>
+
+        <h6>Defensives &amp; Pots</h6>
+        <p>Visar alla defensiva CDs och HP-potions per pull. Om en förmåga användes flera gånger på samma pull visas ett ×-antal.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- HANTERA RAIDERS -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseManage">
+        Hantera raiders
+      </button>
+    </h2>
+    <div id="collapseManage" class="accordion-collapse collapse" data-bs-parent="#guideAccordion">
+      <div class="accordion-body">
+        <p>Raiders skapas automatiskt första gången de dyker upp i en inlagd rapport. Du kan:</p>
+
+        <h6>Redigera roll och spec</h6>
+        <p>Klicka på <em>Edit role / spec</em> uppe till höger på raider-sidan. Roll och spec detekteras automatiskt från WarcraftLogs men kan behöva justeras manuellt om en spelare byter spec.</p>
+
+        <h6>Dölja en raider</h6>
+        <p>Om en spelare inte längre är aktiv i guilden kan du dölja dem från dashboarden utan att radera deras data. Klicka på <em>Hide from dashboard</em> på raider-sidan. De försvinner från dashboarden och påverkar inte längre döds-procentilerna. All historik bevaras.</p>
+
+        <h6>Återaktivera en dold raider</h6>
+        <p>Det finns två sätt:</p>
+        <ul>
+          <li>Gå till raiders profil (URL fungerar fortfarande) och klicka <em>Reactivate</em> i den gula bannern.</li>
+          <li>Scrolla ner till <em>Hidden raiders</em> längst ner på dashboarden och klicka <em>Reactivate</em> vid rätt raider.</li>
+        </ul>
+        <p class="mb-0">Om en dold raider dyker upp i en ny rapport som ingestas skapas de <strong>inte</strong> som ny raider — de finns kvar men förblir dolda tills du aktiverar dem manuellt.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- TIERS -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseTiers">
+        Tiers (raidingsäsonger)
+      </button>
+    </h2>
+    <div id="collapseTiers" class="accordion-collapse collapse" data-bs-parent="#guideAccordion">
+      <div class="accordion-body">
+        <p>En <strong>tier</strong> motsvarar ett raidblock i WoW — t.ex. Nerub-ar Palace eller Liberation of Undermine. Tiers skapas automatiskt första gången du ingestar en rapport från en ny WarcraftLogs-zon, och den nya tiern sätts automatiskt som aktiv.</p>
+        <p>Du byter tier via <strong>tier-dropdownen</strong> uppe till höger på dashboarden eller raiderprofiler — samma dropdown som används för att filtrera. Den aktuella säsongen markeras med ★.</p>
+        <p class="mb-0">All data från gamla tiers bevaras. Du kan när som helst växla tillbaka och granska tidigare säsonger.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEFENSIVÖVERSIKT -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseTools">
+        Defensivöversikt
+      </button>
+    </h2>
+    <div id="collapseTools" class="accordion-collapse collapse" data-bs-parent="#guideAccordion">
+      <div class="accordion-body">
+        <p>Sidan <strong>Defensive Overview</strong> ger en sammanslagen vy över hela raiderns användning av defensiva förmågor och HP-potions — bra för att snabbt se vem som aldrig använder sina defensiver.</p>
+        <ul>
+          <li>Filtrera per boss och per roll (tank, healer, DPS) med knapparna ovanför tabellen.</li>
+          <li>Kolumnerna visar antal pulls, antal gånger förmågan användes och användningsfrekvens per pull.</li>
+        </ul>
+        <p class="mb-0">Saknas en raider i listan? Antingen har de inga registrerade defensiva CDs för den valda tiern, eller så är de dolda på dashboarden.</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

@@ -1,0 +1,152 @@
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, case
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.dependencies import pop_flash, require_auth
+from app.models import CastEvent, Fight, Raider, Report, Tier
+
+router = APIRouter()
+templates = Jinja2Templates(directory="app/templates")
+
+
+@router.get("/tools", response_class=HTMLResponse)
+def tools_page(
+    request: Request,
+    filter: str = "defensives",
+    tier_id: Optional[int] = Query(default=None),
+    night: Optional[str] = Query(default=None),
+    boss: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    _=Depends(require_auth),
+):
+    all_tiers = db.query(Tier).order_by(Tier.id).all()
+    current_tier = (
+        db.query(Tier).filter(Tier.id == tier_id).first()
+        if tier_id else db.query(Tier).filter(Tier.is_current == True).first()
+    )
+
+    rows: list[dict] = []
+    boss_names: list[str] = []
+    raid_nights: list[str] = []
+
+    if current_tier:
+        night_rows = (
+            db.query(func.date(Report.report_date).label("night"))
+            .filter(Report.tier_id == current_tier.id)
+            .distinct()
+            .order_by(func.date(Report.report_date).desc())
+            .all()
+        )
+        raid_nights = [str(r.night) for r in night_rows]
+
+        boss_q = (
+            db.query(Fight.boss_name)
+            .join(Report)
+            .filter(Report.tier_id == current_tier.id)
+        )
+        if night:
+            boss_q = boss_q.filter(func.date(Report.report_date) == night)
+        boss_names = [r[0] for r in boss_q.distinct().order_by(Fight.boss_name).all()]
+
+        event_types = ["defensive_cd"] if filter == "defensives" else ["hp_pot"]
+
+        base_filter = [
+            Report.tier_id == current_tier.id,
+            CastEvent.event_type.in_(event_types),
+        ]
+        if night:
+            base_filter.append(func.date(Report.report_date) == night)
+        if boss:
+            base_filter.append(Fight.boss_name == boss)
+
+        summary = (
+            db.query(
+                Raider.id,
+                Raider.name,
+                Raider.class_name,
+                Raider.role,
+                func.count(CastEvent.id).label("total"),
+                func.sum(CastEvent.heal_amount).label("total_heal"),
+                func.avg(CastEvent.heal_amount).label("avg_heal"),
+            )
+            .join(CastEvent, CastEvent.raider_id == Raider.id)
+            .join(Fight, CastEvent.fight_id == Fight.id)
+            .join(Report, Fight.report_id == Report.id)
+            .filter(*base_filter)
+            .group_by(Raider.id, Raider.name, Raider.class_name, Raider.role)
+            .order_by(func.count(CastEvent.id).desc())
+            .all()
+        )
+
+        top_ability_q = (
+            db.query(
+                CastEvent.raider_id,
+                CastEvent.ability_name,
+                func.count(CastEvent.id).label("cnt"),
+            )
+            .join(Fight, CastEvent.fight_id == Fight.id)
+            .join(Report, Fight.report_id == Report.id)
+            .filter(*base_filter)
+            .group_by(CastEvent.raider_id, CastEvent.ability_name)
+            .all()
+        )
+        ability_map: dict[int, list] = {}
+        for rid, aname, cnt in top_ability_q:
+            ability_map.setdefault(rid, []).append((aname or "Unknown", cnt))
+        for rid in ability_map:
+            ability_map[rid].sort(key=lambda x: x[1], reverse=True)
+
+        fights_q = (
+            db.query(func.count(Fight.id))
+            .join(Report)
+            .filter(Report.tier_id == current_tier.id)
+        )
+        if night:
+            fights_q = fights_q.filter(func.date(Report.report_date) == night)
+        if boss:
+            fights_q = fights_q.filter(Fight.boss_name == boss)
+        total_fights = fights_q.scalar() or 1
+
+        for raider_id, name, class_name, role, total, total_heal, avg_heal in summary:
+            abilities = ability_map.get(raider_id, [])
+            top3 = [f"{name} ×{cnt}" for name, cnt in abilities[:3]]
+
+            def _fmt_heal(n):
+                if not n:
+                    return None
+                if n >= 1_000_000:
+                    return f"{n/1_000_000:.1f}M"
+                if n >= 1_000:
+                    return f"{n/1_000:.0f}K"
+                return str(int(n))
+
+            rows.append({
+                "raider_id": raider_id,
+                "raider": name,
+                "class_name": class_name or "—",
+                "role": role or "—",
+                "total": total,
+                "top_abilities": top3,
+                "per_fight": f"{total / total_fights:.1f}",
+                "total_heal": _fmt_heal(total_heal),
+                "avg_heal": _fmt_heal(avg_heal),
+            })
+
+    return templates.TemplateResponse("tools.html", {
+        "request": request,
+        "flash_messages": pop_flash(request),
+        "tier": current_tier,
+        "all_tiers": all_tiers,
+        "selected_tier_id": current_tier.id if current_tier else None,
+        "filter": filter,
+        "rows": rows,
+        "boss_names": boss_names,
+        "raid_nights": raid_nights,
+        "selected_night": night or "",
+        "selected_boss": boss or "",
+    })

@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+{% block title %}Defensive Overview — Raid Review{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+  <h2 class="mb-0 me-2">Defensive Overview</h2>
+
+  <div class="ms-auto d-flex align-items-center gap-2">
+    {% if all_tiers %}
+    <select class="form-select form-select-sm" id="tierFilter" style="min-width:180px">
+      {% for t in all_tiers %}
+      <option value="{{ t.id }}" {% if t.id == selected_tier_id %}selected{% endif %} {% if t.is_current %}data-is-current="true"{% endif %}>
+        {{ t.name }}{% if t.is_current %} ★{% endif %}
+      </option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    {% if raid_nights %}
+    <select class="form-select form-select-sm" id="nightFilter" style="min-width:160px">
+      <option value="">All raid nights</option>
+      {% for n in raid_nights %}
+      <option value="{{ n }}" {% if selected_night == n %}selected{% endif %}>{{ n }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    {% if boss_names or selected_night %}
+    <select class="form-select form-select-sm" id="bossFilter" style="min-width:190px">
+      <option value="">All bosses</option>
+      {% for name in boss_names %}
+      <option value="{{ name }}" {% if selected_boss == name %}selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    <button class="btn btn-sm btn-outline-secondary" id="clearFiltersBtn" style="display:none">×</button>
+  </div>
+</div>
+
+<div class="btn-group mb-4" role="group">
+  <a id="linkDefensives" href="#"
+     class="btn {% if filter == 'defensives' %}btn-primary{% else %}btn-outline-primary{% endif %}">
+    Check defensives
+  </a>
+  <a id="linkHpPots" href="#"
+     class="btn {% if filter == 'hp_pots' %}btn-primary{% else %}btn-outline-primary{% endif %}">
+    Check HP pots
+  </a>
+</div>
+
+{% if not rows %}
+<p class="text-muted">
+  No {{ "defensive cooldown" if filter == "defensives" else "HP pot" }} usage recorded this tier.
+  {% if filter == "hp_pots" %}
+  <br><small>Make sure health potion ability IDs are in the <code>tracked_abilities</code> table and re-ingest a report.</small>
+  {% endif %}
+</p>
+{% else %}
+<div class="table-responsive">
+  <table class="table table-hover align-middle" id="toolTable">
+    <thead class="table-dark">
+      <tr>
+        <th class="sortable" data-col="0">Raider <span class="sort-icon">⇅</span></th>
+        <th class="sortable" data-col="1">Role <span class="sort-icon">⇅</span></th>
+        <th class="sortable" data-col="2">Class <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="3">Total Uses <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="4">Per Fight (avg) <span class="sort-icon">⇅</span></th>
+        {% if filter == "hp_pots" %}
+        <th class="sortable text-center" data-col="5">Total Healed <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="6">Avg per Use <span class="sort-icon">⇅</span></th>
+        {% endif %}
+        <th>Top Abilities</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}
+    <tr>
+      <td data-sort="{{ row.raider }}">
+        <a href="/raiders/{{ row.raider_id }}" class="fw-semibold text-decoration-none">{{ row.raider }}</a>
+      </td>
+      <td data-sort="{{ row.role }}">{{ row.role }}</td>
+      <td data-sort="{{ row.class_name }}">{{ row.class_name }}</td>
+      <td class="text-center" data-sort="{{ row.total }}">
+        <span class="badge bg-primary">{{ row.total }}</span>
+      </td>
+      <td class="text-center" data-sort="{{ row.per_fight }}">{{ row.per_fight }}</td>
+      {% if filter == "hp_pots" %}
+      <td class="text-center" data-sort="{{ row.total_heal or 0 }}">{{ row.total_heal or "—" }}</td>
+      <td class="text-center" data-sort="{{ row.avg_heal or 0 }}">{{ row.avg_heal or "—" }}</td>
+      {% endif %}
+      <td class="small">
+        {% for a in row.top_abilities %}<div class="text-muted">{{ a }}</div>{% endfor %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<small class="text-muted">{{ rows | length }} raider(s) with usage. Click any header to sort.</small>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+var tierFilter      = document.getElementById('tierFilter');
+var nightFilter     = document.getElementById('nightFilter');
+var bossFilter      = document.getElementById('bossFilter');
+var clearFiltersBtn = document.getElementById('clearFiltersBtn');
+
+var defaultTierId = '';
+if (tierFilter) {
+  var currentOpt = tierFilter.querySelector('option[data-is-current]');
+  if (currentOpt) defaultTierId = currentOpt.value;
+}
+
+function buildUrl(filterType) {
+  var params = new URLSearchParams();
+  params.set('filter', filterType || '{{ filter }}');
+  if (tierFilter  && tierFilter.value)  params.set('tier_id', tierFilter.value);
+  if (nightFilter && nightFilter.value) params.set('night',   nightFilter.value);
+  if (bossFilter  && bossFilter.value)  params.set('boss',    bossFilter.value);
+  return '/tools?' + params.toString();
+}
+
+// Wire up defensives / HP pots toggle links
+document.getElementById('linkDefensives').href = buildUrl('defensives');
+document.getElementById('linkHpPots').href     = buildUrl('hp_pots');
+
+function updateClearButton() {
+  if (!clearFiltersBtn) return;
+  var tierChanged = defaultTierId && tierFilter && tierFilter.value !== defaultTierId;
+  var nightSet    = nightFilter && nightFilter.value !== '';
+  var bossSet     = bossFilter  && bossFilter.value  !== '';
+  clearFiltersBtn.style.display = (tierChanged || nightSet || bossSet) ? '' : 'none';
+}
+
+function navigate() {
+  var tid   = tierFilter  ? tierFilter.value  : '';
+  var night = nightFilter ? nightFilter.value : '';
+  var boss  = bossFilter  ? bossFilter.value  : '';
+  sessionStorage.setItem('rr_tier_id', tid);
+  sessionStorage.setItem('rr_night',   night);
+  sessionStorage.setItem('rr_boss',    boss);
+  window.location = buildUrl('{{ filter }}');
+}
+
+if (tierFilter) {
+  tierFilter.addEventListener('change', function() {
+    // Tier change resets night + boss
+    if (nightFilter) nightFilter.value = '';
+    if (bossFilter)  bossFilter.value  = '';
+    sessionStorage.setItem('rr_tier_id', this.value);
+    sessionStorage.setItem('rr_night',   '');
+    sessionStorage.setItem('rr_boss',    '');
+    window.location = buildUrl('{{ filter }}');
+  });
+}
+
+if (nightFilter) {
+  nightFilter.addEventListener('change', function() { navigate(); });
+}
+
+if (bossFilter) {
+  bossFilter.addEventListener('change', function() { navigate(); });
+}
+
+if (clearFiltersBtn) {
+  clearFiltersBtn.addEventListener('click', function() {
+    sessionStorage.setItem('rr_tier_id', '');
+    sessionStorage.setItem('rr_night',   '');
+    sessionStorage.setItem('rr_boss',    '');
+    window.location = '/tools?filter={{ filter }}';
+  });
+}
+
+// On load: sync URL params → sessionStorage, or restore from sessionStorage
+(function() {
+  var urlParams = new URLSearchParams(window.location.search);
+  var urlTier   = urlParams.get('tier_id') || '';
+  var urlNight  = urlParams.get('night')   || '';
+  var urlBoss   = urlParams.get('boss')    || '';
+  if (urlTier || urlNight || urlBoss) {
+    sessionStorage.setItem('rr_tier_id', urlTier);
+    sessionStorage.setItem('rr_night',   urlNight);
+    sessionStorage.setItem('rr_boss',    urlBoss);
+  } else {
+    var savedTier  = sessionStorage.getItem('rr_tier_id') || '';
+    var savedNight = sessionStorage.getItem('rr_night')   || '';
+    var savedBoss  = sessionStorage.getItem('rr_boss')    || '';
+    if (savedTier && tierFilter && tierFilter.value !== savedTier) {
+      window.location = '/tools?filter={{ filter }}&tier_id=' + encodeURIComponent(savedTier);
+      return;
+    }
+    if (savedNight || savedBoss) {
+      if (nightFilter && savedNight) nightFilter.value = savedNight;
+      if (bossFilter  && savedBoss)  bossFilter.value  = savedBoss;
+      navigate();
+      return;
+    }
+  }
+  updateClearButton();
+})();
+
+// Table sort
+var sortCol = null, sortAsc = true;
+
+function applySort(col, asc) {
+  var tbody = document.querySelector('#toolTable tbody');
+  if (!tbody) return;
+  var rows = Array.from(tbody.querySelectorAll('tr'));
+  rows.sort(function(a, b) {
+    var va = (a.cells[col].dataset.sort !== undefined ? a.cells[col].dataset.sort : a.cells[col].textContent).trim();
+    var vb = (b.cells[col].dataset.sort !== undefined ? b.cells[col].dataset.sort : b.cells[col].textContent).trim();
+    var na = parseFloat(va), nb = parseFloat(vb);
+    if (!isNaN(na) && !isNaN(nb)) return asc ? na - nb : nb - na;
+    return asc ? va.localeCompare(vb) : vb.localeCompare(va);
+  });
+  rows.forEach(function(r) { tbody.appendChild(r); });
+  document.querySelectorAll('#toolTable th.sortable .sort-icon').forEach(function(el) { el.textContent = '⇅'; });
+  var th = document.querySelector('#toolTable th.sortable[data-col="' + col + '"]');
+  if (th) th.querySelector('.sort-icon').textContent = asc ? '↑' : '↓';
+}
+
+document.querySelectorAll('#toolTable th.sortable').forEach(function(th) {
+  th.style.cursor = 'pointer';
+  th.addEventListener('click', function() {
+    var col = parseInt(this.dataset.col);
+    var asc = !(sortCol === col && sortAsc);
+    sortCol = col; sortAsc = asc;
+    sessionStorage.setItem('rr_sort_col', col);
+    sessionStorage.setItem('rr_sort_asc', asc ? '1' : '0');
+    applySort(col, asc);
+  });
+});
+
+(function() {
+  var savedCol = sessionStorage.getItem('rr_sort_col');
+  if (savedCol !== null) {
+    sortCol = parseInt(savedCol);
+    sortAsc = sessionStorage.getItem('rr_sort_asc') !== '0';
+    applySort(sortCol, sortAsc);
+  }
+})();
+</script>
+{% endblock %}

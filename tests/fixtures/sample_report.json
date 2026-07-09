@@ -1,0 +1,103 @@
+{
+  "report_metadata": {
+    "reportData": {
+      "report": {
+        "title": "Test Raid Night",
+        "startTime": 1700000000000,
+        "endTime": 1700010000000,
+        "zone": {
+          "id": 39,
+          "name": "Amirdrassil, the Dream's Hope"
+        },
+        "fights": [
+          {
+            "id": 1,
+            "name": "Gnarlroot",
+            "kill": false,
+            "startTime": 1000,
+            "endTime": 180000,
+            "difficulty": 5
+          },
+          {
+            "id": 2,
+            "name": "Gnarlroot",
+            "kill": false,
+            "startTime": 200000,
+            "endTime": 380000,
+            "difficulty": 5
+          },
+          {
+            "id": 3,
+            "name": "Gnarlroot",
+            "kill": true,
+            "startTime": 400000,
+            "endTime": 640000,
+            "difficulty": 5
+          }
+        ],
+        "masterData": {
+          "actors": [
+            {"id": 1, "name": "Tankzilla",  "type": "Player", "subType": "Warrior"},
+            {"id": 2, "name": "Healbot",    "type": "Player", "subType": "Paladin"},
+            {"id": 3, "name": "Dpsmax",     "type": "Player", "subType": "Mage"},
+            {"id": 4, "name": "Moredps",    "type": "Player", "subType": "Rogue"},
+            {"id": 5, "name": "Gnarlroot",  "type": "NPC",    "subType": "Beast"}
+          ],
+          "abilities": [
+            {"gameID": 425001, "name": "Brutal Slam",       "type": "Physical"},
+            {"gameID": 22812,  "name": "Barkskin",          "type": "Physical"},
+            {"gameID": 45438,  "name": "Ice Block",         "type": "Magical"},
+            {"gameID": 642,    "name": "Divine Shield",     "type": "Holy"},
+            {"gameID": 31224,  "name": "Cloak of Shadows",  "type": "Physical"},
+            {"gameID": 5512,   "name": "Healthstone",       "type": "Physical"}
+          ]
+        }
+      }
+    }
+  },
+  "deaths_fight1": {
+    "reportData": {
+      "report": {
+        "events": {
+          "data": [
+            {"timestamp": 50000,  "type": "damage", "targetID": 1, "sourceID": 5, "abilityGameID": 425001, "fight": 1},
+            {"timestamp": 60000,  "type": "damage", "targetID": 2, "sourceID": 5, "abilityGameID": 425001, "fight": 1},
+            {"timestamp": 70000,  "type": "damage", "targetID": 3, "sourceID": 5, "abilityGameID": 425001, "fight": 1}
+          ],
+          "nextPageTimestamp": null
+        }
+      }
+    }
+  },
+  "deaths_all_fights": {
+    "reportData": {
+      "report": {
+        "events": {
+          "data": [
+            {"timestamp": 50000,  "type": "damage", "targetID": 1, "sourceID": 5, "abilityGameID": 425001, "fight": 1},
+            {"timestamp": 60000,  "type": "damage", "targetID": 2, "sourceID": 5, "abilityGameID": 425001, "fight": 1},
+            {"timestamp": 70000,  "type": "damage", "targetID": 3, "sourceID": 5, "abilityGameID": 425001, "fight": 1},
+            {"timestamp": 210000, "type": "damage", "targetID": 4, "sourceID": 5, "abilityGameID": 425001, "fight": 2},
+            {"timestamp": 430000, "type": "damage", "targetID": 1, "sourceID": 5, "abilityGameID": 425001, "fight": 3}
+          ],
+          "nextPageTimestamp": null
+        }
+      }
+    }
+  },
+  "casts_all_fights": {
+    "reportData": {
+      "report": {
+        "events": {
+          "data": [
+            {"timestamp": 30000,  "type": "cast", "sourceID": 3, "abilityGameID": 45438,  "fight": 1},
+            {"timestamp": 35000,  "type": "cast", "sourceID": 2, "abilityGameID": 642,    "fight": 1},
+            {"timestamp": 40000,  "type": "cast", "sourceID": 4, "abilityGameID": 31224,  "fight": 1},
+            {"timestamp": 415000, "type": "cast", "sourceID": 2, "abilityGameID": 5512,   "fight": 3}
+          ],
+          "nextPageTimestamp": null
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,333 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Raid Review{% endblock %}
+
+{% macro role_icon(role) %}
+  {% if role in ('tank', 'healer', 'dps') %}
+    <img src="/static/role-{{ role }}.jpg" alt="{{ role }}" title="{{ role|capitalize }}" width="20" height="20" style="vertical-align:middle;border-radius:50%">
+  {% else %}
+    —
+  {% endif %}
+{% endmacro %}
+
+{% block content %}
+<div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+  <h2 class="mb-0 me-2">Dashboard</h2>
+
+  <div class="ms-auto d-flex align-items-center gap-2">
+    {% if all_tiers %}
+    <select class="form-select form-select-sm" id="tierFilter" style="min-width:180px">
+      {% for t in all_tiers %}
+      <option value="{{ t.id }}" {% if t.id == selected_tier_id %}selected{% endif %} {% if t.is_current %}data-is-current="true"{% endif %}>
+        {{ t.name }}{% if t.is_current %} ★{% endif %}
+      </option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    {% if raid_nights %}
+    <select class="form-select form-select-sm" id="nightFilter" style="min-width:160px">
+      <option value="">All raid nights</option>
+      {% for n in raid_nights %}
+      <option value="{{ n }}" {% if selected_night == n %}selected{% endif %}>{{ n }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    {% if boss_names or selected_night %}
+    <select class="form-select form-select-sm" id="bossFilter" style="min-width:190px">
+      <option value="">All bosses</option>
+      {% for name in boss_names %}
+      <option value="{{ name }}" {% if selected_boss == name %}selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    <button class="btn btn-sm btn-outline-secondary" id="clearFiltersBtn" style="display:none">×</button>
+  </div>
+</div>
+
+{% if not raiders %}
+<div class="alert alert-info">
+  No raiders yet. Ingest a WarcraftLogs report to populate the roster automatically.
+</div>
+{% else %}
+<div class="table-responsive">
+  <table class="table table-hover align-middle" id="rosterTable">
+    <thead class="table-dark">
+      <tr>
+        <th class="sortable" data-col="0">Name <span class="sort-icon">⇅</span></th>
+        <th class="sortable" data-col="1">Role <span class="sort-icon">⇅</span></th>
+        <th class="sortable" data-col="2">Class / Spec <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="3">Deaths <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="4">Def. CDs <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="5">HP Pots <span class="sort-icon">⇅</span></th>
+        <th class="text-center" style="width:160px">Status</th>
+        <th class="sortable" data-col="7">Last Review <span class="sort-icon">⇅</span></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for raider in raiders %}
+    {% set d = death_counts.get(raider.id, 0) %}
+    {% set defs = def_counts.get(raider.id, 0) %}
+    {% set pots = pot_counts.get(raider.id, 0) %}
+    <tr data-raider-id="{{ raider.id }}">
+      <td data-sort="{{ raider.name }}">
+        <a href="/raiders/{{ raider.id }}" class="fw-semibold text-decoration-none">{{ raider.name }}</a>
+      </td>
+      <td data-sort="{{ raider.role or '' }}" class="text-center">{{ role_icon(raider.role) }}</td>
+      <td data-sort="{{ raider.class_name or '' }}">
+        {{ raider.class_name or "—" }}{% if raider.spec_name %}<span class="text-muted"> / {{ raider.spec_name }}</span>{% endif %}
+      </td>
+      <td class="text-center" data-sort="{{ d }}" data-stat="deaths">
+        <span class="badge {{ death_colors.get(raider.id, 'bg-success') }}">{{ d }}</span>
+      </td>
+      <td class="text-center" data-sort="{{ defs }}" data-stat="defs">{{ defs if defs else "—" }}</td>
+      <td class="text-center" data-sort="{{ pots }}" data-stat="pots">{{ pots if pots else "—" }}</td>
+      <td class="text-center">
+        <select class="form-select form-select-sm status-select"
+                data-raider-id="{{ raider.id }}"
+                data-current="{{ raider.status.status if raider.status else 'yellow' }}">
+          <option value="green"  {% if raider.status and raider.status.status == 'green'  %}selected{% endif %}>🟢 Good</option>
+          <option value="yellow" {% if not raider.status or raider.status.status == 'yellow' %}selected{% endif %}>🟡 Watch</option>
+          <option value="red"    {% if raider.status and raider.status.status == 'red'    %}selected{% endif %}>🔴 Concern</option>
+        </select>
+      </td>
+      <td data-sort="{{ last_review.get(raider.id).strftime('%Y-%m-%d') if last_review.get(raider.id) else '' }}">
+        <span class="text-muted small">{{ last_review[raider.id].strftime("%Y-%m-%d") if last_review.get(raider.id) else "—" }}</span>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<small class="text-muted">Click any column header to sort.</small>
+{% endif %}
+
+{% if hidden_raiders %}
+<div class="mt-4">
+  <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#hiddenRaiders">
+    Hidden raiders ({{ hidden_raiders|length }})
+  </button>
+  <div class="collapse mt-2" id="hiddenRaiders">
+    <table class="table table-sm align-middle text-muted" style="opacity:0.65">
+      <thead class="table-secondary">
+        <tr>
+          <th>Name</th>
+          <th>Role</th>
+          <th>Class / Spec</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for raider in hidden_raiders %}
+      <tr>
+        <td><a href="/raiders/{{ raider.id }}" class="text-decoration-none text-muted fw-semibold">{{ raider.name }}</a></td>
+        <td>{{ role_icon(raider.role) }}</td>
+        <td>{{ raider.class_name or "—" }}{% if raider.spec_name %} / {{ raider.spec_name }}{% endif %}</td>
+        <td>
+          <form method="post" action="/raiders/{{ raider.id }}/reactivate">
+            <button type="submit" class="btn btn-sm btn-outline-success">Reactivate</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Table sort
+var sortCol = null, sortAsc = true;
+
+function applySort(col, asc) {
+  var tbody = document.querySelector('#rosterTable tbody');
+  if (!tbody) return;
+  var rows = Array.from(tbody.querySelectorAll('tr'));
+  rows.sort(function(a, b) {
+    var va = (a.cells[col].dataset.sort !== undefined ? a.cells[col].dataset.sort : a.cells[col].textContent).trim();
+    var vb = (b.cells[col].dataset.sort !== undefined ? b.cells[col].dataset.sort : b.cells[col].textContent).trim();
+    var na = parseFloat(va), nb = parseFloat(vb);
+    if (!isNaN(na) && !isNaN(nb)) return asc ? na - nb : nb - na;
+    return asc ? va.localeCompare(vb) : vb.localeCompare(va);
+  });
+  rows.forEach(function(r) { tbody.appendChild(r); });
+  document.querySelectorAll('#rosterTable th.sortable .sort-icon').forEach(function(el) { el.textContent = '⇅'; });
+  var th = document.querySelector('#rosterTable th.sortable[data-col="' + col + '"]');
+  if (th) th.querySelector('.sort-icon').textContent = asc ? '↑' : '↓';
+}
+
+document.querySelectorAll('#rosterTable th.sortable').forEach(function(th) {
+  th.style.cursor = 'pointer';
+  th.addEventListener('click', function() {
+    var col = parseInt(this.dataset.col);
+    var asc = !(sortCol === col && sortAsc);
+    sortCol = col; sortAsc = asc;
+    sessionStorage.setItem('rr_sort_col', col);
+    sessionStorage.setItem('rr_sort_asc', asc ? '1' : '0');
+    applySort(col, asc);
+  });
+});
+
+// Restore sort on page load
+(function() {
+  var savedCol = sessionStorage.getItem('rr_sort_col');
+  if (savedCol !== null) {
+    sortCol = parseInt(savedCol);
+    sortAsc = sessionStorage.getItem('rr_sort_asc') !== '0';
+    applySort(sortCol, sortAsc);
+  }
+})();
+
+var tierFilter      = document.getElementById('tierFilter');
+var nightFilter     = document.getElementById('nightFilter');
+var bossFilter      = document.getElementById('bossFilter');
+var clearFiltersBtn = document.getElementById('clearFiltersBtn');
+
+var defaultTierId = '';
+if (tierFilter) {
+  var currentOpt = tierFilter.querySelector('option[data-is-current]');
+  if (currentOpt) defaultTierId = currentOpt.value;
+}
+
+function currentTierId() { return tierFilter ? tierFilter.value : ''; }
+
+function updateClearButton() {
+  if (!clearFiltersBtn) return;
+  var tierChanged = defaultTierId && tierFilter && tierFilter.value !== defaultTierId;
+  var nightSet    = nightFilter && nightFilter.value !== '';
+  var bossSet     = bossFilter  && bossFilter.value  !== '';
+  clearFiltersBtn.style.display = (tierChanged || nightSet || bossSet) ? '' : 'none';
+}
+
+if (clearFiltersBtn) {
+  clearFiltersBtn.addEventListener('click', function() {
+    sessionStorage.setItem('rr_tier_id', '');
+    sessionStorage.setItem('rr_night',   '');
+    sessionStorage.setItem('rr_boss',    '');
+    window.location = '/dashboard';
+  });
+}
+
+// Tier change — full reload, reset night + boss
+if (tierFilter) {
+  tierFilter.addEventListener('change', function() {
+    sessionStorage.setItem('rr_tier_id', this.value);
+    sessionStorage.setItem('rr_night', '');
+    sessionStorage.setItem('rr_boss',  '');
+    window.location = '/dashboard?tier_id=' + encodeURIComponent(this.value);
+  });
+}
+
+updateClearButton();
+
+function fetchStats(night, boss) {
+  var params = new URLSearchParams();
+  var tid = currentTierId();
+  if (tid)   params.append('tier_id', tid);
+  if (night) params.append('night', night);
+  if (boss)  params.append('boss',  boss);
+
+  fetch('/dashboard/stats?' + params.toString())
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (bossFilter) {
+        var prev = bossFilter.value;
+        bossFilter.innerHTML = '<option value="">All bosses</option>';
+        data.boss_names.forEach(function(name) {
+          var o = document.createElement('option');
+          o.value = name; o.textContent = name;
+          if (name === prev) o.selected = true;
+          bossFilter.appendChild(o);
+        });
+      }
+
+      document.querySelectorAll('#rosterTable tbody tr[data-raider-id]').forEach(function(row) {
+        var rid    = row.dataset.raiderId;
+        var deaths = data.death_counts[rid] || 0;
+        var defs   = data.def_counts[rid]   || 0;
+        var pots   = data.pot_counts[rid]   || 0;
+        var color  = data.death_colors[rid] || 'bg-success';
+        var dc = row.querySelector('[data-stat="deaths"]');
+        if (dc) { dc.dataset.sort = deaths; dc.innerHTML = '<span class="badge ' + color + '">' + deaths + '</span>'; }
+        var df = row.querySelector('[data-stat="defs"]');
+        if (df) { df.dataset.sort = defs; df.textContent = defs || '—'; }
+        var dp = row.querySelector('[data-stat="pots"]');
+        if (dp) { dp.dataset.sort = pots; dp.textContent = pots || '—'; }
+      });
+
+      var tid = currentTierId();
+      var urlParams = [];
+      if (tid)   urlParams.push('tier_id=' + encodeURIComponent(tid));
+      if (night) urlParams.push('night='   + encodeURIComponent(night));
+      if (boss)  urlParams.push('boss='    + encodeURIComponent(boss));
+      history.replaceState(null, '', '/dashboard' + (urlParams.length ? '?' + urlParams.join('&') : ''));
+
+      sessionStorage.setItem('rr_tier_id', tid   || '');
+      sessionStorage.setItem('rr_night',   night || '');
+      sessionStorage.setItem('rr_boss',    boss  || '');
+      updateClearButton();
+      if (sortCol !== null) applySort(sortCol, sortAsc);
+    });
+}
+
+if (nightFilter) {
+  nightFilter.addEventListener('change', function() {
+    if (bossFilter) bossFilter.value = '';
+    fetchStats(this.value, '');
+  });
+}
+
+if (bossFilter) {
+  bossFilter.addEventListener('change', function() {
+    fetchStats(nightFilter ? nightFilter.value : '', this.value);
+  });
+}
+
+// On load: sync URL params → sessionStorage, or restore from sessionStorage
+(function() {
+  var urlParams  = new URLSearchParams(window.location.search);
+  var urlTier    = urlParams.get('tier_id') || '';
+  var urlNight   = urlParams.get('night')   || '';
+  var urlBoss    = urlParams.get('boss')    || '';
+  if (urlTier || urlNight || urlBoss) {
+    sessionStorage.setItem('rr_tier_id', urlTier);
+    sessionStorage.setItem('rr_night',   urlNight);
+    sessionStorage.setItem('rr_boss',    urlBoss);
+  } else {
+    var savedNight = sessionStorage.getItem('rr_night')   || '';
+    var savedBoss  = sessionStorage.getItem('rr_boss')    || '';
+    var savedTier  = sessionStorage.getItem('rr_tier_id') || '';
+    if (savedTier && tierFilter && tierFilter.value !== savedTier) {
+      // Saved tier differs from the server-rendered tier — reload with it
+      window.location = '/dashboard?tier_id=' + encodeURIComponent(savedTier);
+      return;
+    }
+    if (savedNight || savedBoss) {
+      if (nightFilter && savedNight) nightFilter.value = savedNight;
+      fetchStats(savedNight, savedBoss);
+    }
+  }
+})();
+
+// Status AJAX
+document.querySelectorAll('.status-select').forEach(function(sel) {
+  sel.addEventListener('change', function() {
+    var raiderId = this.dataset.raiderId;
+    var status   = this.value;
+    var self     = this;
+    fetch('/dashboard/' + raiderId + '/status', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams({status: status}).toString()
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.ok) { alert('Failed to save status'); self.value = self.dataset.current; }
+      else self.dataset.current = status;
+    })
+    .catch(function() { alert('Network error'); self.value = self.dataset.current; });
+  });
+});
+</script>
+{% endblock %}
