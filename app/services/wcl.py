@@ -234,17 +234,32 @@ class WCLClient:
             start_time = next_ts
         return events
 
-    def fetch_damage_taken_for_fights(self, code: str, fight_ids: List[int]) -> List[dict]:
-        """Fetches all DamageTaken events for the given fights (for last-3-hits display).
-        Queries one fight at a time to avoid WCL pagination stopping at fight boundaries."""
+    def fetch_damage_taken_for_fights(self, code: str, target_names_by_fight: dict) -> List[dict]:
+        """Fetches DamageTaken events for the given fights, scoped to specific target
+        names (the raiders whose deaths need last-hit context).
+
+        Querying one fight at a time, filtered to `target.type = 'Player'` (every
+        player in the raid), hits an undocumented WCL limit around ~10000 events on
+        fights with heavy raid-wide damage: the first page returns a full page plus a
+        nextPageTimestamp cursor, but the following page silently returns zero events
+        and no cursor, well before the fight actually ends — truncating last-hit data
+        for deaths that happen later in the pull. Scoping the filter to just the (at
+        most 2) raiders who actually died in that fight keeps event volume low enough
+        to avoid the truncation. `target.id IN (...)` is not a valid WCL filter field
+        (silently matches nothing); `target.name IN (...)` is.
+        """
         events: list[dict] = []
-        for fid in fight_ids:
+        for fid, names in target_names_by_fight.items():
+            if not names:
+                continue
+            quoted = ", ".join('"{}"'.format(n.replace('"', '\\"')) for n in names)
+            filter_expr = f"target.name in ({quoted})"
             start_time = None
             while True:
                 data = self.query(GET_DAMAGE_TAKEN_QUERY, {
                     "code": code,
                     "fightIds": [fid],
-                    "filter": "target.type = 'Player'",
+                    "filter": filter_expr,
                     "startTime": start_time,
                 })
                 page = data["reportData"]["report"]["events"]

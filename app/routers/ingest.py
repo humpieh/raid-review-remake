@@ -231,32 +231,38 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
             continue
         deaths_per_fight.setdefault(fid, []).append(ev)
 
-    # Detect raid-wide wipe mechanics: 8+ player deaths within a 3-second window.
-    # Individual deaths whose timestamps fall inside a cluster are flagged — deaths
-    # that happened BEFORE the cluster (legitimate individual mistakes) still count.
+    # Detect raid-wide wipe mechanics: 5+ player deaths to the SAME ability within a
+    # 1.5-second window. Clustering is scoped per-ability so that an individual
+    # mistake (e.g. failing a personal debuff) isn't swept in just because it
+    # happens shortly before/after an unrelated mass-death mechanic finishes the
+    # raid off — those deaths only cluster with others killed by that same ability.
     _WIPE_WIPE_MIN_DEATHS = 5
-    _WIPE_WIPE_WINDOW_MS  = 3_000
+    _WIPE_WIPE_WINDOW_MS  = 1_500
 
-    def _wipe_wipe_timestamps(timestamps: list[int]) -> set[int]:
-        """Returns timestamps that fall inside a wipe-wipe cluster."""
-        ts = sorted(timestamps)
-        clustered: set[int] = set()
-        for i in range(len(ts) - _WIPE_WIPE_MIN_DEATHS + 1):
-            if ts[i + _WIPE_WIPE_MIN_DEATHS - 1] - ts[i] <= _WIPE_WIPE_WINDOW_MS:
-                for j in range(i, len(ts)):
-                    if ts[j] - ts[i] <= _WIPE_WIPE_WINDOW_MS:
-                        clustered.add(ts[j])
-                    else:
-                        break
+    def _wipe_wipe_keys(events: list[dict]) -> set[tuple]:
+        """Returns (ability_id, timestamp) keys for events inside a wipe-wipe cluster."""
+        by_ability: dict[int, list[int]] = {}
+        for ev in events:
+            aid = ev.get("abilityGameID") or 0
+            by_ability.setdefault(aid, []).append(ev["timestamp"])
+        clustered: set[tuple] = set()
+        for aid, ts_list in by_ability.items():
+            ts = sorted(ts_list)
+            for i in range(len(ts) - _WIPE_WIPE_MIN_DEATHS + 1):
+                if ts[i + _WIPE_WIPE_MIN_DEATHS - 1] - ts[i] <= _WIPE_WIPE_WINDOW_MS:
+                    for j in range(i, len(ts)):
+                        if ts[j] - ts[i] <= _WIPE_WIPE_WINDOW_MS:
+                            clustered.add((aid, ts[j]))
+                        else:
+                            break
         return clustered
 
-    wipe_wipe_ts_per_fight: dict[int, set[int]] = {}
+    wipe_wipe_keys_per_fight: dict[int, set[tuple]] = {}
     for fid, evs in deaths_per_fight.items():
-        all_ts = [ev["timestamp"] for ev in evs]
-        clustered = _wipe_wipe_timestamps(all_ts)
+        clustered = _wipe_wipe_keys(evs)
         if clustered:
             fight_map[fid].is_wipe_wipe = True
-            wipe_wipe_ts_per_fight[fid] = clustered
+            wipe_wipe_keys_per_fight[fid] = clustered
 
     # Build a cutoff timestamp per fight: the moment the 2nd death occurs.
     # Any event (cast or heal) after this point is discarded — the pull is already lost.
@@ -271,7 +277,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
     death_meta: list[tuple] = []  # (Death row, wcl_fight_id, actor_id, death_ts)
 
     for fid, evs in deaths_per_fight.items():
-        clustered_ts = wipe_wipe_ts_per_fight.get(fid, set())
+        clustered_keys = wipe_wipe_keys_per_fight.get(fid, set())
         seen_raider_ids: set[int] = set()
         order = 0
         for ev in sorted(evs, key=lambda e: e["timestamp"]):
@@ -296,7 +302,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
                 time_ms=ev["timestamp"],
                 ability_name=ability_name,
                 ability_id=ability_id,
-                is_wipe_wipe=ev["timestamp"] in clustered_ts,
+                is_wipe_wipe=(ev.get("abilityGameID") or 0, ev["timestamp"]) in clustered_keys,
             )
             death_rows.append(row)
             death_meta.append((row, fid, ev.get("targetID"), ev["timestamp"]))
@@ -304,10 +310,16 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
     db.add_all(death_rows)
 
     # --- 7b. Fetch last 3 damage events before each death ---
-    # Only query fights where at least one death occurred (limits data volume)
-    fights_with_deaths = list({fid for _, fid, _, _ in death_meta})
-    if fights_with_deaths:
-        all_damage = wcl.fetch_damage_taken_for_fights(code, fights_with_deaths)
+    # Scoped to the specific raiders who died (see fetch_damage_taken_for_fights
+    # docstring for why fetching every player's damage silently truncates on
+    # heavy-damage fights).
+    target_names_by_fight: dict[int, list[str]] = {}
+    for _, fid, actor_id, _ in death_meta:
+        name = actors.get(actor_id, {}).get("name")
+        if name:
+            target_names_by_fight.setdefault(fid, []).append(name)
+    if target_names_by_fight:
+        all_damage = wcl.fetch_damage_taken_for_fights(code, target_names_by_fight)
 
         # Group by (wcl_fight_id, actor_id), sorted by timestamp
         damage_by_fa: dict[tuple, list] = {}
