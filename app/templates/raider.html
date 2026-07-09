@@ -230,7 +230,7 @@
           <td>{{ c.pull }}</td>
           <td>{{ c.ability }}</td>
           <td><span class="badge bg-secondary">{{ c.type }}</span></td>
-          <td class="text-center">{{ c.count }}</td>
+          <td class="text-center">{{ c.count }}{% if c.heal_amount %} <span class="text-muted small">({{ c.heal_amount }})</span>{% endif %}</td>
           <td><a href="{{ c.link }}" target="_blank" rel="noopener">↗</a></td>
         </tr>
         {% endfor %}

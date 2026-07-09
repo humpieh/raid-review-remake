@@ -217,6 +217,7 @@ def raider_view(
                 CastEvent.report_code,
                 func.count(CastEvent.id).label("cnt"),
                 func.min(CastEvent.time_ms).label("first_ms"),
+                func.sum(CastEvent.heal_amount).label("heal_amount"),
             )
             .join(Fight, CastEvent.fight_id == Fight.id)
             .join(Report, Fight.report_id == Report.id)
@@ -234,8 +235,19 @@ def raider_view(
             .order_by(Report.report_date, Fight.start_time_ms, CastEvent.ability_name)
             .all()
         )
+
+        def _fmt_heal(n):
+            if not n:
+                return None
+            if n >= 1_000_000:
+                return f"{n/1_000_000:.1f}M"
+            if n >= 1_000:
+                return f"{n/1_000:.0f}K"
+            return str(int(n))
+
         for (report_date, boss_name, pull_number, wcl_fight_id, _,
-             ability_name, event_type, report_code, cnt, first_ms) in rows:
+             ability_name, event_type, report_code, cnt, first_ms,
+             heal_amount) in rows:
             cast_timeline.append({
                 "date": report_date,
                 "boss": boss_name,
@@ -244,6 +256,7 @@ def raider_view(
                 "ability": ability_name or "Unknown",
                 "count": cnt,
                 "link": _deep_link(report_code, wcl_fight_id, first_ms),
+                "heal_amount": _fmt_heal(heal_amount),
             })
 
     # --- Deaths per week for trend chart ---
