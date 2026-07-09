@@ -105,11 +105,13 @@
         </thead>
         <tbody>
         {% for b in boss_summary %}
-        <tr data-nights="{{ b.nights|join(',') }}">
+        <tr data-boss="{{ b.boss_name }}" data-nights="{{ b.nights|join(',') }}"
+            data-total-deaths="{{ b.deaths }}"
+            data-death-counts="{{ b.night_deaths.items()|map('join', ':')|join(',') }}">
           <td class="fw-semibold">{{ b.boss_name }}</td>
           <td class="text-center">{{ b.pulls }}</td>
           <td class="text-center">
-            <span class="badge {% if b.deaths == 0 %}bg-success{% elif b.deaths < 3 %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+            <span class="badge death-badge {% if b.deaths == 0 %}bg-success{% elif b.deaths < 3 %}bg-warning text-dark{% else %}bg-danger{% endif %}">
               {{ b.deaths }}
             </span>
           </td>
@@ -320,10 +322,37 @@ function applyFilters() {
       row.style.display = (nightOk && bossOk) ? '' : 'none';
     });
   });
-  // Boss overview: filter by night only (each row covers a full boss, not a single pull)
+  // Boss overview: filter by both night and boss, and recompute the death badge
+  // for the selected night (server renders the all-nights total by default).
   document.querySelectorAll('#bossTable tbody tr').forEach(function(row) {
     var nights = (row.dataset.nights || '').split(',').filter(Boolean);
-    row.style.display = (!activeNight || nights.includes(activeNight)) ? '' : 'none';
+    var nightOk = !activeNight || nights.includes(activeNight);
+    var bossOk  = !activeBoss  || row.dataset.boss === activeBoss;
+    row.style.display = (nightOk && bossOk) ? '' : 'none';
+
+    var badge = row.querySelector('.death-badge');
+    if (badge) {
+      var deaths;
+      if (activeNight) {
+        var counts = {};
+        (row.dataset.deathCounts || '').split(',').filter(Boolean).forEach(function(pair) {
+          var parts = pair.split(':');
+          counts[parts[0]] = parseInt(parts[1], 10);
+        });
+        deaths = counts[activeNight] || 0;
+      } else {
+        deaths = parseInt(row.dataset.totalDeaths, 10) || 0;
+      }
+      badge.textContent = deaths;
+      badge.classList.remove('bg-success', 'bg-warning', 'bg-danger', 'text-dark');
+      if (deaths === 0) {
+        badge.classList.add('bg-success');
+      } else if (deaths < 3) {
+        badge.classList.add('bg-warning', 'text-dark');
+      } else {
+        badge.classList.add('bg-danger');
+      }
+    }
   });
 }
 

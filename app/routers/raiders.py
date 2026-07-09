@@ -77,9 +77,13 @@ def raider_view(
             .all()
         )
 
-        # Raider deaths per boss
+        # Raider deaths per boss, and per boss+night (for client-side night filtering)
         boss_death_rows = (
-            db.query(Fight.boss_name, func.count(Death.id).label("deaths"))
+            db.query(
+                Fight.boss_name,
+                func.date(Report.report_date).label("night"),
+                func.count(Death.id).label("deaths"),
+            )
             .join(Death, Death.fight_id == Fight.id)
             .join(Report, Fight.report_id == Report.id)
             .filter(
@@ -87,10 +91,14 @@ def raider_view(
                 Death.raider_id == raider_id,
                 Death.is_wipe_wipe == False,
             )
-            .group_by(Fight.boss_name)
+            .group_by(Fight.boss_name, func.date(Report.report_date))
             .all()
         )
-        deaths_by_boss = {r.boss_name: r.deaths for r in boss_death_rows}
+        deaths_by_boss: dict[str, int] = {}
+        deaths_by_boss_night: dict[str, dict[str, int]] = {}
+        for bn, night, cnt in boss_death_rows:
+            deaths_by_boss[bn] = deaths_by_boss.get(bn, 0) + cnt
+            deaths_by_boss_night.setdefault(bn, {})[str(night)] = cnt
 
         # Latest fight per boss (DISTINCT ON — PostgreSQL)
         latest_fights = (
@@ -130,6 +138,7 @@ def raider_view(
                 "pulls": stats.pulls,
                 "kills": stats.kills,
                 "deaths": deaths_by_boss.get(bn, 0),
+                "night_deaths": deaths_by_boss_night.get(bn, {}),
                 "wcl_link": wcl_link,
                 "note": notes_by_boss.get(bn),
                 "nights": sorted(nights_by_boss.get(bn, []), reverse=True),

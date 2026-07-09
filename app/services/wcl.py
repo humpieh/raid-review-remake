@@ -1,4 +1,5 @@
 import logging
+import time
 from datetime import datetime, timedelta
 from typing import List, Optional
 
@@ -8,6 +9,39 @@ logger = logging.getLogger(__name__)
 
 WCL_TOKEN_URL = "https://www.warcraftlogs.com/oauth/token"
 WCL_API_URL = "https://www.warcraftlogs.com/api/v2/client"
+
+TOKEN_TIMEOUT = 30
+QUERY_TIMEOUT = 120
+MAX_ATTEMPTS = 3
+RETRY_BACKOFF_SECONDS = [3, 8]
+
+
+class WCLTimeoutError(Exception):
+    """Raised when the WarcraftLogs API repeatedly fails to respond in time."""
+
+
+def _post_with_retry(url: str, **kwargs) -> httpx.Response:
+    """POSTs to the WCL API, retrying on read/connect timeouts.
+
+    WCL's API can be slow to generate large event pages (e.g. long, wipe-heavy
+    reports), so a single timeout isn't necessarily a real failure.
+    """
+    last_exc: Optional[Exception] = None
+    for attempt in range(MAX_ATTEMPTS):
+        try:
+            return httpx.post(url, **kwargs)
+        except httpx.TimeoutException as exc:
+            last_exc = exc
+            if attempt < MAX_ATTEMPTS - 1:
+                logger.warning(
+                    "WCL API request timed out (attempt %d/%d), retrying...",
+                    attempt + 1, MAX_ATTEMPTS,
+                )
+                time.sleep(RETRY_BACKOFF_SECONDS[attempt])
+    raise WCLTimeoutError(
+        "The WarcraftLogs API is slow to respond right now. This can happen with "
+        "large or wipe-heavy reports. Please wait a moment and try again."
+    ) from last_exc
 
 GET_REPORT_QUERY = """
 query GetReport($code: String!) {
@@ -153,11 +187,11 @@ class WCLClient:
     def _get_token(self) -> str:
         if self._token and self._token_expires and datetime.utcnow() < self._token_expires:
             return self._token
-        resp = httpx.post(
+        resp = _post_with_retry(
             WCL_TOKEN_URL,
             data={"grant_type": "client_credentials"},
             auth=(self.client_id, self.client_secret),
-            timeout=30,
+            timeout=TOKEN_TIMEOUT,
         )
         resp.raise_for_status()
         data = resp.json()
@@ -167,11 +201,11 @@ class WCLClient:
 
     def query(self, gql: str, variables: Optional[dict] = None) -> dict:
         token = self._get_token()
-        resp = httpx.post(
+        resp = _post_with_retry(
             WCL_API_URL,
             json={"query": gql, "variables": variables or {}},
             headers={"Authorization": f"Bearer {token}"},
-            timeout=60,
+            timeout=QUERY_TIMEOUT,
         )
         resp.raise_for_status()
         data = resp.json()
