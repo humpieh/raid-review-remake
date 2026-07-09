@@ -359,6 +359,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
         buff_ids  = [t.ability_id for t in tracked if t.wcl_data_type == "buff"]
 
         event_rows = []
+        cast_meta: list[tuple] = []  # (row, wcl_fight_id, source_actor_id, ability_id, time_ms)
 
         def _make_cast_row(ev: dict, heal_amount=None) -> Optional[CastEvent]:
             fid = ev.get("fight")
@@ -393,13 +394,48 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
                 row = _make_cast_row(ev)
                 if row:
                     event_rows.append(row)
+                    cast_meta.append((row, ev.get("fight"), ev.get("sourceID"), ev.get("abilityGameID"), ev["timestamp"]))
 
         if heal_ids:
             for ev in wcl.fetch_all_heals(code, fight_ids, heal_ids):
-                heal_amount = ev.get("amount")
+                # Real healing only. WCL's Healing dataType mixes in `type: 'absorbed'`
+                # events (shield damage-absorption logs, e.g. from an active absorb
+                # buff) alongside genuine `type: 'heal'` events — only the latter is
+                # actual healing. A pot/healthstone that gets fully converted into a
+                # shield (amount=0 on its own heal event) is left blank, not counted.
+                if ev.get("type") != "heal":
+                    continue
+                heal_amount = ev.get("amount") or 0
                 row = _make_cast_row(ev, heal_amount=heal_amount)
                 if row:
                     event_rows.append(row)
+
+        # Some defensive CDs are also direct self-heals (e.g. Exhilaration, Enraged
+        # Regeneration) — enrich those cast rows with the heal amount from the same
+        # ability/actor/fight, matched to the nearest heal event within a small window.
+        # Pure-absorb defensives (Ice Barrier, Anti-Magic Shell, ...) only ever produce
+        # `type: 'absorbed'` shield-consumption events here, never `type: 'heal'`, so
+        # they never pick up a heal_amount — only genuine healing does.
+        if cast_meta:
+            heal_events = wcl.fetch_all_heals(code, fight_ids, cast_ids)
+            heal_by_key: dict[tuple, list[tuple]] = {}
+            for ev in heal_events:
+                if ev.get("type") != "heal":
+                    continue
+                key = (ev.get("fight"), ev.get("sourceID"), ev.get("abilityGameID"))
+                amt = ev.get("amount") or 0
+                heal_by_key.setdefault(key, []).append((ev["timestamp"], amt))
+            for lst in heal_by_key.values():
+                lst.sort()
+
+            _HEAL_MATCH_WINDOW_MS = 2_000
+            for row, fid, source_id, ability_id, cast_ts in cast_meta:
+                candidates = heal_by_key.get((fid, source_id, ability_id))
+                if not candidates:
+                    continue
+                nearest_ts, nearest_amt = min(candidates, key=lambda c: abs(c[0] - cast_ts))
+                if abs(nearest_ts - cast_ts) <= _HEAL_MATCH_WINDOW_MS:
+                    row.heal_amount = nearest_amt
 
         if buff_ids:
             for ev in wcl.fetch_all_buffs(code, fight_ids, buff_ids):

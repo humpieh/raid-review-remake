@@ -205,34 +205,25 @@ def raider_view(
     # --- Cast event timeline ---
     cast_timeline: list[dict] = []
     if current_tier:
-        rows = (
+        # Individual events (not pre-aggregated) so multi-use rows (e.g. 2 healthstones
+        # in one pull) can be expanded to show each instance's own heal amount + link.
+        raw_rows = (
             db.query(
                 Report.report_date,
                 Fight.boss_name,
                 Fight.pull_number,
                 Fight.wcl_fight_id,
-                Fight.start_time_ms,
                 CastEvent.ability_name,
+                CastEvent.ability_id,
                 CastEvent.event_type,
                 CastEvent.report_code,
-                func.count(CastEvent.id).label("cnt"),
-                func.min(CastEvent.time_ms).label("first_ms"),
-                func.sum(CastEvent.heal_amount).label("heal_amount"),
+                CastEvent.time_ms,
+                CastEvent.heal_amount,
             )
             .join(Fight, CastEvent.fight_id == Fight.id)
             .join(Report, Fight.report_id == Report.id)
             .filter(Report.tier_id == current_tier.id, CastEvent.raider_id == raider_id)
-            .group_by(
-                Report.report_date,
-                Fight.boss_name,
-                Fight.pull_number,
-                Fight.wcl_fight_id,
-                Fight.start_time_ms,
-                CastEvent.ability_name,
-                CastEvent.event_type,
-                CastEvent.report_code,
-            )
-            .order_by(Report.report_date, Fight.start_time_ms, CastEvent.ability_name)
+            .order_by(Report.report_date, Fight.start_time_ms, CastEvent.ability_name, CastEvent.time_ms)
             .all()
         )
 
@@ -245,19 +236,65 @@ def raider_view(
                 return f"{n/1_000:.0f}K"
             return str(int(n))
 
-        for (report_date, boss_name, pull_number, wcl_fight_id, _,
-             ability_name, event_type, report_code, cnt, first_ms,
-             heal_amount) in rows:
-            cast_timeline.append({
-                "date": report_date,
-                "boss": boss_name,
-                "pull": pull_number,
-                "type": event_type,
-                "ability": ability_name or "Unknown",
-                "count": cnt,
-                "link": _deep_link(report_code, wcl_fight_id, first_ms),
-                "heal_amount": _fmt_heal(heal_amount),
+        groups: dict[tuple, dict] = {}
+        group_order: list[tuple] = []
+        for (report_date, boss_name, pull_number, wcl_fight_id,
+             ability_name, ability_id, event_type, report_code,
+             time_ms, heal_amount) in raw_rows:
+            key = (report_date, boss_name, pull_number, ability_name, event_type)
+            if key not in groups:
+                groups[key] = {
+                    "date": report_date,
+                    "boss": boss_name,
+                    "pull": pull_number,
+                    "type": event_type,
+                    "ability": ability_name or "Unknown",
+                    "ability_id": ability_id,
+                    "instances": [],
+                }
+                group_order.append(key)
+            groups[key]["instances"].append({
+                "time_ms": time_ms,
+                "heal_amount_raw": heal_amount,
+                "link": _deep_link(report_code, wcl_fight_id, time_ms),
             })
+
+        for key in group_order:
+            g = groups[key]
+            insts = g.pop("instances")
+            count = len(insts)
+            g["count"] = count
+            g["link"] = insts[0]["link"]
+            if count == 1:
+                raw = insts[0]["heal_amount_raw"]
+                g["heal_amount"] = _fmt_heal(raw)
+                g["is_overheal"] = raw == 0
+                g["instances"] = []
+            else:
+                # "Matched a heal event" (raw is not None) is what qualifies an
+                # ability for the drill-down — a 0 (overheal) still counts as matched,
+                # only a never-matched ability (pure defensive) is excluded.
+                heal_values = [i["heal_amount_raw"] for i in insts if i["heal_amount_raw"] is not None]
+                if heal_values:
+                    # Only offer the per-cast drill-down for abilities that actually
+                    # heal — a pure defensive (Dark Pact, Aspect of the Turtle, etc.)
+                    # cast multiple times just shows its count, nothing to expand into.
+                    total = sum(heal_values)
+                    g["heal_amount"] = _fmt_heal(total)
+                    g["is_overheal"] = total == 0
+                    g["instances"] = [
+                        {
+                            "heal_amount": _fmt_heal(i["heal_amount_raw"]),
+                            "is_overheal": i["heal_amount_raw"] == 0,
+                            "link": i["link"],
+                        }
+                        for i in insts
+                    ]
+                else:
+                    g["heal_amount"] = None
+                    g["is_overheal"] = False
+                    g["instances"] = []
+            cast_timeline.append(g)
 
     # --- Deaths per week for trend chart ---
     week_deaths: dict[str, int] = {}

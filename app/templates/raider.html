@@ -224,15 +224,47 @@
         </thead>
         <tbody>
         {% for c in cast_timeline %}
-        <tr data-boss="{{ c.boss }}" data-night="{{ c.date.strftime('%Y-%m-%d') if c.date else '' }}">
+        <tr data-boss="{{ c.boss }}" data-night="{{ c.date.strftime('%Y-%m-%d') if c.date else '' }}"
+            {% if c.instances %}data-bs-toggle="collapse" data-bs-target="#inst-{{ loop.index0 }}" role="button" style="cursor:pointer"{% endif %}>
           <td class="text-muted small">{{ c.date.strftime("%Y-%m-%d") if c.date else "—" }}</td>
           <td>{{ c.boss }}</td>
           <td>{{ c.pull }}</td>
-          <td>{{ c.ability }}</td>
+          <td>
+            {% if c.ability_id %}<a href="https://www.wowhead.com/spell={{ c.ability_id }}" target="_blank" rel="noopener" class="text-decoration-none" onclick="event.stopPropagation()">{{ c.ability }}</a>{% else %}{{ c.ability }}{% endif %}
+          </td>
           <td><span class="badge bg-secondary">{{ c.type }}</span></td>
-          <td class="text-center">{{ c.count }}{% if c.heal_amount %} <span class="text-muted small">({{ c.heal_amount }})</span>{% endif %}</td>
-          <td><a href="{{ c.link }}" target="_blank" rel="noopener">↗</a></td>
+          <td class="text-center">
+            {{ c.count }}
+            {% if c.heal_amount %} <span class="text-muted small">({{ c.heal_amount }})</span>
+            {% elif c.is_overheal %} <span class="text-muted small">(0 healed)</span>
+            {% endif %}
+            {% if c.instances %}<span class="text-muted small">▾</span>{% endif %}
+          </td>
+          <td><a href="{{ c.link }}" target="_blank" rel="noopener" onclick="event.stopPropagation()">↗</a></td>
         </tr>
+        {% if c.instances %}
+        <tr class="collapse" id="inst-{{ loop.index0 }}" data-boss="{{ c.boss }}" data-night="{{ c.date.strftime('%Y-%m-%d') if c.date else '' }}">
+          <td></td>
+          <td colspan="5" class="p-0">
+            <table class="table table-sm mb-0">
+              <tbody>
+              {% for inst in c.instances %}
+              <tr>
+                <td class="text-muted small ps-4" style="width:40%">Instance {{ loop.index }}</td>
+                <td>
+                  {% if inst.heal_amount %}{{ inst.heal_amount }} healed
+                  {% elif inst.is_overheal %}0 healed
+                  {% else %}—
+                  {% endif %}
+                </td>
+                <td class="text-end"><a href="{{ inst.link }}" target="_blank" rel="noopener">↗</a></td>
+              </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </td>
+        </tr>
+        {% endif %}
         {% endfor %}
         </tbody>
       </table>
@@ -319,7 +351,16 @@ function applyFilters() {
     document.querySelectorAll('#' + tableId + ' tbody tr').forEach(function(row) {
       var nightOk = !activeNight || row.dataset.night === activeNight;
       var bossOk  = !activeBoss  || row.dataset.boss  === activeBoss;
-      row.style.display = (nightOk && bossOk) ? '' : 'none';
+      var ok = nightOk && bossOk;
+      if (row.classList.contains('collapse')) {
+        // Instance drill-down rows: let Bootstrap's .collapse/.show classes
+        // govern visibility instead of fighting them with inline display —
+        // just force-close (and hard-hide) any that no longer match the filter.
+        if (!ok) row.classList.remove('show');
+        row.style.display = ok ? '' : 'none';
+      } else {
+        row.style.display = ok ? '' : 'none';
+      }
     });
   });
   // Boss overview: filter by both night and boss, and recompute the death badge
