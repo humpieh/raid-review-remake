@@ -3,7 +3,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import case, func
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -54,19 +54,20 @@ def raider_view(
     # --- Boss summary table (bulk queries — replaces per-boss N+1 loop) ---
     boss_summary: list[dict] = []
     if current_tier:
-        # Pull + kill counts per boss
-        boss_stats_rows = (
-            db.query(
-                Fight.boss_name,
-                func.count(Fight.id).label("pulls"),
-                func.sum(case((Fight.is_kill == True, 1), else_=0)).label("kills"),
-            )
-            .join(Report)
-            .filter(Report.tier_id == current_tier.id)
-            .group_by(Fight.boss_name)
-            .order_by(Fight.boss_name)
+        # Pulls this raider was actually in, per boss and per boss+night (from fight_players).
+        played_rows = (
+            db.query(Fight.boss_name, func.date(Report.report_date).label("night"), func.count(Fight.id))
+            .join(FightPlayer, FightPlayer.fight_id == Fight.id)
+            .join(Report, Fight.report_id == Report.id)
+            .filter(Report.tier_id == current_tier.id, FightPlayer.raider_id == raider_id)
+            .group_by(Fight.boss_name, func.date(Report.report_date))
             .all()
         )
+        pulls_by_boss: dict[str, int] = {}
+        pulls_by_boss_night: dict[str, dict[str, int]] = {}
+        for bn, night, cnt in played_rows:
+            pulls_by_boss[bn] = pulls_by_boss.get(bn, 0) + cnt
+            pulls_by_boss_night.setdefault(bn, {})[str(night)] = cnt
 
         # Raider deaths per boss, and per boss+night (for client-side night filtering)
         boss_death_rows = (
@@ -92,47 +93,15 @@ def raider_view(
             deaths_by_boss[bn] = deaths_by_boss.get(bn, 0) + cnt
             deaths_by_boss_night.setdefault(bn, {})[str(night)] = cnt
 
-        # Latest fight per boss (DISTINCT ON — PostgreSQL)
-        latest_fights = (
-            db.query(Fight)
-            .options(joinedload(Fight.report))
-            .join(Report)
-            .filter(Report.tier_id == current_tier.id)
-            .distinct(Fight.boss_name)
-            .order_by(Fight.boss_name, Fight.id.desc())
-            .all()
-        )
-        latest_by_boss = {f.boss_name: f for f in latest_fights}
-
-        # Nights per boss
-        boss_nights_rows = (
-            db.query(Fight.boss_name, func.date(Report.report_date).label("night"))
-            .join(Report, Fight.report_id == Report.id)
-            .filter(Report.tier_id == current_tier.id)
-            .distinct()
-            .all()
-        )
-        nights_by_boss: dict[str, list[str]] = {}
-        for bn, night in boss_nights_rows:
-            nights_by_boss.setdefault(bn, []).append(str(night))
-
-        for stats in boss_stats_rows:
-            bn = stats.boss_name
-            lf = latest_by_boss.get(bn)
-            wcl_link = None
-            if lf:
-                wcl_link = (
-                    f"https://www.warcraftlogs.com/reports/{lf.report.wcl_code}"
-                    f"#fight={lf.wcl_fight_id}"
-                )
+        # Only bosses they pulled; nights = the nights they were in it.
+        for bn in sorted(pulls_by_boss):
             boss_summary.append({
                 "boss_name": bn,
-                "pulls": stats.pulls,
-                "kills": stats.kills,
+                "pulls": pulls_by_boss[bn],
+                "night_pulls": pulls_by_boss_night[bn],
                 "deaths": deaths_by_boss.get(bn, 0),
                 "night_deaths": deaths_by_boss_night.get(bn, {}),
-                "wcl_link": wcl_link,
-                "nights": sorted(nights_by_boss.get(bn, []), reverse=True),
+                "nights": sorted(pulls_by_boss_night[bn], reverse=True),
             })
 
     # --- Death timeline ---

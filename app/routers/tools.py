@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import pop_flash
-from app.models import CastEvent, Fight, Raider, Report, Tier
+from app.models import CastEvent, Fight, FightPlayer, Raider, Report, Tier
 
 router = APIRouter()
 
@@ -99,16 +99,18 @@ def tools_page(
         for rid in ability_map:
             ability_map[rid].sort(key=lambda x: x[1], reverse=True)
 
-        fights_q = (
-            db.query(func.count(Fight.id))
-            .join(Report)
+        # Pulls each raider was actually in (same filters) — the per-fight average's divisor.
+        played_q = (
+            db.query(FightPlayer.raider_id, func.count(FightPlayer.fight_id))
+            .join(Fight, FightPlayer.fight_id == Fight.id)
+            .join(Report, Fight.report_id == Report.id)
             .filter(Report.tier_id == current_tier.id)
         )
         if night:
-            fights_q = fights_q.filter(func.date(Report.report_date) == night)
+            played_q = played_q.filter(func.date(Report.report_date) == night)
         if boss:
-            fights_q = fights_q.filter(Fight.boss_name == boss)
-        total_fights = fights_q.scalar() or 1
+            played_q = played_q.filter(Fight.boss_name == boss)
+        pulls_played = dict(played_q.group_by(FightPlayer.raider_id).all())
 
         for raider_id, name, class_name, role, total, total_heal, avg_heal in summary:
             abilities = ability_map.get(raider_id, [])
@@ -130,7 +132,7 @@ def tools_page(
                 "role": role or "—",
                 "total": total,
                 "top_abilities": top3,
-                "per_fight": f"{total / total_fights:.1f}",
+                "per_fight": f"{total / (pulls_played.get(raider_id) or 1):.1f}",
                 "total_heal": _fmt_heal(total_heal),
                 "avg_heal": _fmt_heal(avg_heal),
             })

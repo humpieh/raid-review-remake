@@ -73,9 +73,11 @@
         {% for b in boss_summary %}
         <tr data-boss="{{ b.boss_name }}" data-nights="{{ b.nights|join(',') }}"
             data-total-deaths="{{ b.deaths }}"
-            data-death-counts="{{ b.night_deaths.items()|map('join', ':')|join(',') }}">
+            data-death-counts="{{ b.night_deaths.items()|map('join', ':')|join(',') }}"
+            data-total-pulls="{{ b.pulls }}"
+            data-pull-counts="{{ b.night_pulls.items()|map('join', ':')|join(',') }}">
           <td class="fw-semibold">{{ b.boss_name }}</td>
-          <td class="text-center">{{ b.pulls }}</td>
+          <td class="text-center pulls-cell">{{ b.pulls }}</td>
           <td class="text-center">
             <span class="badge death-badge {% if b.deaths == 0 %}bg-success{% elif b.deaths < 3 %}bg-warning text-dark{% else %}bg-danger{% endif %}">
               {{ b.deaths }}
@@ -328,6 +330,16 @@ function applyFilters() {
     var nightOk = !activeNight || nights.includes(activeNight);
     var bossOk  = !activeBoss  || row.dataset.boss === activeBoss;
     row.style.display = (nightOk && bossOk) ? '' : 'none';
+
+    var pullsCell = row.querySelector('.pulls-cell');
+    if (pullsCell) {
+      var pullCounts = {};
+      (row.dataset.pullCounts || '').split(',').filter(Boolean).forEach(function(pair) {
+        var parts = pair.split(':');
+        pullCounts[parts[0]] = parseInt(parts[1], 10);
+      });
+      pullsCell.textContent = activeNight ? (pullCounts[activeNight] || 0) : row.dataset.totalPulls;
+    }
 
     var badge = row.querySelector('.death-badge');
     if (badge) {
