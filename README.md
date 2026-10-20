@@ -52,6 +52,7 @@ Mechanic kinds: `damage` (hits, from mechanic_events), `debuff` (applications, f
 
 IDs were identified from our own logs (phase timing + targets):
 - **The Coiled Altar:** Axegrinder 1285017, Sever (P1) 1299684, Gravebound *deaths* 1297906 + 1308330, Malevolent Resonance debuff 1310744, Blighted Sever (P3) 1307292. WCL numbers the final phase "4" because the ~38 s intermission is phase 3.
+- **Sszorak:** Tempest debuff 1287083 — counted per application (1 per hit), not its 1 s damage ticks over ~5 s.
 - **Ula'tek:** Caustic Waves 1292403 (damage). *Egg carriers collided* = Noxious Splash debuff 1307635 landing on **2+ players at the same instant** (`collision` kind; each involved player gets a row naming the others). Carriers of Noxious Shell 1307612 (the egg) within 3 yd trigger Splash. A Splash on a single carrier isn't counted: checked via cast positions, the other carriers were usually 18–50 yd away then (the egg cracked another way). Eggs ending normally apply Rancid Yolk 1312150 — the scheduled hatch, not a mistake.
 
 ### Import speed

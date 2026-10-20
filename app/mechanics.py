@@ -40,6 +40,11 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
         Mechanic("sever-p3", "Sever (P3)", "P3 — hit by the frontal Blighted Sever",
                  (("damage", 1307292),)),
     ],
+    "Sszorak": [
+        # Counted by the debuff landing (1 per hit), not its ~5 s of damage ticks.
+        Mechanic("tempest", "Tempest", "Hit by Tempest (one per hit — the damage-over-time ticks don't add up)",
+                 (("debuff", 1287083),)),
+    ],
     "Ula'tek": [
         Mechanic("caustic-waves", "Caustic Waves", "Hit by Caustic Waves",
                  (("damage", 1292403),)),
