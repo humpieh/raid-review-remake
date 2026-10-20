@@ -50,7 +50,7 @@ Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_r
 | Page | What it shows |
 |---|---|
 | Dashboard | Per raider: pulls, deaths, **deaths per wipe pull** (colour-ranked vs the raid; grey under 10 wipe pulls), defensives and HP pots with per-pull rates |
-| Bosses | Per boss: progression chart (boss % left per pull, best-so-far line, night markers), per-night best/average/furthest phase, wipes ended and deaths per phase (WCL phase names), first death of each wipe by ability, who dies first |
+| Bosses | Per boss: progression chart (boss % left per pull, best-so-far line, night markers), per-night best/average/furthest phase, wipes ended and deaths per phase (WCL phase names), first death of each wipe by killing ability, who dies first (first **two** deaths of each wipe, per wipe played) |
 | Defensives | Defensive CDs / HP pots per raider; **Interrupts & dispels** view (what they interrupted/dispelled most) |
 | Mechanics | Per boss: hits per mechanic, hits per pull, **avoidable damage** (total and per pull) |
 | Raider | Overview (per boss: pulls, deaths, deaths/pull vs raid average; **per-night trend**), Death Timeline, Mechanics (per hit), Defensives & Pots |
@@ -114,18 +114,22 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 
 | Router | Endpoints |
 |---|---|
-| `dashboard.py` | `GET /`, `GET /dashboard`, `GET /dashboard/stats` (JSON), `GET /tiers` |
-| `wcl.py` | `GET /auth/wcl/login`, `GET /auth/wcl/callback`, `POST /auth/wcl/logout`, `GET /wcl/reports` (JSON), `POST /wcl/import/{code}` |
+| `dashboard.py` | `GET /`, `GET /dashboard`, `GET /dashboard/stats` (JSON, for the night/boss filters), `GET /tiers`, `POST /tiers/{id}/set-current` |
+| `bosses.py` | `GET /bosses` — progression + wipe analysis |
+| `tools.py` | `GET /tools?filter=defensives\|hp_pots\|utility` — Defensives page (utility = interrupts & dispels) |
+| `mechanics.py` | `GET /mechanics` — boss mechanics |
 | `raiders.py` | `GET /raiders/{id}`, `POST /raiders/{id}/hide`, `POST /raiders/{id}/reactivate`, `POST /raiders/{id}/delete`, `POST /raiders/{id}/update` |
-| `tools.py` | `GET /tools` — Defensives page |
+| `wcl.py` | Sign-in: `GET /auth/wcl/login`, `GET /auth/wcl/callback`, `POST /auth/wcl/logout`. Ingest dropdown: `GET /wcl/reports` (JSON), `POST /wcl/import` (queue logs), `GET /wcl/import/status`, `POST /wcl/import/finish`, `GET/POST /wcl/auto-import` |
 
 ---
 
 ## UI behaviour
 
-### Raider page tabs
-- **Overview**: per-boss pull/death summary table.
+### Raider page
+- **Header card:** role badge, class/spec, stat tiles (pulls, deaths per wipe pull vs the raid, mechanic hits per pull, defensive CDs per pull).
+- **Overview:** per boss: pulls they were in, deaths, deaths per wipe pull vs the raid average (boss names link to the Bosses page); per-raid-night trend table below.
 - **Death Timeline:** deaths with last 3 hits in "Killed by" column (chronological, killing blow last and bold); all Wowhead-linked; survival abilities within 30s of death shown.
+- **Mechanics:** one row per mechanic with total hits and damage; click to list every hit (time in pull, damage, ticks, detail such as "collided with X", WCL link).
 - **Defensives & Pots:** cast/heal events per pull, grouped by ability.
 
 Officer notes, the dashboard Status/Last Review columns and the Guide page were removed (2026-10-20). The `raider_notes` / `raider_status` tables still exist but nothing in the UI reads or writes them.
@@ -134,16 +138,16 @@ Officer notes, the dashboard Status/Last Review columns and the Guide page were 
 - **Hide:** "Hide from dashboard" button on raider page sets `is_active=False`. Yellow banner shown on the hidden raider's page. Hidden raiders appear in a collapsed "Hidden raiders (N)" section at the bottom of the dashboard with a Reactivate button.
 - **Delete:** `POST /raiders/{id}/delete` endpoint exists but there is **no button in the UI** — intentionally removed because it is too destructive. Only callable directly.
 
-### Dashboard deaths column
-- Shows wipe attempts only (`is_kill=False`).
-- Badge colour is percentile-based across active raiders: worst 10% = red, 10–40% = yellow, rest = green.
-- Hidden raiders (`is_active=False`) are excluded from the percentile calculation.
+### Dashboard deaths
+- Deaths count wipe pulls only (`is_kill=False`), first 2 deaths per pull, wipe-wipe excluded.
+- **Deaths / pull** = deaths ÷ wipe pulls the raider was in. Badge colour ranks that rate across active raiders: top 20% red, next 30% yellow, rest green; **grey** under 10 wipe pulls (too little data). Hidden raiders are excluded.
+- Headline tiles above the table (raid nights, pulls, bosses killed, raid deaths per pull) follow the filters.
 
 ### Survival abilities window
 Defensive casts within **30 seconds before death** in the same fight are shown on the Death Timeline tab.
 
-### Role icons
-`/static/role-{tank|healer|dps}.jpg` — 49×49 JPEG, `border-radius: 50%` makes them circular.
+### Role badges
+SVG badges from `ui.role_icon` in `_ui.html` (shield = tank, plus = healer, sword = DPS); the old `role-*.jpg` files are unused.
 
 ---
 
@@ -155,7 +159,10 @@ All pages share a 3-level cascade: **Tier → Raid Night → Boss**
 - URL params: `?tier_id=X&night=YYYY-MM-DD&boss=BossName`
 - Tier change → full page reload (resets night + boss)
 - Night/boss changes → `fetch('/dashboard/stats?tier_id=X&night=Y&boss=Z')` — updates table cells in-place, no reload
-- `/dashboard/stats` returns JSON: `{death_counts, def_counts, pot_counts, death_colors, boss_names}`
+- `/dashboard/stats` returns JSON: `{stats: {deaths, defs, pots, pulls, wipe_pulls, death_rate, def_rate, pot_rate, death_colors, summary}, boss_names}`
+
+### Bosses / Mechanics / Defensives
+- URL params `?tier_id=X&night=Y&boss=Z`; any change reloads the page (`static/page-common.js`, shared).
 
 ### Raider page (`/raiders/{id}`)
 - URL params: `?tier_id=X` (night/boss are client-side only)
@@ -181,7 +188,7 @@ These are non-obvious and will burn you if ignored.
 - **Spirit of Redemption** (Holy Priest, buff 27827) counts as a death at the moment it procs; WCL logs no death for it (or only when the angel ends, which is then dropped).
 - Deaths on **kill pulls** are stored (raider Death Timeline shows them with a "Kill" badge) but not counted in death totals.
 - Only the **first 2 unique raiders** per pull are stored. Everything after the 2nd death (defensives, pots, further deaths) is discarded — the 2-death cutoff is calculated from raw WCL events, not the stored deaths.
-- A raider can only appear once per pull in the deaths table — if the same raider gets a second `overkill > 0` event on the same pull (e.g. multi-hit or battle-rez scenario), only the first is stored.
+- A raider can only appear once per pull in the deaths table (e.g. after a battle-rez, only their first death is stored).
 - `Death.last_hits` stores a JSON array of up to 3 `DamageTaken` events (amount > 0) before the killing blow, in chronological order. Last entry is the killing blow. Fetched with `target.type = 'Player'` — do NOT add `amount > 0` to the WCL filter, that is invalid syntax and silently returns 0 events.
 
 **Multi-fight WCL fetch**
@@ -193,13 +200,14 @@ These are non-obvious and will burn you if ignored.
 - Passive procs (Cheat Death, Cauterize, Protective Light): `dataType: Buffs`, filter `type = 'applybuff'`
 
 **Wipe-wipe detection**
-- 5+ player deaths within 3 seconds → each of those deaths is flagged `is_wipe_wipe=True` on the `Death` row. Deaths before the cluster still count toward the 2-death limit. Requires re-ingest to apply.
+- 5+ player deaths **to the same ability** within **1.5 seconds** → each of those deaths is flagged `is_wipe_wipe=True` on the `Death` row and excluded from death counts (scoped per ability, so an unrelated individual death next to a mass-death mechanic isn't swept in). Deaths before the cluster still count toward the 2-death limit. Requires re-ingest to apply.
 
 **Tiers**
 - Auto-created from WCL zone ID/name on first ingest. Every ingest sets `is_current=True` on the ingested tier — no manual step needed when a new season starts.
 
 **Role/spec detection**
-- Auto-detected from the WCL actor `icon` field (e.g. `"Warrior-Protection"` → tank).
+- A raider's *main* role/spec comes from the WCL actor `icon` field (e.g. `"Warrior-Protection"` → tank), editable on the raider page.
+- The role/spec **per pull** comes from WCL `playerDetails` (`fight_players.role/spec`) and is what role-based rules use (tank exclusions on mechanics) — players swap roles between nights.
 
 ---
 

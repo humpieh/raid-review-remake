@@ -1,12 +1,17 @@
-"""Re-import every report in the local DB with the current code (applies migrations first).
+"""Back up the DB (keeping only the newest backup), then re-import every report with the
+current code (applies migrations first).
 
 Use after changing ingestion or adding mechanics. Mostly served from the raw WCL cache,
-so it's quick. CLOSE THE APP FIRST and BACK UP the DB (see the dev notes).
+so it's quick. Close the app first (see the dev notes).
 
     .venv\\Scripts\\python.exe scripts\\dev\\reimport_all.py
 """
 import os, sys, time
 sys.path.insert(0, os.getcwd())
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from backup_db import backup
+print(f"backup: {backup()} (older backups removed)")
+
 from app.main import _migrate_db
 from app.database import SessionLocal
 from app.models import Report
