@@ -10,7 +10,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.config import APP_DIR, PROJECT_DIR, settings
 from app.database import SessionLocal
 from app.models import TrackedAbility
-from app.routers import attendance, bosses, dashboard, mechanics, raiders, tools, wcl
+from app.routers import bosses, dashboard, mechanics, raiders, tools, wcl
 from app.services.auto_import import auto_importer
 
 # Ability IDs sourced from the guild's tracker spec.
@@ -142,5 +142,4 @@ app.include_router(raiders.router)
 app.include_router(tools.router)
 app.include_router(mechanics.router)
 app.include_router(bosses.router)
-app.include_router(attendance.router)
 app.include_router(wcl.router)

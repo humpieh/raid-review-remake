@@ -52,7 +52,6 @@ Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_r
 | Bosses | Per boss: progression chart (boss % left per pull, best-so-far line, night markers), per-night best/average/furthest phase, wipes ended and deaths per phase (WCL phase names), first death of each wipe by ability, who dies first |
 | Defensives | Defensive CDs / HP pots per raider; **Interrupts & dispels** view (what they interrupted/dispelled most) |
 | Mechanics | Per boss: hits per mechanic, hits per pull, **avoidable damage** (total and per pull) |
-| Attendance | Pulls per raider per raid night, nights present, share of all pulls |
 | Raider | Overview (per boss: pulls, deaths, deaths/pull vs raid average; **per-night trend**), Death Timeline, Mechanics (per hit), Defensives & Pots |
 
 **Auto-import** (switch in the Ingest dropdown, stored in `settings.json` in the data folder): every 10 minutes, queues guild logs that ended more than 30 minutes ago and aren't imported yet (`app/services/auto_import.py`).
