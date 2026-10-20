@@ -172,7 +172,7 @@
               <table class="table table-sm mb-0 ms-4" style="width:calc(100% - 1.5rem)">
                 <thead>
                   <tr><th>Date</th><th>Pull</th><th class="text-end">Time in pull</th><th class="text-end">Damage taken</th>
-                      <th class="text-center">Ticks</th><th>Link</th></tr>
+                      <th class="text-center">Ticks</th><th>Details</th><th>Link</th></tr>
                 </thead>
                 <tbody>
                 {% for m in g.hits %}
@@ -182,6 +182,7 @@
                   <td class="text-end font-monospace small">{{ m.at }}</td>
                   <td class="text-end">{{ m.damage|short_num }}</td>
                   <td class="text-center text-muted small" title="Events merged into this hit (ticks within 3 s)">{{ m.ticks }}</td>
+                  <td class="small">{{ m.detail or "" }}</td>
                   <td><a href="{{ m.link }}" target="_blank" rel="noopener" title="Open this moment on Warcraft Logs">↗</a></td>
                 </tr>
                 {% endfor %}

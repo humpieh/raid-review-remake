@@ -5,6 +5,8 @@ Each mechanic is one or more WCL ability IDs, read as one of:
   "debuff" — a debuff landing (WCL Debuffs applydebuff events, stored in mechanic_events)
   "death"  — a death whose killing blow was that ability (from the deaths table, so
              like all deaths: first 2 per pull, wipe-wipe cascades excluded)
+  "collision" — players running into each other: the debuff landing on 2+ players at the
+             same instant (stored in mechanic_events with "with <names>" as detail)
 IDs were identified from MyGuild's own logs (2026-10).
 
 Adding/changing a damage/debuff mechanic needs a re-ingest of the affected reports
@@ -41,17 +43,40 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
     "Ula'tek": [
         Mechanic("caustic-waves", "Caustic Waves", "Hit by Caustic Waves",
                  (("damage", 1292403),)),
-        # Two players carrying Noxious Shell (the egg) touch: the shell cracks and both get
-        # Noxious Splash — verified: every Splash coincides with a Shell ending.
-        Mechanic("egg-cracked", "Egg cracked (Noxious Splash)",
-                 "Ran into another egg carrier and cracked the egg — Noxious Splash debuff",
-                 (("debuff", 1307635),)),
+        # Egg carriers (Noxious Shell 1307612) within 3 yd of each other trigger Noxious Splash
+        # 1307635 and the eggs hatch. A collision = Splash on 2+ carriers at the same instant.
+        # (Eggs ending normally apply Rancid Yolk — the scheduled hatch, not a mistake.)
+        Mechanic("egg-collision", "Egg carriers collided",
+                 "Ran into another egg carrier: both got Noxious Splash at the same moment",
+                 (("collision", 1307635),)),
     ],
 }
 
 
 def death_ability_ids(mechanic: "Mechanic") -> list[int]:
     return [aid for kind, aid in mechanic.sources if kind == "death"]
+
+
+COLLISION_WINDOW_MS = 500
+
+
+def collisions(events: list[dict], trigger_ids: set[int]) -> list[tuple[int, set[int]]]:
+    """Player collisions in one pull: the trigger debuff landing on 2+ players within
+    COLLISION_WINDOW_MS of each other. Returns [(time_ms, {actor ids involved}), ...].
+
+    A trigger on a single player isn't a collision we can prove — for Ula'tek's Noxious
+    Splash, the other egg carriers were usually 18-50 yd away then (checked via cast
+    positions), i.e. the egg cracked some other way.
+    """
+    triggers = sorted((e["timestamp"], e["targetID"]) for e in events
+                      if e.get("abilityGameID") in trigger_ids and e.get("type") == "applydebuff")
+    groups: list[tuple[int, set[int]]] = []
+    for t, tid in triggers:
+        if groups and t - groups[-1][0] <= COLLISION_WINDOW_MS:
+            groups[-1][1].add(tid)
+        else:
+            groups.append((t, {tid}))
+    return [(t, involved) for t, involved in groups if len(involved) >= 2]
 
 # Events on the same player closer together than this count as one hit
 # (ticking ground effects / repeated debuff applications while standing in something).

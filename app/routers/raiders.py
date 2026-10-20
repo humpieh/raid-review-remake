@@ -198,7 +198,7 @@ def raider_view(
     if current_tier:
         mech_rows = (
             db.query(MechanicEvent.fight_id, MechanicEvent.mechanic, MechanicEvent.ability_id,
-                     MechanicEvent.time_ms, MechanicEvent.amount,
+                     MechanicEvent.time_ms, MechanicEvent.amount, MechanicEvent.detail,
                      Fight.boss_name, Fight.pull_number, Fight.wcl_fight_id, Fight.start_time_ms,
                      Report.report_date, Report.wcl_code)
             .join(Fight, MechanicEvent.fight_id == Fight.id)
@@ -236,6 +236,7 @@ def raider_view(
                     "at": f"{offset // 60}:{offset % 60:02d}",
                     "ticks": len(hit),
                     "damage": sum(amounts) if amounts else None,
+                    "detail": hit[0][1].detail,
                     "link": _deep_link(first.wcl_code, first.wcl_fight_id, start_ms),
                     "_sort": (str(first.report_date or ""), first.start_time_ms or 0, start_ms),
                 })
@@ -261,7 +262,7 @@ def raider_view(
                     "date": rp.report_date, "boss": f.boss_name, "pull": f.pull_number,
                     "key": mechanic.key, "mechanic": mechanic.label, "note": mechanic.note,
                     "ability_id": d.ability_id, "at": f"{offset // 60}:{offset % 60:02d}",
-                    "ticks": 1, "damage": None,
+                    "ticks": 1, "damage": None, "detail": None,
                     "link": _deep_link(d.report_code, f.wcl_fight_id, d.time_ms),
                     "_sort": (str(rp.report_date or ""), f.start_time_ms or 0, d.time_ms),
                 })

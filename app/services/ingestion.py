@@ -6,7 +6,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.mechanics import BOSS_MECHANICS, mechanic_for
+from app.mechanics import BOSS_MECHANICS, collisions, mechanic_for
 from app.models import (
     CastEvent,
     Death,
@@ -215,6 +215,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
         buffs_job = pool.submit(wcl.fetch_all_buffs, code, fight_ids, buff_ids) if buff_ids else None
         # Boss mechanics (app/mechanics.py) — only for bosses in this report that have any.
         mechanic_jobs = []   # (kind, future)
+        collision_jobs = []  # (mechanic, trigger ids, future)
         for boss, mechanics in BOSS_MECHANICS.items():
             boss_fight_ids = [fid for fid, f in fight_map.items() if f.boss_name == boss]
             if not boss_fight_ids:
@@ -223,6 +224,11 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
                 ids = sorted({aid for m in mechanics for k, aid in m.sources if k == kind})
                 if ids:
                     mechanic_jobs.append((kind, pool.submit(fetch, code, boss_fight_ids, ids)))
+            for m in mechanics:
+                trigger_ids = [aid for k, aid in m.sources if k == "collision"]
+                if trigger_ids:
+                    collision_jobs.append((m, set(trigger_ids), pool.submit(
+                        wcl.fetch_debuff_applications, code, boss_fight_ids, trigger_ids)))
 
     # --- 6. Raider cache — load existing raiders once, create new ones in batch ---
     existing_raiders = db.query(Raider).all()
@@ -551,6 +557,30 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
                 time_ms=ev["timestamp"],
                 amount=ev.get("amount") if kind == "damage" else None,
             ))
+    # Collisions: one row per involved player, naming who they collided with.
+    for mechanic, trigger_ids, job in collision_jobs:
+        events = job.result()
+        if not isinstance(events, list):   # defensive: e.g. a mocked client in tests
+            continue
+        by_fight: dict[int, list[dict]] = {}
+        for ev in events:
+            by_fight.setdefault(ev.get("fight"), []).append(ev)
+        for wcl_fid, evs in by_fight.items():
+            fight = fight_map.get(wcl_fid)
+            if not fight:
+                continue
+            for t, involved in collisions(evs, trigger_ids):
+                players = {aid: actors[aid] for aid in involved if actors.get(aid, {}).get("type") == "Player"}
+                for aid, actor in players.items():
+                    raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
+                    if not raider:
+                        continue
+                    others = sorted(a["name"] for other, a in players.items() if other != aid)
+                    mechanic_rows.append(MechanicEvent(
+                        fight_id=fight.id, raider_id=raider.id, mechanic=mechanic.key,
+                        ability_id=next(iter(trigger_ids)), time_ms=t,
+                        detail="with " + ", ".join(others),
+                    ))
     db.add_all(mechanic_rows)
 
     db.commit()

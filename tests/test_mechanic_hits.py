@@ -17,6 +17,20 @@ TEST_MECHANICS = {"Gnarlroot": [
 ]}
 
 
+def test_collisions_need_two_players_at_once():
+    from app.mechanics import collisions
+    SPLASH = 20
+    ev = lambda t, target: {"timestamp": t, "targetID": target, "abilityGameID": SPLASH, "type": "applydebuff"}
+    events = [
+        ev(5_000, 1), ev(5_100, 2),        # collision: two players within 0.5 s
+        ev(30_000, 3),                     # single player: not a provable collision
+        ev(60_000, 4), ev(60_000, 5), ev(60_300, 6),   # three-way
+        {"timestamp": 70_000, "targetID": 7, "abilityGameID": SPLASH, "type": "removedebuff"},
+        {"timestamp": 70_000, "targetID": 8, "abilityGameID": SPLASH, "type": "removedebuff"},
+    ]
+    assert collisions(events, {SPLASH}) == [(5_000, {1, 2}), (60_000, {4, 5, 6})]
+
+
 def test_count_hits_merges_ticks():
     assert count_hits([]) == 0
     assert count_hits([1000]) == 1

@@ -149,6 +149,7 @@ class MechanicEvent(Base):
     ability_id = Column(Integer, nullable=False)
     time_ms = Column(BigInteger, nullable=False)        # ms since report start
     amount = Column(Integer, nullable=True)             # damage taken; null for debuffs
+    detail = Column(String(200), nullable=True)         # e.g. "with Oswin" for collisions
 
 
 class TrackedAbility(Base):
