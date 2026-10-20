@@ -19,33 +19,36 @@
         <th class="sortable" data-col="0">Name <span class="sort-icon">⇅</span></th>
         <th class="sortable" data-col="1">Role <span class="sort-icon">⇅</span></th>
         <th class="sortable" data-col="2">Class / Spec <span class="sort-icon">⇅</span></th>
-        <th class="sortable text-center" data-col="3">Deaths <span class="sort-icon">⇅</span></th>
-        <th class="sortable text-center" data-col="4">Def. CDs <span class="sort-icon">⇅</span></th>
-        <th class="sortable text-center" data-col="5">HP Pots <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="3" title="Pulls this raider was in">Pulls <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="4">Deaths <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="5" title="Deaths per wipe pull they were in — colour is relative to the raid">Deaths / pull <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="6" title="Total, and per pull">Def. CDs <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="7" title="Total, and per pull">HP Pots <span class="sort-icon">⇅</span></th>
       </tr>
     </thead>
     <tbody>
     {% for raider in raiders %}
-    {% set d = death_counts.get(raider.id, 0) %}
-    {% set defs = def_counts.get(raider.id, 0) %}
-    {% set pots = pot_counts.get(raider.id, 0) %}
     <tr data-raider-id="{{ raider.id }}">
       <td data-sort="{{ raider.name }}">{{ ui.player(raider.id, raider.name, raider.class_name) }}</td>
       <td data-sort="{{ raider.role or '' }}" class="text-center">{{ ui.role_icon(raider.role) }}</td>
       <td data-sort="{{ raider.class_name or '' }}">
         {{ raider.class_name or "—" }}{% if raider.spec_name %}<span class="text-muted"> / {{ raider.spec_name }}</span>{% endif %}
       </td>
-      <td class="text-center" data-sort="{{ d }}" data-stat="deaths">
-        <span class="badge {{ death_colors.get(raider.id, 'bg-success') }}">{{ d }}</span>
-      </td>
-      <td class="text-center" data-sort="{{ defs }}" data-stat="defs">{{ defs if defs else "—" }}</td>
-      <td class="text-center" data-sort="{{ pots }}" data-stat="pots">{{ pots if pots else "—" }}</td>
+      <td class="text-center" data-stat="pulls"></td>
+      <td class="text-center" data-stat="deaths"></td>
+      <td class="text-center" data-stat="death_rate"></td>
+      <td class="text-center" data-stat="defs"></td>
+      <td class="text-center" data-stat="pots"></td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
-<div class="rr-hint">Click any column header to sort.</div>
+<div class="rr-hint">
+  Rates are per pull the raider was in (deaths: per wipe pull, since deaths on kills don't count). Deaths/pull colour ranks the raid:
+  top 20% red, next 30% yellow, rest green; grey = under {{ min_pulls }} wipe pulls, too few to judge. Click a header to sort.
+</div>
+<script id="initialStats" type="application/json">{{ s|tojson }}</script>
 {% endif %}
 
 {% if hidden_raiders %}
@@ -82,6 +85,33 @@
 
 {% block scripts %}
 <script>
+// Fill the stat cells from a stats object ({deaths: {raiderId: n}, pulls: ..., death_rate: ...}).
+// Used for the first render and after every night/boss filter change.
+function fillStats(s) {
+  var get = function(key, rid) { return (s[key] || {})[rid]; };
+  var withRate = function(total, rate) {
+    if (!total) return '<span class="text-muted">—</span>';
+    return total + ' <span class="text-muted small">· ' + (rate || 0).toFixed(1) + '/pull</span>';
+  };
+  document.querySelectorAll('#rosterTable tbody tr[data-raider-id]').forEach(function(row) {
+    var rid = row.dataset.raiderId;
+    var set = function(stat, sortValue, html) {
+      var cell = row.querySelector('[data-stat="' + stat + '"]');
+      cell.dataset.sort = sortValue;
+      cell.innerHTML = html;
+    };
+    var pulls = get('pulls', rid) || 0, deaths = get('deaths', rid) || 0, rate = get('death_rate', rid);
+    var defs = get('defs', rid) || 0, pots = get('pots', rid) || 0;
+    set('pulls', pulls, pulls || '<span class="text-muted">—</span>');
+    set('deaths', deaths, deaths || '<span class="text-muted">0</span>');
+    set('death_rate', rate === undefined ? -1 : rate, rate === undefined ? '<span class="text-muted">—</span>' :
+        '<span class="badge ' + (get('death_colors', rid) || 'bg-secondary') + '">' + rate.toFixed(2) + '</span>');
+    set('defs', get('def_rate', rid) || 0, withRate(defs, get('def_rate', rid)));
+    set('pots', get('pot_rate', rid) || 0, withRate(pots, get('pot_rate', rid)));
+  });
+}
+fillStats(JSON.parse(document.getElementById('initialStats').textContent));
+
 // Table sort
 var sortCol = null, sortAsc = true;
 
@@ -187,19 +217,7 @@ function fetchStats(night, boss) {
         });
       }
 
-      document.querySelectorAll('#rosterTable tbody tr[data-raider-id]').forEach(function(row) {
-        var rid    = row.dataset.raiderId;
-        var deaths = data.death_counts[rid] || 0;
-        var defs   = data.def_counts[rid]   || 0;
-        var pots   = data.pot_counts[rid]   || 0;
-        var color  = data.death_colors[rid] || 'bg-success';
-        var dc = row.querySelector('[data-stat="deaths"]');
-        if (dc) { dc.dataset.sort = deaths; dc.innerHTML = '<span class="badge ' + color + '">' + deaths + '</span>'; }
-        var df = row.querySelector('[data-stat="defs"]');
-        if (df) { df.dataset.sort = defs; df.textContent = defs || '—'; }
-        var dp = row.querySelector('[data-stat="pots"]');
-        if (dp) { dp.dataset.sort = pots; dp.textContent = pots || '—'; }
-      });
+      fillStats(data.stats);
 
       var tid = currentTierId();
       var urlParams = [];

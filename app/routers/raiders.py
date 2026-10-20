@@ -3,7 +3,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -56,7 +56,8 @@ def raider_view(
     if current_tier:
         # Pulls this raider was actually in, per boss and per boss+night (from fight_players).
         played_rows = (
-            db.query(Fight.boss_name, func.date(Report.report_date).label("night"), func.count(Fight.id))
+            db.query(Fight.boss_name, func.date(Report.report_date).label("night"), func.count(Fight.id),
+                     func.sum(case((Fight.is_kill == False, 1), else_=0)))
             .join(FightPlayer, FightPlayer.fight_id == Fight.id)
             .join(Report, Fight.report_id == Report.id)
             .filter(Report.tier_id == current_tier.id, FightPlayer.raider_id == raider_id)
@@ -65,9 +66,13 @@ def raider_view(
         )
         pulls_by_boss: dict[str, int] = {}
         pulls_by_boss_night: dict[str, dict[str, int]] = {}
-        for bn, night, cnt in played_rows:
+        wipes_by_boss: dict[str, int] = {}             # deaths/pull divides by wipe pulls
+        wipes_by_boss_night: dict[str, dict[str, int]] = {}
+        for bn, night, cnt, wipes in played_rows:
             pulls_by_boss[bn] = pulls_by_boss.get(bn, 0) + cnt
             pulls_by_boss_night.setdefault(bn, {})[str(night)] = cnt
+            wipes_by_boss[bn] = wipes_by_boss.get(bn, 0) + (wipes or 0)
+            wipes_by_boss_night.setdefault(bn, {})[str(night)] = wipes or 0
 
         # Raider deaths per boss, and per boss+night (for client-side night filtering)
         boss_death_rows = (
@@ -93,12 +98,28 @@ def raider_view(
             deaths_by_boss[bn] = deaths_by_boss.get(bn, 0) + cnt
             deaths_by_boss_night.setdefault(bn, {})[str(night)] = cnt
 
+        # Raid average deaths per wipe pull per boss (all active raiders) — the yardstick
+        # for this raider's own rate.
+        raid_deaths = dict(
+            db.query(Fight.boss_name, func.count(Death.id)).join(Death, Death.fight_id == Fight.id)
+            .join(Report, Fight.report_id == Report.id)
+            .filter(Report.tier_id == current_tier.id, Death.is_wipe_wipe == False, Fight.is_kill == False)
+            .group_by(Fight.boss_name).all())
+        raid_wipe_pulls = dict(
+            db.query(Fight.boss_name, func.count(FightPlayer.id)).join(FightPlayer, FightPlayer.fight_id == Fight.id)
+            .join(Report, Fight.report_id == Report.id)
+            .filter(Report.tier_id == current_tier.id, Fight.is_kill == False)
+            .group_by(Fight.boss_name).all())
+
         # Only bosses they pulled; nights = the nights they were in it.
         for bn in sorted(pulls_by_boss):
             boss_summary.append({
                 "boss_name": bn,
                 "pulls": pulls_by_boss[bn],
                 "night_pulls": pulls_by_boss_night[bn],
+                "wipes": wipes_by_boss[bn],
+                "night_wipes": wipes_by_boss_night[bn],
+                "raid_rate": (raid_deaths.get(bn, 0) / raid_wipe_pulls[bn]) if raid_wipe_pulls.get(bn) else 0,
                 "deaths": deaths_by_boss.get(bn, 0),
                 "night_deaths": deaths_by_boss_night.get(bn, {}),
                 "nights": sorted(pulls_by_boss_night[bn], reverse=True),

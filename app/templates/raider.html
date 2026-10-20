@@ -67,6 +67,7 @@
             <th>Boss</th>
             <th class="text-center">Pulls</th>
             <th class="text-center">Deaths</th>
+            <th class="text-center" title="Deaths per wipe pull, vs the raid average on that boss">Deaths / pull</th>
           </tr>
         </thead>
         <tbody>
@@ -75,14 +76,14 @@
             data-total-deaths="{{ b.deaths }}"
             data-death-counts="{{ b.night_deaths.items()|map('join', ':')|join(',') }}"
             data-total-pulls="{{ b.pulls }}"
-            data-pull-counts="{{ b.night_pulls.items()|map('join', ':')|join(',') }}">
-          <td class="fw-semibold">{{ b.boss_name }}</td>
+            data-pull-counts="{{ b.night_pulls.items()|map('join', ':')|join(',') }}"
+            data-total-wipes="{{ b.wipes }}"
+            data-wipe-counts="{{ b.night_wipes.items()|map('join', ':')|join(',') }}"
+            data-raid-rate="{{ '%.3f'|format(b.raid_rate) }}">
+          <td class="fw-semibold"><a href="/bosses?boss={{ b.boss_name|urlencode }}" title="Boss page: progression and what kills the raid">{{ b.boss_name }}</a></td>
           <td class="text-center pulls-cell">{{ b.pulls }}</td>
-          <td class="text-center">
-            <span class="badge death-badge {% if b.deaths == 0 %}bg-success{% elif b.deaths < 3 %}bg-warning text-dark{% else %}bg-danger{% endif %}">
-              {{ b.deaths }}
-            </span>
-          </td>
+          <td class="text-center death-cell">{{ b.deaths }}</td>
+          <td class="text-center rate-cell"></td>
         </tr>
         {% endfor %}
         </tbody>
@@ -323,49 +324,44 @@ function applyFilters() {
       }
     });
   });
-  // Boss overview: filter by both night and boss, and recompute the death badge
-  // for the selected night (server renders the all-nights total by default).
+  // Boss overview: filter by both night and boss, and recompute the counts for the
+  // selected night (server renders the all-nights totals by default).
   document.querySelectorAll('#bossTable tbody tr').forEach(function(row) {
     var nights = (row.dataset.nights || '').split(',').filter(Boolean);
     var nightOk = !activeNight || nights.includes(activeNight);
     var bossOk  = !activeBoss  || row.dataset.boss === activeBoss;
     row.style.display = (nightOk && bossOk) ? '' : 'none';
-
-    var pullsCell = row.querySelector('.pulls-cell');
-    if (pullsCell) {
-      var pullCounts = {};
-      (row.dataset.pullCounts || '').split(',').filter(Boolean).forEach(function(pair) {
-        var parts = pair.split(':');
-        pullCounts[parts[0]] = parseInt(parts[1], 10);
-      });
-      pullsCell.textContent = activeNight ? (pullCounts[activeNight] || 0) : row.dataset.totalPulls;
-    }
-
-    var badge = row.querySelector('.death-badge');
-    if (badge) {
-      var deaths;
-      if (activeNight) {
-        var counts = {};
-        (row.dataset.deathCounts || '').split(',').filter(Boolean).forEach(function(pair) {
-          var parts = pair.split(':');
-          counts[parts[0]] = parseInt(parts[1], 10);
-        });
-        deaths = counts[activeNight] || 0;
-      } else {
-        deaths = parseInt(row.dataset.totalDeaths, 10) || 0;
-      }
-      badge.textContent = deaths;
-      badge.classList.remove('bg-success', 'bg-warning', 'bg-danger', 'text-dark');
-      if (deaths === 0) {
-        badge.classList.add('bg-success');
-      } else if (deaths < 3) {
-        badge.classList.add('bg-warning', 'text-dark');
-      } else {
-        badge.classList.add('bg-danger');
-      }
-    }
+    renderBossRow(row);
   });
 }
+
+// Pulls / deaths / deaths-per-wipe-pull for one Overview row, for the active night (or all).
+// The rate badge compares to the raid average on that boss: at or below green,
+// up to 1.5x yellow, above red.
+function renderBossRow(row) {
+  var perNight = function(attr) {
+    var m = {};
+    (row.dataset[attr] || '').split(',').filter(Boolean).forEach(function(pair) {
+      var parts = pair.split(':');
+      m[parts[0]] = parseInt(parts[1], 10);
+    });
+    return m;
+  };
+  var pick = function(perNightAttr, totalAttr) {
+    return activeNight ? (perNight(perNightAttr)[activeNight] || 0) : (parseInt(row.dataset[totalAttr], 10) || 0);
+  };
+  var pulls = pick('pullCounts', 'totalPulls'), deaths = pick('deathCounts', 'totalDeaths');
+  var wipes = pick('wipeCounts', 'totalWipes'), raidRate = parseFloat(row.dataset.raidRate) || 0;
+  row.querySelector('.pulls-cell').textContent = pulls;
+  row.querySelector('.death-cell').textContent = deaths;
+  var cell = row.querySelector('.rate-cell');
+  if (!wipes) { cell.innerHTML = '<span class="text-muted">—</span>'; return; }
+  var rate = deaths / wipes;
+  var color = rate <= raidRate ? 'bg-success' : rate <= raidRate * 1.5 ? 'bg-warning' : 'bg-danger';
+  cell.innerHTML = '<span class="badge ' + color + '" title="Raid average ' + raidRate.toFixed(2) + '">' +
+                   rate.toFixed(2) + '</span> <span class="text-muted small">avg ' + raidRate.toFixed(2) + '</span>';
+}
+document.querySelectorAll('#bossTable tbody tr').forEach(renderBossRow);
 
 // Mechanics tab: hide other bosses' mechanics, keep only hits from the selected night,
 // and recount each mechanic's hits/damage from what's left.

@@ -40,6 +40,8 @@
           <th class="sortable text-center" data-col="{{ loop.index + 1 }}" title="{{ m.note }}">{{ m.label }} <span class="sort-icon">⇅</span></th>
           {% endfor %}
           <th class="sortable text-center" data-col="{{ s.mechanics|length + 2 }}">Total <span class="sort-icon">⇅</span></th>
+          <th class="sortable text-center" data-col="{{ s.mechanics|length + 3 }}" title="Total hits per pull they were in">Hits / pull <span class="sort-icon">⇅</span></th>
+          <th class="sortable text-end" data-col="{{ s.mechanics|length + 4 }}" title="Damage taken from the tracked damage mechanics (same counting rules), and per pull">Avoidable damage <span class="sort-icon">⇅</span></th>
         </tr>
       </thead>
       <tbody>
@@ -55,12 +57,16 @@
         {% if n is none %}
         <td class="text-center text-muted" data-sort="-1" title="Not counted for {{ row.raider.role }}s">—</td>
         {% else %}
-        <td class="text-center" data-sort="{{ n }}">
+        <td class="text-center" data-sort="{{ n }}" title="{{ '%.2f'|format(n / row.pulls) if row.pulls else '—' }} per pull">
           <span class="badge {% if n == 0 %}bg-success{% elif n < 3 %}bg-warning{% else %}bg-danger{% endif %}">{{ n }}</span>
         </td>
         {% endif %}
         {% endfor %}
         <td class="text-center fw-semibold" data-sort="{{ row.total }}">{{ row.total }}</td>
+        <td class="text-center" data-sort="{{ row.per_pull or 0 }}">{{ '%.2f'|format(row.per_pull) if row.per_pull is not none else '—' }}</td>
+        <td class="text-end" data-sort="{{ row.damage }}">
+          {% if row.damage %}{{ row.damage|short_num }} <span class="text-muted small">· {{ row.damage_per_pull|short_num }}/pull</span>{% else %}<span class="text-muted">—</span>{% endif %}
+        </td>
       </tr>
       {% endfor %}
       </tbody>

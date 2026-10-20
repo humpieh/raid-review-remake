@@ -156,6 +156,30 @@ def test_raider_mechanics_tab_lists_hits(db):
     assert "No tracked boss mechanics hit Tanky" in tank_html
 
 
+def test_rows_include_per_pull_rate_and_avoidable_damage(db):
+    tier = Tier(name="Zone", wcl_zone_id=1, is_current=True)
+    db.add(tier)
+    db.flush()
+    rep = Report(wcl_code="A" * 16, tier_id=tier.id, report_date=datetime(2026, 10, 1), ingested_at=datetime.utcnow())
+    db.add(rep)
+    db.flush()
+    f1, f2 = Fight(report_id=rep.id, wcl_fight_id=1, boss_name="Gnarlroot"), Fight(report_id=rep.id, wcl_fight_id=2, boss_name="Gnarlroot")
+    p = Raider(name="P", role="dps")
+    db.add_all([f1, f2, p])
+    db.flush()
+    db.add_all([FightPlayer(fight_id=f.id, raider_id=p.id, role="dps") for f in (f1, f2)])
+    db.add_all([Death(fight_id=f1.id, raider_id=p.id, report_code=rep.wcl_code, death_order=o, time_ms=t)
+                for o, t in ((1, 50_000), (2, 60_000))])
+    ev = lambda f, t, amt: MechanicEvent(fight_id=f.id, raider_id=p.id, mechanic="slam", ability_id=111, time_ms=t, amount=amt)
+    db.add_all([ev(f1, 1_000, 300), ev(f1, 1_500, 200),   # one hit, 500 damage
+                ev(f1, 70_000, 9_999),                    # after the 2nd death: ignored
+                ev(f2, 5_000, 1_000)])                    # second hit
+    db.commit()
+    with patch("app.routers.mechanics.BOSS_MECHANICS", {"Gnarlroot": [Mechanic("slam", "Slam", "", (("damage", 111),))]}):
+        (row,) = _mechanic_rows(db, tier.id, "Gnarlroot")
+    assert (row["total"], row["per_pull"], row["damage"], row["damage_per_pull"]) == (2, 1.0, 1_500, 750.0)
+
+
 def test_role_is_judged_per_pull(db):
     """A DPS who tanked one night (Emberly, Guardian on 2026-10-04): Sever while tanking
     doesn't count; Sever on their DPS nights does."""
