@@ -59,7 +59,8 @@ def test_boss_report(db):
     assert s["end_phase"] == [("Stage One", 1), ("Stage Two", 2)]
     assert s["deaths_by_phase"] == [("Stage One", 2), ("Stage Two", 2)]
     assert [(f["ability"], f["count"]) for f in s["first_deaths"]] == [("Slam", 2), ("Beam", 1)]
-    assert [(p["raider"].name, p["count"], p["wipe_pulls"]) for p in s["first_dyers"]] == [("Alice", 2, 3), ("Bob", 1, 3)]
+    # Who dies first: 1st or 2nd death of a wipe (Bob was 2nd on pull 1 and 1st on night 2's wipe).
+    assert sorted((p["raider"].name, p["count"], p["wipe_pulls"]) for p in s["first_dyers"]) == [("Alice", 2, 3), ("Bob", 2, 3)]
     assert len(s["chart"]["points"]) == 4 and len(s["chart"]["nights"]) == 2
 
 

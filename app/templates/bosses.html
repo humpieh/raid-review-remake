@@ -118,12 +118,12 @@
 
       {# --- Who dies first --- #}
       <div class="col-lg-6">
-        <h3 class="rr-subtitle">Who dies first</h3>
+        <h3 class="rr-subtitle">Who dies first — first two deaths of each wipe</h3>
         {% if s.first_dyers %}
         <div class="table-responsive">
           <table class="table table-sm align-middle">
-            <thead><tr><th>Player</th><th class="text-center">First deaths</th><th class="text-center">Wipes in</th>
-                       <th class="text-center" title="Share of the wipes they were in where they died first">Rate</th></tr></thead>
+            <thead><tr><th>Player</th><th class="text-center" title="Times they were one of the first two to die in a wipe">Deaths (first 2)</th><th class="text-center">Wipes in</th>
+                       <th class="text-center" title="Share of the wipes they were in where they were one of the first two to die">Rate</th></tr></thead>
             <tbody>
             {% for p in s.first_dyers %}
             <tr>

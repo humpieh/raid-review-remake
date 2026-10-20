@@ -95,10 +95,12 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
     for d, r in deaths:
         f = wipe_ids[d.fight_id]
         deaths_by_phase[name_of(phase_at(json.loads(f.phase_starts or "[]"), d.time_ms))] += 1
+        # "Who dies first" = one of the first two deaths (the pull counts as lost from the 2nd),
+        # same as the death counts everywhere else.
+        first_by_player[r.id] += 1
+        players[r.id] = r
         if d.death_order == 1:
             first_by_ability[(d.ability_name or "Unknown", d.ability_id)] += 1
-            first_by_player[r.id] += 1
-            players[r.id] = r
     wipe_pulls_played = dict(db.query(FightPlayer.raider_id, func.count(FightPlayer.id))
                              .filter(FightPlayer.fight_id.in_(wipe_ids)).group_by(FightPlayer.raider_id).all()) if wipe_ids else {}
     total_first = sum(first_by_ability.values())
