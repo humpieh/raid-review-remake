@@ -99,9 +99,6 @@
             <th>Boss</th>
             <th class="text-center">Pulls</th>
             <th class="text-center">Deaths</th>
-            <th style="width:220px">Officer Comment</th>
-            <th style="width:220px">Improvements</th>
-            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -116,44 +113,12 @@
               {{ b.deaths }}
             </span>
           </td>
-          <td class="text-muted small">{{ b.note.officer_comment if b.note and b.note.officer_comment else "—" }}</td>
-          <td class="text-muted small">{{ b.note.focus_next_tier if b.note and b.note.focus_next_tier else "—" }}</td>
-          <td>
-            <button class="btn btn-sm btn-outline-secondary"
-                    data-bs-toggle="modal"
-                    data-bs-target="#noteModal"
-                    data-boss="{{ b.boss_name }}"
-                    data-comment="{{ b.note.officer_comment if b.note else '' }}"
-                    data-focus="{{ b.note.focus_next_tier if b.note else '' }}">
-              Edit
-            </button>
-          </td>
         </tr>
         {% endfor %}
         </tbody>
       </table>
     </div>
     {% endif %}
-
-    <div class="card mt-4" style="max-width:900px">
-      <div class="card-header">General Notes</div>
-      <div class="card-body">
-        <form method="post" action="/raiders/{{ raider.id }}/notes">
-          <input type="hidden" name="boss_name" value="">
-          <div class="row g-3 mb-3">
-            <div class="col-md-6">
-              <label class="form-label">Officer Comment</label>
-              <textarea class="form-control" name="officer_comment" rows="4">{{ general_note.officer_comment or "" }}</textarea>
-            </div>
-            <div class="col-md-6">
-              <label class="form-label">Improvements</label>
-              <textarea class="form-control" name="focus_next_tier" rows="4">{{ general_note.focus_next_tier or "" }}</textarea>
-            </div>
-          </div>
-          <button type="submit" class="btn btn-primary">Save</button>
-        </form>
-      </div>
-    </div>
   </div>
 
   <!-- Death Timeline -->
@@ -275,35 +240,6 @@
 
 
 </div><!-- tab-content -->
-
-<!-- Per-boss note modal -->
-<div class="modal fade" id="noteModal" tabindex="-1">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <form method="post" action="/raiders/{{ raider.id }}/notes">
-        <div class="modal-header">
-          <h5 class="modal-title">Edit note — <span id="modalBossName"></span></h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-        </div>
-        <div class="modal-body">
-          <input type="hidden" name="boss_name" id="modalBossInput">
-          <div class="mb-3">
-            <label class="form-label">Officer Comment</label>
-            <textarea class="form-control" name="officer_comment" id="modalComment" rows="3"></textarea>
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Improvements</label>
-            <textarea class="form-control" name="focus_next_tier" id="modalFocus" rows="2"></textarea>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save</button>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>
 
 <!-- Edit raider modal -->
 <div class="modal fade" id="editRaiderModal" tabindex="-1">
@@ -491,15 +427,5 @@ if (bossFilter) {
   if (activeNight) history.replaceState(null, '', window.location.pathname + '?night=' + encodeURIComponent(activeNight));
   updateClearButton();
 })();
-</script>
-<script>
-// Populate the per-boss note modal from data attributes
-document.getElementById('noteModal').addEventListener('show.bs.modal', function(event) {
-  const btn = event.relatedTarget;
-  document.getElementById('modalBossName').textContent  = btn.dataset.boss;
-  document.getElementById('modalBossInput').value       = btn.dataset.boss;
-  document.getElementById('modalComment').value         = btn.dataset.comment;
-  document.getElementById('modalFocus').value           = btn.dataset.focus;
-});
 </script>
 {% endblock %}

@@ -59,8 +59,6 @@
         <th class="sortable text-center" data-col="3">Deaths <span class="sort-icon">⇅</span></th>
         <th class="sortable text-center" data-col="4">Def. CDs <span class="sort-icon">⇅</span></th>
         <th class="sortable text-center" data-col="5">HP Pots <span class="sort-icon">⇅</span></th>
-        <th class="text-center" style="width:160px">Status</th>
-        <th class="sortable" data-col="7">Last Review <span class="sort-icon">⇅</span></th>
       </tr>
     </thead>
     <tbody>
@@ -81,18 +79,6 @@
       </td>
       <td class="text-center" data-sort="{{ defs }}" data-stat="defs">{{ defs if defs else "—" }}</td>
       <td class="text-center" data-sort="{{ pots }}" data-stat="pots">{{ pots if pots else "—" }}</td>
-      <td class="text-center">
-        <select class="form-select form-select-sm status-select"
-                data-raider-id="{{ raider.id }}"
-                data-current="{{ raider.status.status if raider.status else 'yellow' }}">
-          <option value="green"  {% if raider.status and raider.status.status == 'green'  %}selected{% endif %}>🟢 Good</option>
-          <option value="yellow" {% if not raider.status or raider.status.status == 'yellow' %}selected{% endif %}>🟡 Watch</option>
-          <option value="red"    {% if raider.status and raider.status.status == 'red'    %}selected{% endif %}>🔴 Concern</option>
-        </select>
-      </td>
-      <td data-sort="{{ last_review.get(raider.id).strftime('%Y-%m-%d') if last_review.get(raider.id) else '' }}">
-        <span class="text-muted small">{{ last_review[raider.id].strftime("%Y-%m-%d") if last_review.get(raider.id) else "—" }}</span>
-      </td>
     </tr>
     {% endfor %}
     </tbody>
@@ -310,25 +296,5 @@ if (bossFilter) {
     }
   }
 })();
-
-// Status AJAX
-document.querySelectorAll('.status-select').forEach(function(sel) {
-  sel.addEventListener('change', function() {
-    var raiderId = this.dataset.raiderId;
-    var status   = this.value;
-    var self     = this;
-    fetch('/dashboard/' + raiderId + '/status', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-      body: new URLSearchParams({status: status}).toString()
-    })
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      if (!data.ok) { alert('Failed to save status'); self.value = self.dataset.current; }
-      else self.dataset.current = status;
-    })
-    .catch(function() { alert('Network error'); self.value = self.dataset.current; });
-  });
-});
 </script>
 {% endblock %}

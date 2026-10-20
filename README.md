@@ -96,22 +96,19 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 |---|---|
 | `dashboard.py` | `GET /`, `GET /dashboard`, `GET /dashboard/stats` (JSON), `GET /tiers` |
 | `wcl.py` | `GET /auth/wcl/login`, `GET /auth/wcl/callback`, `POST /auth/wcl/logout`, `GET /wcl/reports` (JSON), `POST /wcl/import/{code}` |
-| `raiders.py` | `GET /raiders/{id}`, `POST /raiders/{id}/hide`, `POST /raiders/{id}/reactivate`, `POST /raiders/{id}/delete`, `POST /raiders/{id}/notes`, `POST /raiders/{id}/update` |
+| `raiders.py` | `GET /raiders/{id}`, `POST /raiders/{id}/hide`, `POST /raiders/{id}/reactivate`, `POST /raiders/{id}/delete`, `POST /raiders/{id}/update` |
 | `tools.py` | `GET /tools` — Defensive Overview page |
-| `guide.py` | `GET /guide` — Swedish how-to page |
 
 ---
 
 ## UI behaviour
 
 ### Raider page tabs
-- **Overview** (was "Boss Overview"): per-boss pull/death summary table + General Notes card (officer comment + improvements side-by-side). Boss notes edited via modal.
+- **Overview**: per-boss pull/death summary table.
 - **Death Timeline:** deaths with last 3 hits in "Killed by" column (chronological, killing blow last and bold); all Wowhead-linked; survival abilities within 30s of death shown.
 - **Defensives & Pots:** cast/heal events per pull, grouped by ability.
-- ~~Notes~~ tab was removed — merged into Overview.
 
-### General notes
-Rows with `boss_name=None` are "general notes" and appear in the Overview tab below the boss table — not a separate tab.
+Officer notes, the dashboard Status/Last Review columns and the Guide page were removed (2026-10-20). The `raider_notes` / `raider_status` tables still exist but nothing in the UI reads or writes them.
 
 ### Hide / delete raider
 - **Hide:** "Hide from dashboard" button on raider page sets `is_active=False`. Yellow banner shown on the hidden raider's page. Hidden raiders appear in a collapsed "Hidden raiders (N)" section at the bottom of the dashboard with a Reactivate button.
@@ -297,5 +294,5 @@ db.commit()
 | `deaths`            | First 2 unique raiders per pull. `ability_id` links to Wowhead. `last_hits` JSON stores up to 3 prior hits. `is_wipe_wipe` flags cascade deaths. |
 | `cast_events`       | Defensive CDs (cast/buff) and HP pots (heal) per fight, with `heal_amount` for pots. |
 | `tracked_abilities` | Configurable list. `wcl_data_type` = cast\|heal\|buff. Optional `spec_filter` (comma-separated). |
-| `raider_notes`      | Officer comments and improvement notes. Never touched by ingestion. |
-| `raider_status`     | Per-raider status indicator. Never set automatically. |
+| `raider_notes`      | Unused (officer notes UI removed). |
+| `raider_status`     | Unused (status UI removed); ingestion still creates a default row per raider. |

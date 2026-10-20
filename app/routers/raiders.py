@@ -1,5 +1,4 @@
 import json as _json
-from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Form, Query, Request
@@ -52,13 +51,6 @@ def raider_view(
             .all()
         )
         raid_nights = [str(r.night) for r in night_rows]
-
-    # Fetch all raider notes upfront — used for boss summary and general note
-    all_notes = (
-        db.query(RaiderNote).filter(RaiderNote.raider_id == raider_id).all()
-        if current_tier else []
-    )
-    notes_by_boss = {n.boss_name: n for n in all_notes}
 
     # --- Boss summary table (bulk queries — replaces per-boss N+1 loop) ---
     boss_summary: list[dict] = []
@@ -140,7 +132,6 @@ def raider_view(
                 "deaths": deaths_by_boss.get(bn, 0),
                 "night_deaths": deaths_by_boss_night.get(bn, {}),
                 "wcl_link": wcl_link,
-                "note": notes_by_boss.get(bn),
                 "nights": sorted(nights_by_boss.get(bn, []), reverse=True),
             })
 
@@ -305,9 +296,6 @@ def raider_view(
     chart_labels = sorted(week_deaths)
     chart_data = [week_deaths[w] for w in chart_labels]
 
-    # General note (boss_name=None) — already fetched in notes_by_boss above
-    general_note = notes_by_boss.get(None)
-
     return templates.TemplateResponse(request, "raider.html", {
         "request": request,
         "flash_messages": pop_flash(request),
@@ -318,43 +306,10 @@ def raider_view(
         "cast_timeline": cast_timeline,
         "chart_labels": chart_labels,
         "chart_data": chart_data,
-        "general_note": general_note,
         "raid_nights": raid_nights,
         "all_tiers": all_tiers,
         "selected_tier_id": current_tier.id if current_tier else None,
     })
-
-
-@router.post("/raiders/{raider_id}/notes")
-def save_note(
-    raider_id: int,
-    request: Request,
-    boss_name: str = Form(""),
-    officer_comment: str = Form(""),
-    focus_next_tier: str = Form(""),
-    db: Session = Depends(get_db),
-):
-    boss = boss_name.strip() or None
-    note = (
-        db.query(RaiderNote)
-        .filter(RaiderNote.raider_id == raider_id, RaiderNote.boss_name == boss)
-        .first()
-    )
-    if note:
-        note.officer_comment = officer_comment.strip() or None
-        note.focus_next_tier = focus_next_tier.strip() or None
-        note.updated_at = datetime.utcnow()
-    else:
-        db.add(RaiderNote(
-            raider_id=raider_id,
-            boss_name=boss,
-            officer_comment=officer_comment.strip() or None,
-            focus_next_tier=focus_next_tier.strip() or None,
-            updated_at=datetime.utcnow(),
-        ))
-    db.commit()
-    flash(request, "Notes saved.", "success")
-    return RedirectResponse(url=f"/raiders/{raider_id}", status_code=302)
 
 
 @router.post("/raiders/{raider_id}/hide")

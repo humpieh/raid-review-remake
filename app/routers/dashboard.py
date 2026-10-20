@@ -1,7 +1,6 @@
-from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Form, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from app.config import APP_DIR
@@ -10,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import flash, pop_flash
-from app.models import CastEvent, Death, Fight, Raider, RaiderNote, RaiderStatus, Report, Tier
+from app.models import CastEvent, Death, Fight, Raider, Report, Tier
 
 router = APIRouter()
 templates = Jinja2Templates(directory=APP_DIR / "templates")
@@ -104,7 +103,6 @@ def dashboard(
 
     raiders = (
         db.query(Raider)
-        .outerjoin(RaiderStatus)
         .filter(Raider.is_active == True)
         .order_by(Raider.role, Raider.name)
         .all()
@@ -138,13 +136,6 @@ def dashboard(
             else:
                 death_colors[raider.id] = "bg-success"
 
-    note_rows = (
-        db.query(RaiderNote.raider_id, func.max(RaiderNote.updated_at).label("last"))
-        .group_by(RaiderNote.raider_id)
-        .all()
-    )
-    last_review: dict[int, Optional[datetime]] = {r.raider_id: r.last for r in note_rows}
-
     return templates.TemplateResponse(request, "dashboard.html", {
         "request": request,
         "flash_messages": pop_flash(request),
@@ -157,7 +148,6 @@ def dashboard(
         "def_counts": def_counts,
         "pot_counts": pot_counts,
         "death_colors": death_colors,
-        "last_review": last_review,
         "raid_nights": raid_nights,
         "selected_night": night or "",
         "boss_names": boss_names,
@@ -239,25 +229,6 @@ def dashboard_stats(
         "death_colors":  {str(k): v for k, v in death_colors.items()},
         "boss_names":    boss_names,
     })
-
-
-@router.post("/dashboard/{raider_id}/status")
-def update_status(
-    raider_id: int,
-    request: Request,
-    status: str = Form(...),
-    db: Session = Depends(get_db),
-):
-    if status not in ("green", "yellow", "red"):
-        return JSONResponse({"error": "invalid status"}, status_code=400)
-    rs = db.query(RaiderStatus).filter(RaiderStatus.raider_id == raider_id).first()
-    if rs:
-        rs.status = status
-        rs.updated_at = datetime.utcnow()
-    else:
-        db.add(RaiderStatus(raider_id=raider_id, status=status, updated_at=datetime.utcnow()))
-    db.commit()
-    return JSONResponse({"ok": True, "status": status})
 
 
 @router.get("/tiers", response_class=HTMLResponse)
