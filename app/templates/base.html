@@ -33,7 +33,11 @@
         </li>
         <li class="nav-item">
           <a class="nav-link {% if request.url.path == '/tools' %}active{% endif %}"
-             href="/tools">Defensive Overview</a>
+             href="/tools">Defensives</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.url.path == '/mechanics' %}active{% endif %}"
+             href="/mechanics">Mechanics</a>
         </li>
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle" href="#" id="wclLogsToggle" role="button"
@@ -52,10 +56,6 @@
               <button type="button" class="btn btn-sm btn-primary" id="wclImportSelected" disabled>Import selected</button>
             </div>
           </div>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link {% if request.url.path == '/mechanics' %}active{% endif %}"
-             href="/mechanics">Mechanics</a>
         </li>
       </ul>
     </div>

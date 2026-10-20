@@ -97,7 +97,7 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 | `dashboard.py` | `GET /`, `GET /dashboard`, `GET /dashboard/stats` (JSON), `GET /tiers` |
 | `wcl.py` | `GET /auth/wcl/login`, `GET /auth/wcl/callback`, `POST /auth/wcl/logout`, `GET /wcl/reports` (JSON), `POST /wcl/import/{code}` |
 | `raiders.py` | `GET /raiders/{id}`, `POST /raiders/{id}/hide`, `POST /raiders/{id}/reactivate`, `POST /raiders/{id}/delete`, `POST /raiders/{id}/update` |
-| `tools.py` | `GET /tools` — Defensive Overview page |
+| `tools.py` | `GET /tools` — Defensives page |
 
 ---
 
