@@ -1,17 +1,18 @@
 # Raid Review (local)
 
-Personal, fully local desktop version of [raid-review](https://github.com/roberthlombardi/raid-review) — a performance tracker for the MyGuild mythic raid guild. Paste a WarcraftLogs report link; the app fetches fights, deaths (first 2 per pull), and defensive/HP-pot usage, and stores everything in a local SQLite file. Runs in its own window — no browser, no login, no cloud.
+Personal, fully local desktop version of [raid-review](https://github.com/roberthlombardi/raid-review) — a performance tracker for the MyGuild mythic raid guild. Pick logs from your Warcraft Logs account (or let auto-import do it); the app imports pulls, deaths, defensives, boss mechanics and progression into a local SQLite file and shows them per raider and per boss. Runs in its own window — no browser, no app login, no cloud.
+
 
 ---
 
 ## Stack
 
-- **App:** FastAPI + Jinja2 (server-rendered), shown in a native window via **pywebview** (Edge WebView2). The server only listens on a random `127.0.0.1` port for that window.
+- **App:** FastAPI + Jinja2 (server-rendered), shown in a native window via **pywebview** (Edge WebView2). The server only listens on `127.0.0.1:47820` for that window.
 - **Styling:** Bootstrap 5 (bundled in `app/static/vendor`), vanilla JS
 - **Database:** SQLite (WAL mode) at `%LOCALAPPDATA%\RaidReviewLocal\raidreview.db`
 - **Migrations:** Alembic, applied automatically on every launch
 - **Python/deps:** [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`), Python 3.13
-- **Data source:** WarcraftLogs v2 GraphQL API (OAuth2 client credentials) — the only network access
+- **Data source:** WarcraftLogs v2 GraphQL API (user sign-in for listing/importing your logs; client credentials as fallback) — the only network access
 
 ---
 
@@ -38,7 +39,7 @@ Set `RAIDREVIEW_DATA_DIR` to use a different data folder (e.g. a throwaway one f
 
 ### Importing logs
 
-**Ingest** (navbar dropdown) lists your guild's recent Warcraft Logs reports — click one to import it, or an *Imported* one to re-import. It shows `WCL_GUILD` only (default `MyGuild`; empty = every guild + personal logs).
+**Ingest** (sidebar dropdown) lists your guild's recent Warcraft Logs reports — tick one or more (or *Select all new*) and press **Import selected**; ticking an *Imported* one re-imports it. Imports run one after another in the background (progress on the Ingest item). It shows `WCL_GUILD` only (default `MyGuild`; empty = every guild + personal logs).
 
 This uses **Sign in with Warcraft Logs** (OAuth authorization code) so unlisted/private logs are visible. One-time setup: the WCL API client (https://www.warcraftlogs.com/api/clients/) must have the redirect URL `http://127.0.0.1:47820/auth/wcl/callback` — that's why the app uses the fixed port 47820. The user token is stored in `%LOCALAPPDATA%\RaidReviewLocal\wcl_user_token.json` (valid ~1 year, auto-refreshed); **Sign out** in the dropdown deletes it.
 
