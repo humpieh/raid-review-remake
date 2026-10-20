@@ -1,5 +1,6 @@
 import json as _json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Optional
 
@@ -17,7 +18,8 @@ from app.models import (
 )
 from app.services import wcl_auth
 from app.services.wcl import WCLClient
-from app.config import settings
+from app.services.wcl_cache import WCLCache
+from app.config import DATA_DIR, settings
 
 WCL_CODE_RE = re.compile(r"(?:warcraftlogs\.com/reports/)?([A-Za-z0-9]{16})")
 
@@ -100,6 +102,10 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
     for tracked abilities. Raiders are resolved via an in-memory cache so we make
     at most one DB round-trip per unique player name.  All event rows are queued
     in the ORM identity map and written in a single commit.
+
+    WCL event queries that don't depend on each other run concurrently, and raw
+    responses are cached locally (unless the report changed since), so a re-ingest
+    usually only re-downloads the report metadata.
     """
     code = _extract_code(report_url)
 
@@ -110,11 +116,14 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
         else:
             raise ValueError(f"Report {code} has already been ingested.")
 
-    wcl = WCLClient(settings.wcl_client_id, settings.wcl_client_secret, user_token=wcl_auth.get_user_token())
+    cache = WCLCache(DATA_DIR / "wcl_cache.db")
+    wcl = WCLClient(settings.wcl_client_id, settings.wcl_client_secret,
+                    user_token=wcl_auth.get_user_token(), cache=cache)
 
-    # --- 1. Fetch report metadata ---
+    # --- 1. Fetch report metadata (always fresh — tells us whether cached events are stale) ---
     data = wcl.fetch_report(code)
     rpt = data["reportData"]["report"]
+    cache.sync_report(code, rpt.get("endTime"))
 
     if not rpt.get("zone"):
         raise ValueError("This report has no zone information (is it a private log?).")
@@ -181,6 +190,20 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
 
     fight_ids = list(fight_map.keys())
 
+    # --- 5b. Fetch all independent WCL event data concurrently ---
+    # Defensive CDs → WCL Casts dataType; HP pots → WCL Healing dataType; procs → Buffs.
+    # The cast-ability heals feed the self-heal enrichment in step 8.
+    tracked = db.query(TrackedAbility).all()
+    cast_ids = [t.ability_id for t in tracked if t.wcl_data_type == "cast"]
+    heal_ids = [t.ability_id for t in tracked if t.wcl_data_type == "heal"]
+    buff_ids = [t.ability_id for t in tracked if t.wcl_data_type == "buff"]
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        deaths_job = pool.submit(wcl.fetch_all_deaths, code, fight_ids)
+        casts_job = pool.submit(wcl.fetch_all_casts, code, fight_ids, cast_ids) if cast_ids else None
+        heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, heal_ids) if heal_ids else None
+        cast_heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, cast_ids) if cast_ids else None
+        buffs_job = pool.submit(wcl.fetch_all_buffs, code, fight_ids, buff_ids) if buff_ids else None
+
     # --- 6. Raider cache — load existing raiders once, create new ones in batch ---
     existing_raiders = db.query(Raider).all()
     raider_cache: dict[str, Raider] = {r.name: r for r in existing_raiders}
@@ -212,7 +235,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
         return r
 
     # --- 7. Deaths (first 2 per fight) ---
-    death_events = wcl.fetch_all_deaths(code, fight_ids)
+    death_events = deaths_job.result()
 
     deaths_per_fight: dict[int, list[dict]] = {}
     for ev in death_events:
@@ -341,16 +364,10 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
                     })
                 death_row.last_hits = _json.dumps(hits)
 
-    # --- 8. Cast/heal events for tracked abilities ---
-    # Defensive CDs → WCL Casts dataType; HP pots → WCL Healing dataType
-    tracked = db.query(TrackedAbility).all()
+    # --- 8. Cast/heal events for tracked abilities (fetched in step 5b) ---
     if tracked:
         category_map: dict[int, str] = {t.ability_id: t.category for t in tracked}
         spec_filter_map: dict[int, Optional[str]] = {t.ability_id: t.spec_filter for t in tracked}
-        cast_ids = [t.ability_id for t in tracked if t.wcl_data_type == "cast"]
-        heal_ids  = [t.ability_id for t in tracked if t.wcl_data_type == "heal"]
-        buff_ids  = [t.ability_id for t in tracked if t.wcl_data_type == "buff"]
-
         event_rows = []
         cast_meta: list[tuple] = []  # (row, wcl_fight_id, source_actor_id, ability_id, time_ms)
 
@@ -383,14 +400,14 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
             )
 
         if cast_ids:
-            for ev in wcl.fetch_all_casts(code, fight_ids, cast_ids):
+            for ev in casts_job.result():
                 row = _make_cast_row(ev)
                 if row:
                     event_rows.append(row)
                     cast_meta.append((row, ev.get("fight"), ev.get("sourceID"), ev.get("abilityGameID"), ev["timestamp"]))
 
         if heal_ids:
-            for ev in wcl.fetch_all_heals(code, fight_ids, heal_ids):
+            for ev in heals_job.result():
                 # Real healing only. WCL's Healing dataType mixes in `type: 'absorbed'`
                 # events (shield damage-absorption logs, e.g. from an active absorb
                 # buff) alongside genuine `type: 'heal'` events — only the latter is
@@ -410,7 +427,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
         # `type: 'absorbed'` shield-consumption events here, never `type: 'heal'`, so
         # they never pick up a heal_amount — only genuine healing does.
         if cast_meta:
-            heal_events = wcl.fetch_all_heals(code, fight_ids, cast_ids)
+            heal_events = cast_heals_job.result()
             heal_by_key: dict[tuple, list[tuple]] = {}
             for ev in heal_events:
                 if ev.get("type") != "heal":
@@ -431,7 +448,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
                     row.heal_amount = nearest_amt
 
         if buff_ids:
-            for ev in wcl.fetch_all_buffs(code, fight_ids, buff_ids):
+            for ev in buffs_job.result():
                 row = _make_cast_row(ev)
                 if row:
                     event_rows.append(row)

@@ -3,8 +3,11 @@
 Uses an in-memory SQLite database so tests never touch the real local database.
 """
 import os
+import tempfile
 
-# Override DATABASE_URL before any app code imports config
+# Before any app code imports config: throwaway data folder (WCL cache, token file)
+# and an in-memory database, so tests never touch the real local app data.
+os.environ["RAIDREVIEW_DATA_DIR"] = tempfile.mkdtemp(prefix="raidreview-tests-")
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 os.environ.setdefault("WCL_CLIENT_ID", "test_id")
 os.environ.setdefault("WCL_CLIENT_SECRET", "test_secret")

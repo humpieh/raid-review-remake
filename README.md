@@ -31,6 +31,7 @@ Launch from the Start menu, or `uv run python -m app.desktop`.
 |---|---|
 | Database | `%LOCALAPPDATA%\RaidReviewLocal\raidreview.db` |
 | Log file | `%LOCALAPPDATA%\RaidReviewLocal\app.log` |
+| Raw WCL response cache | `%LOCALAPPDATA%\RaidReviewLocal\wcl_cache.db` |
 | WCL credentials | `.env` in the repo root (or `%LOCALAPPDATA%\RaidReviewLocal\.env`) |
 
 Set `RAIDREVIEW_DATA_DIR` to use a different data folder (e.g. a throwaway one for experiments).
@@ -42,6 +43,12 @@ Set `RAIDREVIEW_DATA_DIR` to use a different data folder (e.g. a throwaway one f
 This uses **Sign in with Warcraft Logs** (OAuth authorization code) so unlisted/private logs are visible. One-time setup: the WCL API client (https://www.warcraftlogs.com/api/clients/) must have the redirect URL `http://127.0.0.1:47820/auth/wcl/callback` — that's why the app uses the fixed port 47820. The user token is stored in `%LOCALAPPDATA%\RaidReviewLocal\wcl_user_token.json` (valid ~1 year, auto-refreshed); **Sign out** in the dropdown deletes it.
 
 Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_report`).
+
+### Import speed
+
+- Independent WCL queries (deaths, casts, heals, buffs) run concurrently; deaths and last-hit damage are queried **one fight at a time, in parallel**. At most 6 requests are in flight (`MAX_CONCURRENT_REQUESTS`); 429/5xx responses are retried.
+- Raw WCL responses are cached in `%LOCALAPPDATA%\RaidReviewLocal\wcl_cache.db` (disposable — delete any time). Report metadata is always fetched fresh; if the report's `endTime` changed (live logging), its cached responses are dropped.
+- Measured on a 52-pull night (2026-10-20): old sequential code 32.6 s / ~146 WCL points → 13.8 s / ~186 points first import, **0.5 s / ~3 points re-import**. Ingested rows were verified identical to the old code's.
 
 ### Development
 

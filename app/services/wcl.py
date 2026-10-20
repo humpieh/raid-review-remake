@@ -1,9 +1,15 @@
+import hashlib
+import json
 import logging
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import List, Optional
 
 import httpx
+
+from app.services.wcl_cache import WCLCache
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +21,11 @@ TOKEN_TIMEOUT = 30
 QUERY_TIMEOUT = 120
 MAX_ATTEMPTS = 3
 RETRY_BACKOFF_SECONDS = [3, 8]
+# Rate limited (429) or WCL momentarily unavailable — worth retrying.
+RETRY_STATUS_CODES = {429, 502, 503, 504}
+# Requests in flight at once per client. Same queries as sequential fetching, so
+# the same WCL points; this only caps how bursty we are.
+MAX_CONCURRENT_REQUESTS = 6
 
 
 class WCLTimeoutError(Exception):
@@ -22,23 +33,33 @@ class WCLTimeoutError(Exception):
 
 
 def _post_with_retry(url: str, **kwargs) -> httpx.Response:
-    """POSTs to the WCL API, retrying on read/connect timeouts.
+    """POSTs to the WCL API, retrying on timeouts, rate limiting and 5xx gateway errors.
 
     WCL's API can be slow to generate large event pages (e.g. long, wipe-heavy
     reports), so a single timeout isn't necessarily a real failure.
     """
     last_exc: Optional[Exception] = None
     for attempt in range(MAX_ATTEMPTS):
+        last = attempt == MAX_ATTEMPTS - 1
         try:
-            return httpx.post(url, **kwargs)
+            resp = httpx.post(url, **kwargs)
         except httpx.TimeoutException as exc:
             last_exc = exc
-            if attempt < MAX_ATTEMPTS - 1:
+            if not last:
                 logger.warning(
                     "WCL API request timed out (attempt %d/%d), retrying...",
                     attempt + 1, MAX_ATTEMPTS,
                 )
                 time.sleep(RETRY_BACKOFF_SECONDS[attempt])
+            continue
+        if resp.status_code in RETRY_STATUS_CODES and not last:
+            retry_after = resp.headers.get("Retry-After", "")
+            delay = float(retry_after) if retry_after.isdigit() else RETRY_BACKOFF_SECONDS[attempt]
+            logger.warning("WCL API returned %d (attempt %d/%d), retrying in %.0fs...",
+                           resp.status_code, attempt + 1, MAX_ATTEMPTS, delay)
+            time.sleep(delay)
+            continue
+        return resp
     raise WCLTimeoutError(
         "The WarcraftLogs API is slow to respond right now. This can happen with "
         "large or wipe-heavy reports. Please wait a moment and try again."
@@ -211,47 +232,92 @@ query ListReports($userID: Int, $guildID: Int, $limit: Int) {
 
 
 class WCLClient:
-    def __init__(self, client_id: str, client_secret: str, user_token: Optional[str] = None):
+    def __init__(self, client_id: str, client_secret: str, user_token: Optional[str] = None,
+                 cache: Optional[WCLCache] = None):
         """With `user_token` (from Sign in with Warcraft Logs) queries go to the user
-        API and see everything the user can, including unlisted/private reports."""
+        API and see everything the user can, including unlisted/private reports.
+
+        With `cache`, report event queries are served from / saved to the local raw
+        response cache (see WCLCache). Thread-safe: ingestion calls it from several
+        threads, and at most MAX_CONCURRENT_REQUESTS requests are in flight at once.
+        """
         self.client_id = client_id
         self.client_secret = client_secret
         self._user_token = user_token
+        self.cache = cache
         self._token: Optional[str] = None
         self._token_expires: Optional[datetime] = None
+        self._token_lock = threading.Lock()
+        self._request_slots = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
 
     def _get_token(self) -> str:
         if self._user_token:
             return self._user_token
-        if self._token and self._token_expires and datetime.utcnow() < self._token_expires:
+        with self._token_lock:
+            if self._token and self._token_expires and datetime.utcnow() < self._token_expires:
+                return self._token
+            resp = _post_with_retry(
+                WCL_TOKEN_URL,
+                data={"grant_type": "client_credentials"},
+                auth=(self.client_id, self.client_secret),
+                timeout=TOKEN_TIMEOUT,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            self._token = data["access_token"]
+            self._token_expires = datetime.utcnow() + timedelta(seconds=data["expires_in"] - 60)
             return self._token
-        resp = _post_with_retry(
-            WCL_TOKEN_URL,
-            data={"grant_type": "client_credentials"},
-            auth=(self.client_id, self.client_secret),
-            timeout=TOKEN_TIMEOUT,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        self._token = data["access_token"]
-        self._token_expires = datetime.utcnow() + timedelta(seconds=data["expires_in"] - 60)
-        return self._token
 
-    def query(self, gql: str, variables: Optional[dict] = None) -> dict:
+    def query(self, gql: str, variables: Optional[dict] = None, cache_report: Optional[str] = None) -> dict:
+        """Runs a GraphQL query. `cache_report` (a report code) makes the response
+        cacheable under that report — only use it for data that is fixed once the
+        report is (see WCLCache.sync_report)."""
+        variables = variables or {}
+        key = None
+        if self.cache and cache_report:
+            key = hashlib.sha256(json.dumps([gql, variables], sort_keys=True).encode()).hexdigest()
+            cached = self.cache.get(key)
+            if cached is not None:
+                return cached
         token = self._get_token()
-        resp = _post_with_retry(
-            WCL_USER_API_URL if self._user_token else WCL_API_URL,
-            json={"query": gql, "variables": variables or {}},
-            headers={"Authorization": f"Bearer {token}"},
-            timeout=QUERY_TIMEOUT,
-        )
+        with self._request_slots:
+            resp = _post_with_retry(
+                WCL_USER_API_URL if self._user_token else WCL_API_URL,
+                json={"query": gql, "variables": variables},
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=QUERY_TIMEOUT,
+            )
         resp.raise_for_status()
         data = resp.json()
         if "errors" in data:
             raise ValueError(f"WCL GraphQL error: {data['errors']}")
+        if key:
+            self.cache.put(cache_report, key, data["data"])
         return data["data"]
 
+    def _paged_events(self, gql: str, variables: dict) -> List[dict]:
+        """All events for an events query, following WCL's nextPageTimestamp cursor."""
+        events: list[dict] = []
+        start_time = None
+        while True:
+            data = self.query(gql, {**variables, "startTime": start_time}, cache_report=variables["code"])
+            page = data["reportData"]["report"]["events"]
+            events.extend(page["data"])
+            next_ts = page.get("nextPageTimestamp")
+            if not next_ts:
+                break
+            start_time = next_ts
+        return events
+
+    def _paged_events_per_fight(self, gql: str, variables_by_fight: dict) -> List[dict]:
+        """Runs one paged events query per fight, in parallel, and concatenates the
+        results in the order given. Identical queries to fetching them one by one."""
+        with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_REQUESTS) as pool:
+            results = pool.map(lambda v: self._paged_events(gql, v), variables_by_fight.values())
+            return [ev for fight_events in results for ev in fight_events]
+
     def fetch_report(self, code: str) -> dict:
+        # Never cached: it's how we notice a report changed (see WCLCache.sync_report).
         return self.query(GET_REPORT_QUERY, {"code": code})
 
     def fetch_current_user(self) -> dict:
@@ -264,26 +330,20 @@ class WCLClient:
         return data["reportData"]["reports"]["data"]
 
     def fetch_all_deaths(self, code: str, fight_ids: List[int]) -> List[dict]:
-        """Fetches all death events across the given fights, handling WCL pagination."""
-        events: list[dict] = []
-        start_time = None
-        while True:
-            data = self.query(GET_DEATHS_QUERY, {
-                "code": code,
-                "fightIds": fight_ids,
-                "startTime": start_time,
-            })
-            page = data["reportData"]["report"]["events"]
-            events.extend(page["data"])
-            next_ts = page.get("nextPageTimestamp")
-            if not next_ts:
-                break
-            start_time = next_ts
-        return events
+        """Fetches all death events (overkill > 0) across the given fights.
+
+        One query per fight, in parallel: a single query over every fight is slow
+        for WCL to scan (~15s for a 50-pull night), and multi-fight event queries
+        can stop paginating at the first fight boundary (see below).
+        """
+        return self._paged_events_per_fight(GET_DEATHS_QUERY, {
+            fid: {"code": code, "fightIds": [fid]} for fid in fight_ids
+        })
 
     def fetch_damage_taken_for_fights(self, code: str, target_names_by_fight: dict) -> List[dict]:
         """Fetches DamageTaken events for the given fights, scoped to specific target
-        names (the raiders whose deaths need last-hit context).
+        names (the raiders whose deaths need last-hit context). One query per fight,
+        run in parallel.
 
         Querying one fight at a time, filtered to `target.type = 'Player'` (every
         player in the raid), hits an undocumented WCL limit around ~10000 events on
@@ -295,84 +355,25 @@ class WCLClient:
         to avoid the truncation. `target.id IN (...)` is not a valid WCL filter field
         (silently matches nothing); `target.name IN (...)` is.
         """
-        events: list[dict] = []
+        variables_by_fight = {}
         for fid, names in target_names_by_fight.items():
             if not names:
                 continue
             quoted = ", ".join('"{}"'.format(n.replace('"', '\\"')) for n in names)
-            filter_expr = f"target.name in ({quoted})"
-            start_time = None
-            while True:
-                data = self.query(GET_DAMAGE_TAKEN_QUERY, {
-                    "code": code,
-                    "fightIds": [fid],
-                    "filter": filter_expr,
-                    "startTime": start_time,
-                })
-                page = data["reportData"]["report"]["events"]
-                events.extend(page["data"])
-                next_ts = page.get("nextPageTimestamp")
-                if not next_ts:
-                    break
-                start_time = next_ts
-        return events
+            variables_by_fight[fid] = {"code": code, "fightIds": [fid], "filter": f"target.name in ({quoted})"}
+        return self._paged_events_per_fight(GET_DAMAGE_TAKEN_QUERY, variables_by_fight)
 
     def fetch_all_heals(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """Fetches healing events for the given ability IDs (used for HP pots / healthstones)."""
         filter_expr = f"ability.id IN ({', '.join(str(i) for i in ability_ids)})"
-        events: list[dict] = []
-        start_time = None
-        while True:
-            data = self.query(GET_HEALS_QUERY, {
-                "code": code,
-                "fightIds": fight_ids,
-                "filter": filter_expr,
-                "startTime": start_time,
-            })
-            page = data["reportData"]["report"]["events"]
-            events.extend(page["data"])
-            next_ts = page.get("nextPageTimestamp")
-            if not next_ts:
-                break
-            start_time = next_ts
-        return events
+        return self._paged_events(GET_HEALS_QUERY, {"code": code, "fightIds": fight_ids, "filter": filter_expr})
 
     def fetch_all_buffs(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """Fetches applybuff events for the given ability IDs (used for passive procs and self-buffs)."""
         filter_expr = f"type = 'applybuff' AND ability.id IN ({', '.join(str(i) for i in ability_ids)})"
-        events: list[dict] = []
-        start_time = None
-        while True:
-            data = self.query(GET_BUFFS_QUERY, {
-                "code": code,
-                "fightIds": fight_ids,
-                "filter": filter_expr,
-                "startTime": start_time,
-            })
-            page = data["reportData"]["report"]["events"]
-            events.extend(page["data"])
-            next_ts = page.get("nextPageTimestamp")
-            if not next_ts:
-                break
-            start_time = next_ts
-        return events
+        return self._paged_events(GET_BUFFS_QUERY, {"code": code, "fightIds": fight_ids, "filter": filter_expr})
 
     def fetch_all_casts(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """Fetches cast events for the given ability IDs, handling WCL pagination."""
         filter_expr = f"ability.id IN ({', '.join(str(i) for i in ability_ids)})"
-        events: list[dict] = []
-        start_time = None
-        while True:
-            data = self.query(GET_CASTS_QUERY, {
-                "code": code,
-                "fightIds": fight_ids,
-                "filter": filter_expr,
-                "startTime": start_time,
-            })
-            page = data["reportData"]["report"]["events"]
-            events.extend(page["data"])
-            next_ts = page.get("nextPageTimestamp")
-            if not next_ts:
-                break
-            start_time = next_ts
-        return events
+        return self._paged_events(GET_CASTS_QUERY, {"code": code, "fightIds": fight_ids, "filter": filter_expr})
