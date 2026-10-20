@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Mechanics — Raid Review{% endblock %}
+{% block page_id %}mechanics{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+  <h2 class="mb-0 me-2">Mechanics</h2>
+
+  <div class="ms-auto d-flex align-items-center gap-2">
+    {% if all_tiers %}
+    <select class="form-select form-select-sm" id="tierFilter" style="min-width:180px">
+      {% for t in all_tiers %}
+      <option value="{{ t.id }}" {% if t.id == selected_tier_id %}selected{% endif %}>
+        {{ t.name }}{% if t.is_current %} ★{% endif %}
+      </option>
+      {% endfor %}
+    </select>
+    {% endif %}
+  </div>
+</div>
+
+{% if not boss_names %}
+<p class="text-muted">No bosses yet. Ingest a Warcraft Logs report to see this tier's bosses here.</p>
+{% else %}
+<div class="d-flex flex-wrap gap-2 mb-4" id="bossPicker" data-ui="boss-picker">
+  {% for name in boss_names %}
+  <button type="button" data-boss="{{ name }}"
+          class="btn btn-sm {% if name == selected_boss %}btn-primary{% else %}btn-outline-primary{% endif %}">
+    {{ name }}
+  </button>
+  {% endfor %}
+</div>
+
+<div data-ui="mechanics-content">
+  {% if selected_boss %}
+  <h4 class="mb-3">{{ selected_boss }}</h4>
+  <div class="card">
+    <div class="card-body text-muted">No mechanics tracked for {{ selected_boss }} yet.</div>
+  </div>
+  {% else %}
+  <p class="text-muted">Pick a boss above.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var tierFilter = document.getElementById('tierFilter');
+  var picker = document.getElementById('bossPicker');
+
+  function go(tierId, boss) {
+    var params = new URLSearchParams();
+    if (tierId) params.set('tier_id', tierId);
+    if (boss) params.set('boss', boss);
+    sessionStorage.setItem('rr_mechanics_boss', boss || '');
+    window.location = '/mechanics' + (params.toString() ? '?' + params : '');
+  }
+
+  if (tierFilter) {
+    tierFilter.addEventListener('change', function () {
+      sessionStorage.setItem('rr_tier_id', this.value);
+      go(this.value, '');   // bosses differ per tier
+    });
+  }
+
+  if (picker) {
+    picker.addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-boss]');
+      if (btn) go(tierFilter ? tierFilter.value : '', btn.dataset.boss);
+    });
+
+    // Re-open the last picked boss when arriving without one in the URL.
+    var params = new URLSearchParams(window.location.search);
+    var saved = sessionStorage.getItem('rr_mechanics_boss');
+    if (!params.get('boss') && saved && picker.querySelector('button[data-boss="' + CSS.escape(saved) + '"]')) {
+      go(tierFilter ? tierFilter.value : '', saved);
+    }
+  }
+})();
+</script>
+{% endblock %}
