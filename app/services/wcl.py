@@ -392,6 +392,13 @@ class WCLClient:
             fid: {"code": code, "fightIds": [fid]} for fid in fight_ids
         })
 
+    def fetch_buff_applications(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
+        """applybuff events on players for the given buff IDs, one query per fight in parallel."""
+        filter_expr = f"type = 'applybuff' AND ability.id IN ({', '.join(str(i) for i in ability_ids)})"
+        return self._paged_events_per_fight(GET_BUFFS_QUERY, {
+            fid: {"code": code, "fightIds": [fid], "filter": filter_expr} for fid in fight_ids
+        })
+
     def fetch_overkill_hits(self, code: str, fight_ids: List[int]) -> List[dict]:
         """DamageTaken events with overkill > 0 — used only to name the killing ability
         of a death. One query per fight, in parallel (a single query over every

@@ -10,12 +10,13 @@ from app.services.ingestion import run_ingestion
 FIXTURES = json.loads((Path(__file__).parent / "fixtures" / "sample_report.json").read_text())
 
 
-def _ingest(db, deaths, overkill, damage=()):
+def _ingest(db, deaths, overkill, damage=(), sor=()):
     with patch("app.services.ingestion.WCLClient") as cls:
         wcl = cls.return_value
         wcl.fetch_report.return_value = copy.deepcopy(FIXTURES["report_metadata"])
         wcl.fetch_all_deaths.return_value = deaths
         wcl.fetch_overkill_hits.return_value = overkill
+        wcl.fetch_buff_applications.return_value = list(sor)
         wcl.fetch_damage_taken_for_fights.return_value = list(damage)
         wcl.fetch_all_casts.return_value = []
         run_ingestion("ABCDEFGH12345678", db)
@@ -42,6 +43,23 @@ def test_survived_overkill_is_not_a_death(db):
     deaths = _ingest(db, deaths=[], overkill=[
         {"fight": 1, "targetID": 2, "timestamp": 5_000, "abilityGameID": 777, "overkill": 9000}])
     assert deaths == {}
+
+
+def test_spirit_of_redemption_counts_as_a_death_when_it_procs(db):
+    # Healbot (2) procs Spirit of Redemption at 30s: no WCL death at all.
+    # Moredps (4) dies normally at 40s -> Healbot is the 1st death, Moredps the 2nd.
+    deaths = _ingest(db, deaths=[_death(1, 4, 40_000)],
+                     overkill=[{"fight": 1, "targetID": 2, "timestamp": 30_000, "abilityGameID": 555}],
+                     sor=[{"fight": 1, "targetID": 2, "timestamp": 30_000, "type": "applybuff", "abilityGameID": 27827}])
+    assert deaths[("Healbot", 1)].time_ms == 30_000 and deaths[("Healbot", 1)].ability_id == 555
+    assert deaths[("Moredps", 2)].time_ms == 40_000
+
+
+def test_spirit_of_redemption_replaces_the_later_angel_death(db):
+    # WCL logs the priest's death when the angel ends (15s later) -> one death, at the proc.
+    deaths = _ingest(db, deaths=[_death(1, 2, 45_000)], overkill=[],
+                     sor=[{"fight": 1, "targetID": 2, "timestamp": 30_000, "type": "applybuff", "abilityGameID": 27827}])
+    assert list(deaths) == [("Healbot", 1)] and deaths[("Healbot", 1)].time_ms == 30_000
 
 
 def test_killing_ability_comes_from_nearest_overkill_hit(db):

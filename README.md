@@ -156,7 +156,10 @@ Filter values persist within the browser tab via `sessionStorage`:
 These are non-obvious and will burn you if ignored.
 
 **Deaths**
-- Deaths are fetched via `dataType: DamageTaken` with `overkill > 0` — NOT `dataType: Deaths` (that returns `ability_id=0` and is useless).
+- *Who died and when* comes from `dataType: Deaths` (authoritative). Do NOT infer deaths from `overkill > 0` damage: killing blows often have no overkill (absorbs) and overkill can be survived (Cheat Death, Cauterize) — an audit on 2026-10-20 found 35% of pulls wrong that way.
+- `dataType: Deaths` carries no usable ability, so the *killing ability* is the nearest `overkill > 0` DamageTaken hit (±1.5 s), else the last hit before death.
+- **Spirit of Redemption** (Holy Priest, buff 27827) counts as a death at the moment it procs; WCL logs no death for it (or only when the angel ends, which is then dropped).
+- Deaths on **kill pulls** are stored (raider Death Timeline shows them with a "Kill" badge) but not counted in death totals.
 - Only the **first 2 unique raiders** per pull are stored. Everything after the 2nd death (defensives, pots, further deaths) is discarded — the 2-death cutoff is calculated from raw WCL events, not the stored deaths.
 - A raider can only appear once per pull in the deaths table — if the same raider gets a second `overkill > 0` event on the same pull (e.g. multi-hit or battle-rez scenario), only the first is stored.
 - `Death.last_hits` stores a JSON array of up to 3 `DamageTaken` events (amount > 0) before the killing blow, in chronological order. Last entry is the killing blow. Fetched with `target.type = 'Player'` — do NOT add `amount > 0` to the WCL filter, that is invalid syntax and silently returns 0 events.

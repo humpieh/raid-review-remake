@@ -24,6 +24,8 @@ from app.services.wcl import WCLClient
 from app.services.wcl_cache import WCLCache
 from app.config import DATA_DIR, settings
 
+SPIRIT_OF_REDEMPTION_BUFF_ID = 27827   # counted as a death — see step 7
+
 WCL_CODE_RE = re.compile(r"(?:warcraftlogs\.com/reports/)?([A-Za-z0-9]{16})")
 
 
@@ -206,6 +208,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
         deaths_job = pool.submit(wcl.fetch_all_deaths, code, fight_ids)
         overkill_job = pool.submit(wcl.fetch_overkill_hits, code, fight_ids)
         roles_job = pool.submit(wcl.fetch_player_roles, code, fight_ids)
+        sor_job = pool.submit(wcl.fetch_buff_applications, code, fight_ids, [SPIRIT_OF_REDEMPTION_BUFF_ID])
         casts_job = pool.submit(wcl.fetch_all_casts, code, fight_ids, cast_ids) if cast_ids else None
         heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, heal_ids) if heal_ids else None
         cast_heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, cast_ids) if cast_ids else None
@@ -270,8 +273,24 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
         near = [(abs(ts - ev["timestamp"]), a) for ts, a in hits if abs(ts - ev["timestamp"]) <= _KILLING_HIT_WINDOW_MS]
         return min(near)[1] if near else None
 
+    # Spirit of Redemption (Holy Priest): lethal damage turns the priest into an angel
+    # instead of dying, and WCL logs no death (or only one when the angel ends).
+    # Count it as a death at the moment it procs, replacing any death logged while
+    # the angel was up.
+    sor_procs = sor_job.result()
+    if not isinstance(sor_procs, list):   # defensive: e.g. a mocked client in tests
+        sor_procs = []
+    _ANGEL_MS = 20_000
+    death_events = list(deaths_job.result())
+    for proc in sor_procs:
+        death_events = [d for d in death_events
+                        if not (d.get("fight") == proc.get("fight") and d.get("targetID") == proc.get("targetID")
+                                and 0 <= d["timestamp"] - proc["timestamp"] <= _ANGEL_MS)]
+        death_events.append({"fight": proc.get("fight"), "targetID": proc.get("targetID"),
+                             "timestamp": proc["timestamp"], "type": "death"})
+
     deaths_per_fight: dict[int, list[dict]] = {}
-    for ev in deaths_job.result():
+    for ev in death_events:
         fid = ev.get("fight")
         if fid not in fight_map:
             continue
