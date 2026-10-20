@@ -10,9 +10,11 @@ from app.mechanics import BOSS_MECHANICS, collisions, mechanic_for
 from app.models import (
     CastEvent,
     Death,
+    EncounterPhase,
     Fight,
     FightPlayer,
     MechanicEvent,
+    UtilityEvent,
     Raider,
     RaiderStatus,
     Report,
@@ -93,6 +95,7 @@ def _delete_report(code: str, db: Session) -> None:
     fight_ids = [f.id for f in db.query(Fight.id).filter(Fight.report_id == report.id).all()]
     if fight_ids:
         db.query(MechanicEvent).filter(MechanicEvent.fight_id.in_(fight_ids)).delete(synchronize_session=False)
+        db.query(UtilityEvent).filter(UtilityEvent.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(FightPlayer).filter(FightPlayer.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(CastEvent).filter(CastEvent.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(Death).filter(Death.fight_id.in_(fight_ids)).delete(synchronize_session=False)
@@ -188,10 +191,25 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
             duration_ms=f["endTime"] - f["startTime"],
             start_time_ms=f["startTime"],
             end_time_ms=f["endTime"],
+            encounter_id=f.get("encounterID"),
+            fight_pct=0.0 if f.get("kill") else f.get("fightPercentage"),
+            boss_pct=0.0 if f.get("kill") else f.get("bossPercentage"),
+            last_phase=f.get("lastPhase"),
+            phase_starts=_json.dumps([[p["id"], p["startTime"]] for p in f.get("phaseTransitions") or []]),
+            wipe_called_ms=f.get("wipeCalledTime"),
         )
         fight_objs.append(fight)
         db.add(fight)
     db.flush()
+
+    # Phase names per encounter (shared across reports) — insert any we haven't seen.
+    known = {(p.encounter_id, p.phase_id) for p in db.query(EncounterPhase).all()}
+    for enc in rpt.get("phases") or []:
+        for p in enc.get("phases") or []:
+            if (enc["encounterID"], p["id"]) not in known:
+                known.add((enc["encounterID"], p["id"]))
+                db.add(EncounterPhase(encounter_id=enc["encounterID"], phase_id=p["id"], name=p["name"],
+                                      is_intermission=bool(p.get("isIntermission"))))
     for fight in fight_objs:
         fight_map[fight.wcl_fight_id] = fight
 
@@ -209,6 +227,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
         overkill_job = pool.submit(wcl.fetch_overkill_hits, code, fight_ids)
         roles_job = pool.submit(wcl.fetch_player_roles, code, fight_ids)
         sor_job = pool.submit(wcl.fetch_buff_applications, code, fight_ids, [SPIRIT_OF_REDEMPTION_BUFF_ID])
+        utility_job = pool.submit(wcl.fetch_utility, code, fight_ids)
         casts_job = pool.submit(wcl.fetch_all_casts, code, fight_ids, cast_ids) if cast_ids else None
         heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, heal_ids) if heal_ids else None
         cast_heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, cast_ids) if cast_ids else None
@@ -559,6 +578,20 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
                 time_ms=ev["timestamp"],
                 amount=ev.get("amount") if kind == "damage" else None,
             ))
+    # --- 11. Interrupts and dispels (all of them; the 2nd-death rule is applied at query time) ---
+    utility = utility_job.result()
+    if isinstance(utility, list):   # defensive: e.g. a mocked client in tests
+        for ev in utility:
+            fight = fight_map.get(ev.get("fight"))
+            actor = actors.get(ev.get("sourceID"), {})
+            if not fight or actor.get("type") != "Player" or ev.get("type") not in ("interrupt", "dispel"):
+                continue
+            raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
+            if raider:
+                db.add(UtilityEvent(fight_id=fight.id, raider_id=raider.id, kind=ev["type"],
+                                    ability_id=ev.get("abilityGameID"), target_ability_id=ev.get("extraAbilityGameID"),
+                                    time_ms=ev["timestamp"]))
+
     # Collisions: one row per involved player, naming who they collided with.
     for mechanic, trigger_ids, job in collision_jobs:
         events = job.result()

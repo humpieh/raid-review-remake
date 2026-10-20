@@ -84,6 +84,16 @@ query GetReport($code: String!) {
         endTime
         difficulty
         friendlyPlayers
+        encounterID
+        fightPercentage
+        bossPercentage
+        lastPhase
+        phaseTransitions { id startTime }
+        wipeCalledTime
+      }
+      phases {
+        encounterID
+        phases { id name isIntermission }
       }
       masterData {
         actors {
@@ -147,6 +157,25 @@ query GetPlayerDetails($code: String!, $fightIds: [Int]!) {
   reportData {
     report(code: $code) {
       playerDetails(fightIDs: $fightIds)
+    }
+  }
+}
+"""
+
+GET_UTILITY_QUERY = """
+query GetUtility($code: String!, $fightIds: [Int]!, $dataType: EventDataType!, $startTime: Float) {
+  reportData {
+    report(code: $code) {
+      events(
+        fightIDs: $fightIds
+        dataType: $dataType
+        hostilityType: Friendlies
+        limit: 10000
+        startTime: $startTime
+      ) {
+        data
+        nextPageTimestamp
+      }
     }
   }
 }
@@ -391,6 +420,16 @@ class WCLClient:
         return self._paged_events_per_fight(GET_PLAYER_DEATHS_QUERY, {
             fid: {"code": code, "fightIds": [fid]} for fid in fight_ids
         })
+
+    def fetch_utility(self, code: str, fight_ids: List[int]) -> List[dict]:
+        """Interrupts and dispels done by players (WCL Interrupts / Dispels events,
+        type 'interrupt' / 'dispel'), one query per fight and type, in parallel."""
+        events: List[dict] = []
+        for data_type in ("Interrupts", "Dispels"):
+            events += self._paged_events_per_fight(GET_UTILITY_QUERY, {
+                fid: {"code": code, "fightIds": [fid], "dataType": data_type} for fid in fight_ids
+            })
+        return events
 
     def fetch_debuff_events(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """All debuff events on players (apply, remove, refresh, ...) for the given IDs,

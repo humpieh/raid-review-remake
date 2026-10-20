@@ -5,6 +5,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -75,6 +76,15 @@ class Fight(Base):
     duration_ms = Column(BigInteger, nullable=True)
     start_time_ms = Column(BigInteger, nullable=True)   # ms since report start
     end_time_ms = Column(BigInteger, nullable=True)
+    # Progression (WCL): fight_pct = overall progress remaining (what WCL shows, 0 on a
+    # kill), boss_pct = boss HP % left; last_phase = WCL phase id reached;
+    # phase_starts = JSON [[phase_id, ms since report start], ...].
+    encounter_id = Column(Integer, nullable=True)
+    fight_pct = Column(Float, nullable=True)
+    boss_pct = Column(Float, nullable=True)
+    last_phase = Column(Integer, nullable=True)
+    phase_starts = Column(Text, nullable=True)
+    wipe_called_ms = Column(BigInteger, nullable=True)
 
     __table_args__ = (UniqueConstraint("report_id", "wcl_fight_id", name="uq_fight_report_wcl"),)
 
@@ -150,6 +160,32 @@ class MechanicEvent(Base):
     time_ms = Column(BigInteger, nullable=False)        # ms since report start
     amount = Column(Integer, nullable=True)             # damage taken; null for debuffs
     detail = Column(String(200), nullable=True)         # e.g. "with Oswin" for collisions
+
+
+class EncounterPhase(Base):
+    """Phase names per encounter (WCL report.phases), e.g. 2 -> 'Stage Two: ...'."""
+    __tablename__ = "encounter_phases"
+
+    id = Column(Integer, primary_key=True)
+    encounter_id = Column(Integer, nullable=False)
+    phase_id = Column(Integer, nullable=False)
+    name = Column(String(200), nullable=False)
+    is_intermission = Column(Boolean, nullable=False, default=False)
+
+    __table_args__ = (UniqueConstraint("encounter_id", "phase_id", name="uq_encounter_phase"),)
+
+
+class UtilityEvent(Base):
+    """Interrupts and dispels done by a raider (WCL Interrupts / Dispels events)."""
+    __tablename__ = "utility_events"
+
+    id = Column(Integer, primary_key=True)
+    fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False, index=True)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
+    kind = Column(String(10), nullable=False)          # interrupt | dispel
+    ability_id = Column(Integer, nullable=True)        # the raider's spell (e.g. Kick)
+    target_ability_id = Column(Integer, nullable=True) # what was interrupted / dispelled
+    time_ms = Column(BigInteger, nullable=False)
 
 
 class TrackedAbility(Base):
