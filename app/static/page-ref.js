@@ -14,7 +14,7 @@
   function pageContext() {
     const lines = [];
     const page = document.body.dataset.page || 'unknown';
-    const heading = clean(document.querySelector('.container h2')?.textContent);
+    const heading = clean(document.querySelector('.rr-page-title')?.textContent);
     lines.push(`Raid Review page: ${page}${heading ? ` ("${heading}")` : ''}`);
     lines.push(`URL: ${location.pathname}${location.search}`);
 
@@ -97,12 +97,13 @@
   const box = document.createElement('div');
   box.id = 'pageRef';
   box.innerHTML = `
-    <button type="button" class="btn btn-sm btn-dark" data-act="page" title="Copy a reference to this page (tab, filters, open dialog)">⧉ Copy page</button>
-    <button type="button" class="btn btn-sm btn-outline-dark bg-white" data-act="pick" title="Then click any element to copy a reference to it (Esc cancels)">⌖ Pick</button>
-    <span class="small ms-1" data-role="status"></span>`;
+    <button type="button" class="btn btn-sm rr-btn-ghost flex-fill" data-act="page" title="Copy a reference to this page (tab, filters, open dialog)">⧉ Copy page</button>
+    <button type="button" class="btn btn-sm rr-btn-ghost flex-fill" data-act="pick" title="Then click any element to copy a reference to it (Esc cancels)">⌖ Pick</button>
+    <span class="small w-100" data-role="status"></span>`;
+  // Sits in the sidebar's bottom corner (see .rr-sidebar padding in theme.css).
   Object.assign(box.style, {
-    position: 'fixed', left: '12px', bottom: '12px', zIndex: 2000,
-    display: 'flex', alignItems: 'center', gap: '4px', opacity: '0.75',
+    position: 'fixed', left: '10px', bottom: '12px', width: '216px', zIndex: 2000,
+    display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', opacity: '0.8',
   });
   box.addEventListener('mouseenter', () => { box.style.opacity = '1'; });
   box.addEventListener('mouseleave', () => { if (!picking) box.style.opacity = '0.75'; });
@@ -118,7 +119,7 @@
 
   let statusTimer;
   function flashStatus(msg, cls = 'text-success') {
-    status.className = `small ms-1 fw-semibold ${cls}`;
+    status.className = `small w-100 fw-semibold ${cls}`;
     status.textContent = msg;
     clearTimeout(statusTimer);
     statusTimer = setTimeout(() => { status.textContent = ''; }, 2500);
@@ -130,7 +131,7 @@
     document.body.style.cursor = on ? 'crosshair' : '';
     highlight.style.display = 'none';
     box.querySelector('[data-act="pick"]').classList.toggle('active', on);
-    if (on) { status.className = 'small ms-1 text-primary fw-semibold'; status.textContent = 'Click an element… (Esc to cancel)'; }
+    if (on) { status.className = 'small w-100 text-primary fw-semibold'; status.textContent = 'Click an element… (Esc to cancel)'; }
     else if (status.textContent.startsWith('Click')) status.textContent = '';
   }
 

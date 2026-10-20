@@ -2,15 +2,13 @@
 {% block title %}Tiers — Raid Review{% endblock %}
 {% block page_id %}tiers{% endblock %}
 
+{% import "_ui.html" as ui %}
+
 {% block content %}
-<h2 class="mb-3">Tiers</h2>
-<p class="text-muted">
-  Tiers are created automatically when a new WCL zone is ingested.
-  Use "Set as current" to tell the app which tier to show on the dashboard.
-</p>
+{{ ui.page_header("Tiers", "Created automatically per WCL zone. The current tier is what every page shows by default.") }}
 
 {% if not tiers %}
-<div class="alert alert-info">No tiers yet. Ingest a report to create the first tier automatically.</div>
+<div class="rr-empty">No tiers yet. Ingest a report to create the first tier automatically.</div>
 {% else %}
 <div class="table-responsive">
   <table class="table table-hover align-middle">

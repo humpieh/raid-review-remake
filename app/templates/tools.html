@@ -2,41 +2,14 @@
 {% block title %}Defensives — Raid Review{% endblock %}
 {% block page_id %}defensives{% endblock %}
 
+{% import "_ui.html" as ui %}
+
 {% block content %}
-<div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-  <h2 class="mb-0 me-2">Defensives</h2>
+{% call ui.page_header("Defensives", "Defensive cooldowns and health potions per raider") %}
+  {{ ui.filter_bar(all_tiers, selected_tier_id, raid_nights, selected_night, boss_names, selected_boss) }}
+{% endcall %}
 
-  <div class="ms-auto d-flex align-items-center gap-2">
-    {% if all_tiers %}
-    <select class="form-select form-select-sm" id="tierFilter" style="min-width:180px">
-      {% for t in all_tiers %}
-      <option value="{{ t.id }}" {% if t.id == selected_tier_id %}selected{% endif %} {% if t.is_current %}data-is-current="true"{% endif %}>
-        {{ t.name }}{% if t.is_current %} ★{% endif %}
-      </option>
-      {% endfor %}
-    </select>
-    {% endif %}
-    {% if raid_nights %}
-    <select class="form-select form-select-sm" id="nightFilter" style="min-width:160px">
-      <option value="">All raid nights</option>
-      {% for n in raid_nights %}
-      <option value="{{ n }}" {% if selected_night == n %}selected{% endif %}>{{ n }}</option>
-      {% endfor %}
-    </select>
-    {% endif %}
-    {% if boss_names or selected_night %}
-    <select class="form-select form-select-sm" id="bossFilter" style="min-width:190px">
-      <option value="">All bosses</option>
-      {% for name in boss_names %}
-      <option value="{{ name }}" {% if selected_boss == name %}selected{% endif %}>{{ name }}</option>
-      {% endfor %}
-    </select>
-    {% endif %}
-    <button class="btn btn-sm btn-outline-secondary" id="clearFiltersBtn" style="display:none">×</button>
-  </div>
-</div>
-
-<div class="btn-group mb-4" role="group">
+<div class="btn-group mb-3" role="group">
   <a id="linkDefensives" href="#"
      class="btn {% if filter == 'defensives' %}btn-primary{% else %}btn-outline-primary{% endif %}">
     Check defensives
@@ -48,12 +21,9 @@
 </div>
 
 {% if not rows %}
-<p class="text-muted">
-  No {{ "defensive cooldown" if filter == "defensives" else "HP pot" }} usage recorded this tier.
-  {% if filter == "hp_pots" %}
-  <br><small>Make sure health potion ability IDs are in the <code>tracked_abilities</code> table and re-ingest a report.</small>
-  {% endif %}
-</p>
+<div class="rr-empty">
+  No {{ "defensive cooldown" if filter == "defensives" else "HP pot" }} usage recorded for these filters.
+</div>
 {% else %}
 <div class="table-responsive">
   <table class="table table-hover align-middle" id="toolTable">
@@ -74,9 +44,7 @@
     <tbody>
     {% for row in rows %}
     <tr>
-      <td data-sort="{{ row.raider }}">
-        <a href="/raiders/{{ row.raider_id }}" class="fw-semibold text-decoration-none">{{ row.raider }}</a>
-      </td>
+      <td data-sort="{{ row.raider }}">{{ ui.player(row.raider_id, row.raider, row.class_name) }}</td>
       <td data-sort="{{ row.role }}">{{ row.role }}</td>
       <td data-sort="{{ row.class_name }}">{{ row.class_name }}</td>
       <td class="text-center" data-sort="{{ row.total }}">
@@ -95,7 +63,7 @@
     </tbody>
   </table>
 </div>
-<small class="text-muted">{{ rows | length }} raider(s) with usage. Click any header to sort.</small>
+<div class="rr-hint">{{ rows | length }} raider(s) with usage. Click any header to sort.</div>
 {% endif %}
 {% endblock %}
 

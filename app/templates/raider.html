@@ -1,72 +1,37 @@
 {% extends "base.html" %}
 {% block title %}{{ raider.name }} — Raid Review{% endblock %}
 {% block page_id %}raider{% endblock %}
-
+{% import "_ui.html" as ui %}
 
 {% block content %}
-<!-- Raider header -->
-<div class="d-flex align-items-start gap-3 mb-4">
-  <div>
-    <h2 class="mb-0">{{ raider.name }}</h2>
-    <span class="text-muted">
-      {{ raider.class_name or "Unknown class" }}
-      {% if raider.spec_name %} · {{ raider.spec_name }}{% endif %}
-      {% if raider.role %} · {{ raider.role }}{% endif %}
-    </span>
-  </div>
-  <div class="ms-auto d-flex gap-2">
-    <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editRaiderModal">
-      Edit role / spec
-    </button>
-    {% if raider.is_active %}
-    <form method="post" action="/raiders/{{ raider.id }}/hide">
-      <button type="submit" class="btn btn-sm btn-outline-warning">Hide from dashboard</button>
-    </form>
-    {% else %}
-    <form method="post" action="/raiders/{{ raider.id }}/reactivate">
-      <button type="submit" class="btn btn-sm btn-outline-success">Reactivate</button>
-    </form>
+<div class="rr-page-header">
+  <div class="d-flex align-items-center gap-3">
+    {% if raider.role in ('tank', 'healer', 'dps') %}
+    <img src="/static/role-{{ raider.role }}.jpg" alt="{{ raider.role }}" class="rr-avatar">
     {% endif %}
+    <div>
+      <h1 class="rr-page-title cls-{{ raider.class_name|class_slug }}">{{ raider.name }}</h1>
+      <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+        <span class="rr-chip">{{ raider.class_name or "Unknown class" }}{% if raider.spec_name %} · {{ raider.spec_name }}{% endif %}</span>
+        {% if raider.role %}<span class="rr-chip">{{ raider.role|capitalize }}</span>{% endif %}
+        <button class="btn btn-sm btn-link p-0 ms-1" data-bs-toggle="modal" data-bs-target="#editRaiderModal">Edit role / spec</button>
+        {% if raider.is_active %}
+        <form method="post" action="/raiders/{{ raider.id }}/hide" class="m-0">
+          <button type="submit" class="btn btn-sm btn-link p-0 text-muted">Hide from dashboard</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
   </div>
+  {{ ui.filter_bar(all_tiers, selected_tier_id, raid_nights, "", boss_names, "", boss_nights) }}
 </div>
 
 {% if not raider.is_active %}
 <div class="alert alert-warning d-flex align-items-center justify-content-between py-2 mb-3">
-  <span>⚠ {{ raider.name }} is hidden from the dashboard and excluded from death statistics.</span>
+  <span>{{ raider.name }} is hidden from the dashboard and excluded from death statistics.</span>
   <form method="post" action="/raiders/{{ raider.id }}/reactivate" class="ms-3 mb-0">
     <button type="submit" class="btn btn-sm btn-success">Reactivate</button>
   </form>
-</div>
-{% endif %}
-
-{% if all_tiers or raid_nights or boss_summary %}
-<div class="d-flex justify-content-end align-items-center gap-2 mb-2">
-  {% if all_tiers %}
-  <select class="form-select form-select-sm" id="tierFilter" style="min-width:180px;max-width:220px">
-    {% for t in all_tiers %}
-    <option value="{{ t.id }}" {% if t.id == selected_tier_id %}selected{% endif %} {% if t.is_current %}data-is-current="true"{% endif %}>
-      {{ t.name }}{% if t.is_current %} ★{% endif %}
-    </option>
-    {% endfor %}
-  </select>
-  {% endif %}
-  {% if raid_nights %}
-  <select class="form-select form-select-sm" id="nightFilter" style="min-width:160px;max-width:200px">
-    <option value="">All raid nights</option>
-    {% for n in raid_nights %}
-    <option value="{{ n }}">{{ n }}</option>
-    {% endfor %}
-  </select>
-  {% endif %}
-  {% if boss_summary %}
-  <select class="form-select form-select-sm" id="bossFilter" style="min-width:190px;max-width:220px">
-    <option value="">All bosses</option>
-    {% for b in boss_summary %}
-    <option value="{{ b.boss_name }}" data-nights="{{ b.nights|join(',') }}">{{ b.boss_name }}</option>
-    {% endfor %}
-  </select>
-  {% endif %}
-  <button class="btn btn-sm btn-outline-secondary" id="clearFiltersBtn" style="display:none">×</button>
 </div>
 {% endif %}
 
@@ -79,6 +44,9 @@
     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#timelineTab">Death Timeline</button>
   </li>
   <li class="nav-item">
+    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#mechanicsTab">Mechanics</button>
+  </li>
+  <li class="nav-item">
     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#toolsTab">Defensives &amp; Pots</button>
   </li>
 </ul>
@@ -88,9 +56,9 @@
   <!-- Boss Overview -->
   <div class="tab-pane fade show active" id="bossTab">
     {% if not tier %}
-    <div class="alert alert-warning">No active tier set.</div>
+    <div class="rr-empty">No active tier set.</div>
     {% elif not boss_summary %}
-    <p class="text-muted">No fights recorded for {{ raider.name }} this tier.</p>
+    <div class="rr-empty">No fights recorded for {{ raider.name }} this tier.</div>
     {% else %}
     <div class="table-responsive">
       <table class="table table-hover align-middle" id="bossTable">
@@ -124,7 +92,7 @@
   <!-- Death Timeline -->
   <div class="tab-pane fade" id="timelineTab">
     {% if not death_timeline %}
-    <p class="text-muted">No deaths recorded this tier.</p>
+    <div class="rr-empty">No deaths recorded this tier.</div>
     {% else %}
     <div class="table-responsive">
       <table class="table table-sm table-hover" id="deathTable">
@@ -178,10 +146,43 @@
     {% endif %}
   </div>
 
+  <!-- Mechanics: one row per hit -->
+  <div class="tab-pane fade" id="mechanicsTab">
+    {% if not mechanic_timeline %}
+    <div class="rr-empty">No tracked boss mechanics hit {{ raider.name }} this tier.</div>
+    {% else %}
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle" id="mechTable">
+        <thead>
+          <tr><th>Date</th><th>Boss</th><th>Pull</th><th>Mechanic</th><th class="text-end">Time in pull</th>
+              <th class="text-end">Damage taken</th><th class="text-center">Ticks</th><th>Link</th></tr>
+        </thead>
+        <tbody>
+        {% for m in mechanic_timeline %}
+        <tr data-boss="{{ m.boss }}" data-night="{{ m.date.strftime('%Y-%m-%d') if m.date else '' }}">
+          <td class="text-muted small">{{ m.date.strftime("%Y-%m-%d") if m.date else "—" }}</td>
+          <td>{{ m.boss }}</td>
+          <td>{{ m.pull }}</td>
+          <td title="{{ m.note }}">
+            <a href="https://www.wowhead.com/spell={{ m.ability_id }}" target="_blank" rel="noopener" class="fw-semibold">{{ m.mechanic }}</a>
+          </td>
+          <td class="text-end font-monospace small">{{ m.at }}</td>
+          <td class="text-end">{{ m.damage|short_num }}</td>
+          <td class="text-center text-muted small" title="Events merged into this hit (ticks within 3 s)">{{ m.ticks }}</td>
+          <td><a href="{{ m.link }}" target="_blank" rel="noopener" title="Open this moment on Warcraft Logs">↗</a></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="rr-hint">One row per hit. Ticks within 3 s count as one hit; anything after a pull's 2nd death is ignored{% if raider.role == 'tank' %}; Sever isn't counted for tanks{% endif %}.</div>
+    {% endif %}
+  </div>
+
   <!-- Tool Usage -->
   <div class="tab-pane fade" id="toolsTab">
     {% if not cast_timeline %}
-    <p class="text-muted">No tool usage recorded this tier.</p>
+    <div class="rr-empty">No defensives or potions recorded this tier.</div>
     {% else %}
     <div class="table-responsive">
       <table class="table table-sm table-hover" id="toolTable">
@@ -284,7 +285,7 @@ var activeBoss  = '';
 
 function applyFilters() {
   // Death timeline + tools tab: filter by both night and boss
-  ['deathTable', 'toolTable'].forEach(function(tableId) {
+  ['deathTable', 'mechTable', 'toolTable'].forEach(function(tableId) {
     document.querySelectorAll('#' + tableId + ' tbody tr').forEach(function(row) {
       var nightOk = !activeNight || row.dataset.night === activeNight;
       var bossOk  = !activeBoss  || row.dataset.boss  === activeBoss;

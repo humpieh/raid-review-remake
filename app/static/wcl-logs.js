@@ -13,7 +13,7 @@
   const signOutBtn = document.getElementById('wclSignOut');
   const importBtn = document.getElementById('wclImportSelected');
   const selectNewBtn = document.getElementById('wclSelectNew');
-  const toggleLabel = toggle.textContent;
+  const progress = document.getElementById('wclLogsProgress');
   let pollTimer = null;
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
@@ -130,10 +130,9 @@
     }
     const finished = jobs.filter((j) => j.status === 'done' || j.status === 'failed').length;
     const active = jobs.length - finished;
-    toggle.innerHTML = active
-      ? `${esc(toggleLabel)} <span class="spinner-border spinner-border-sm ms-1" style="width:.8rem;height:.8rem"></span>
-         <span class="small">${finished}/${jobs.length}</span>`
-      : esc(toggleLabel);
+    progress.innerHTML = active
+      ? `<span class="spinner-border spinner-border-sm me-1" style="width:.7rem;height:.7rem"></span>${finished}/${jobs.length}`
+      : '';
     updateImportButton();
   }
 
@@ -172,5 +171,5 @@
   });
 
   // Imports keep running while you browse: pick up progress on every page load.
-  poll().then(() => { if (toggle.querySelector('.spinner-border')) startPolling(); });
+  poll().then(() => { if (progress.querySelector('.spinner-border')) startPolling(); });
 })();

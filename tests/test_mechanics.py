@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 
 import pytest
@@ -32,29 +33,40 @@ def _seed(db):
     db.commit()
 
 
-def _boss_buttons(html):
-    import re
-    return re.findall(r'<button type="button" data-boss="([^"]+)"', html)
+def _boss_options(html):
+    select = re.search(r'<select[^>]*id="bossFilter".*?</select>', html, re.S).group(0)
+    return re.findall(r'<option value="([^"]+)"', select)
 
 
-def test_bosses_listed_in_raid_order(client, db):
+def _sections(html):
+    return re.findall(r'<h2 class="rr-section-title">([^<]+)</h2>', html)
+
+
+def test_bosses_listed_in_raid_order_with_a_section_each(client, db):
     _seed(db)
     html = client.get("/mechanics").text
-    assert _boss_buttons(html) == ["First Boss", "Second Boss", "Third Boss"]
-    assert "Pick a boss above." in html
+    assert _boss_options(html) == ["First Boss", "Second Boss", "Third Boss"]
+    assert _sections(html) == ["First Boss", "Second Boss", "Third Boss"]   # "All bosses"
 
 
-def test_selected_boss_is_highlighted(client, db):
+def test_selected_boss_shows_only_its_section(client, db):
     _seed(db)
     html = client.get("/mechanics?boss=Second Boss").text
-    assert 'data-boss="Second Boss"\n          class="btn btn-sm btn-primary"' in html
-    assert "<h4 class=\"mb-3\">Second Boss</h4>" in html
+    assert _sections(html) == ["Second Boss"]
+    assert re.search(r'<option value="Second Boss" selected', html)
 
 
-def test_unknown_boss_is_ignored(client, db):
+def test_unknown_boss_falls_back_to_all(client, db):
     _seed(db)
-    assert "Pick a boss above." in client.get("/mechanics?boss=Nope").text
+    assert _sections(client.get("/mechanics?boss=Nope").text) == ["First Boss", "Second Boss", "Third Boss"]
+
+
+def test_night_filter_limits_bosses(client, db):
+    _seed(db)
+    html = client.get("/mechanics?night=2026-10-08").text
+    assert _boss_options(html) == ["First Boss", "Third Boss"]
+    assert re.search(r'<option value="2026-10-08" selected', html)
 
 
 def test_empty_state_without_data(client):
-    assert "No bosses yet" in client.get("/mechanics").text
+    assert "No bosses for these filters" in client.get("/mechanics").text

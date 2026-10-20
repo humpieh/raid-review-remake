@@ -2,17 +2,15 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
-from app.config import APP_DIR
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.templating import templates
 from app.dependencies import flash, pop_flash
 from app.models import CastEvent, Death, Fight, Raider, Report, Tier
 
 router = APIRouter()
-templates = Jinja2Templates(directory=APP_DIR / "templates")
 
 
 def _get_current_tier(db: Session) -> Optional[Tier]:

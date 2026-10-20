@@ -1,0 +1,66 @@
+{# Shared UI pieces — every page uses these so headers and filters look the same.
+   Import with: {% import "_ui.html" as ui %} #}
+
+{# Page title (left) and, via {% call %}, actions/filters (right). #}
+{% macro page_header(title, subtitle=None, title_class="") %}
+<div class="rr-page-header">
+  <div>
+    <h1 class="rr-page-title {{ title_class }}">{{ title }}</h1>
+    {% if subtitle %}<div class="rr-page-subtitle">{{ subtitle }}</div>{% endif %}
+  </div>
+  {% if caller %}<div class="d-flex align-items-end gap-2 flex-wrap">{{ caller() }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{# Tier · Raid night · Boss — identical markup/ids on every page; each page's script
+   decides what a change does (reload vs. client-side filtering).
+   boss_nights: optional {boss: [nights]} -> data-nights, for client-side night filtering. #}
+{% macro filter_bar(all_tiers, selected_tier_id, raid_nights, selected_night, boss_names, selected_boss, boss_nights=None) %}
+<div class="rr-filters" data-ui="filters">
+  {% if all_tiers %}
+  <label class="rr-filter">
+    <span class="rr-filter-label">Tier</span>
+    <select class="form-select form-select-sm" id="tierFilter">
+      {% for t in all_tiers %}
+      <option value="{{ t.id }}" {% if t.id == selected_tier_id %}selected{% endif %} {% if t.is_current %}data-is-current="true"{% endif %}>
+        {{ t.name }}{% if t.is_current %} ★{% endif %}
+      </option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="rr-filter">
+    <span class="rr-filter-label">Raid night</span>
+    <select class="form-select form-select-sm" id="nightFilter">
+      <option value="">All raid nights</option>
+      {% for n in raid_nights %}
+      <option value="{{ n }}" {% if selected_night == n %}selected{% endif %}>{{ n }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="rr-filter">
+    <span class="rr-filter-label">Boss</span>
+    <select class="form-select form-select-sm" id="bossFilter">
+      <option value="">All bosses</option>
+      {% for name in boss_names %}
+      <option value="{{ name }}" {% if selected_boss == name %}selected{% endif %}
+              {% if boss_nights %}data-nights="{{ (boss_nights.get(name) or [])|join(',') }}"{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button class="btn btn-sm rr-btn-ghost" id="clearFiltersBtn" style="display:none" title="Reset filters">Reset</button>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro role_icon(role) %}
+  {% if role in ('tank', 'healer', 'dps') %}
+    <img src="/static/role-{{ role }}.jpg" alt="{{ role }}" title="{{ role|capitalize }}" class="rr-role-icon">
+  {% else %}
+    <span class="text-muted">—</span>
+  {% endif %}
+{% endmacro %}
+
+{# Player name link in WoW class colour. #}
+{% macro player(raider_id, name, class_name) %}
+<a href="/raiders/{{ raider_id }}" class="fw-semibold cls-{{ class_name|class_slug }}">{{ name }}</a>
+{% endmacro %}

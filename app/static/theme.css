@@ -1,0 +1,258 @@
+/* Raid Review theme — Discord's "Desert Khaki" colour theme (light: sand → khaki
+   gradient, warm base, olive-brown text), with WCL-style class colours.
+   Built on Bootstrap 5.3 (data-bs-theme="light" on <html>); this file sets the
+   palette and restyles components so pages need little markup.
+   Surfaces are translucent layers over the gradient, like Discord's colour themes. */
+
+:root,
+[data-bs-theme="light"] {
+  --rr-gradient: linear-gradient(38.99deg, #e7dbd0 12.92%, #dfd0b2 32.92%, #e0d6a3 52.11%);
+  --rr-bg: #fff4e6;          /* inputs, dropdowns: warm base (#ffe4cc tint) */
+  --rr-sidebar: rgba(255, 244, 228, 0.42);
+  --rr-surface: rgba(255, 250, 242, 0.72);   /* cards / tables */
+  --rr-surface-2: rgba(77, 64, 0, 0.06);     /* table headers */
+  --rr-hover: rgba(77, 64, 0, 0.05);
+  --rr-active: rgba(77, 64, 0, 0.1);
+  --rr-border: rgba(77, 64, 0, 0.13);
+  --rr-text: #3f3510;
+  --rr-text-strong: #2a230a;
+  --rr-muted: #7d7150;
+  --rr-accent: #5865f2;      /* Discord blurple — buttons/links keep it in colour themes */
+  --rr-accent-hover: #4752c4;
+  --rr-success: #1f8a4c;
+  --rr-warning: #a86f00;
+  --rr-danger: #d1383d;
+  --rr-radius: 10px;
+  --rr-sidebar-width: 236px;
+
+  --bs-body-bg: transparent;
+  --bs-body-color: var(--rr-text);
+  --bs-secondary-color: var(--rr-muted);
+  --bs-emphasis-color: var(--rr-text-strong);
+  --bs-border-color: var(--rr-border);
+  --bs-tertiary-bg: var(--rr-surface-2);
+  --bs-secondary-bg: var(--rr-surface-2);
+  --bs-primary: var(--rr-accent);
+  --bs-primary-rgb: 88, 101, 242;
+  --bs-link-color: #0068e0;
+  --bs-link-color-rgb: 0, 104, 224;
+  --bs-link-hover-color: #004fa8;
+  --bs-link-hover-color-rgb: 0, 79, 168;
+  --bs-font-sans-serif: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --bs-body-font-size: 0.9rem;
+}
+
+html { background: #e3d6bd; }
+body {
+  background: var(--rr-gradient) fixed;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- Layout: sidebar + main ---------- */
+.rr-shell { display: flex; min-height: 100vh; }
+
+.rr-sidebar {
+  position: fixed; inset: 0 auto 0 0;
+  width: var(--rr-sidebar-width);
+  background: var(--rr-sidebar);
+  border-right: 1px solid var(--rr-border);
+  backdrop-filter: blur(6px);
+  display: flex; flex-direction: column;
+  padding: 14px 10px 64px;   /* bottom room for the page-reference widget */
+  z-index: 1030;
+}
+.rr-main { flex: 1; margin-left: var(--rr-sidebar-width); min-height: 100vh; }
+.rr-content { padding: 28px 32px 48px; max-width: 1500px; }
+
+.rr-brand {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 8px 16px; margin-bottom: 8px;
+  border-bottom: 1px solid var(--rr-border);
+  color: var(--rr-text-strong); text-decoration: none;
+}
+.rr-brand img {
+  width: 38px; height: 38px; object-fit: contain; border-radius: 12px;
+  background: #3f3510; padding: 4px; box-shadow: 0 2px 6px rgba(77, 64, 0, 0.25);
+}
+.rr-brand-name { font-weight: 700; font-size: 1rem; line-height: 1.1; }
+.rr-brand-sub { font-size: 0.72rem; color: var(--rr-muted); }
+.rr-brand:hover { color: var(--rr-text-strong); }
+
+.rr-nav-label {
+  font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--rr-muted); padding: 14px 10px 6px;
+}
+.rr-nav-link {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; margin: 1px 0; border-radius: 6px;
+  color: var(--rr-muted); font-weight: 500; text-decoration: none;
+  border: 0; background: none; width: 100%; text-align: left;
+}
+.rr-nav-link svg { width: 18px; height: 18px; flex-shrink: 0; opacity: 0.85; }
+.rr-nav-link:hover { background: var(--rr-hover); color: var(--rr-text); }
+.rr-nav-link.active { background: var(--rr-active); color: var(--rr-text-strong); font-weight: 600; }
+.rr-nav-link.dropdown-toggle::after { margin-left: auto; }
+.rr-nav-link .rr-progress { margin-left: auto; font-size: 0.75rem; color: var(--rr-text); }
+
+/* ---------- Page header + filter bar (same on every page) ---------- */
+.rr-page-header {
+  display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap;
+  gap: 16px; margin-bottom: 22px;
+}
+.rr-page-title { font-size: 1.55rem; font-weight: 700; color: var(--rr-text-strong); margin: 0; }
+.rr-page-subtitle { color: var(--rr-muted); margin-top: 2px; }
+
+.rr-filters { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.rr-filter { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.rr-filter-label {
+  font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rr-muted);
+}
+.rr-filter .form-select { width: 200px; }
+
+/* ---------- Form controls ---------- */
+.form-select, .form-control {
+  background-color: var(--rr-bg);
+  border: 1px solid var(--rr-border);
+  color: var(--rr-text);
+  border-radius: 6px;
+}
+.form-select:focus, .form-control:focus {
+  border-color: var(--rr-accent);
+  box-shadow: 0 0 0 3px rgba(88, 101, 242, 0.2);
+  background-color: #fffaf3;
+}
+.form-check-input { background-color: #fffaf3; border-color: rgba(77, 64, 0, 0.35); }
+.form-check-input:checked { background-color: var(--rr-accent); border-color: var(--rr-accent); }
+
+/* ---------- Buttons ---------- */
+.btn { border-radius: 6px; font-weight: 500; }
+.btn-primary { --bs-btn-bg: var(--rr-accent); --bs-btn-border-color: var(--rr-accent);
+  --bs-btn-hover-bg: var(--rr-accent-hover); --bs-btn-hover-border-color: var(--rr-accent-hover);
+  --bs-btn-active-bg: var(--rr-accent-hover); --bs-btn-disabled-bg: var(--rr-accent); --bs-btn-disabled-border-color: var(--rr-accent); }
+.btn-outline-secondary, .btn-secondary, .rr-btn-ghost {
+  --bs-btn-color: var(--rr-text); --bs-btn-bg: rgba(77, 64, 0, 0.08); --bs-btn-border-color: transparent;
+  --bs-btn-hover-color: var(--rr-text-strong); --bs-btn-hover-bg: rgba(77, 64, 0, 0.14); --bs-btn-hover-border-color: transparent;
+  --bs-btn-active-bg: rgba(77, 64, 0, 0.18); --bs-btn-active-border-color: transparent;
+}
+.btn-outline-primary { --bs-btn-color: var(--rr-accent); --bs-btn-border-color: rgba(88, 101, 242, 0.5);
+  --bs-btn-hover-bg: var(--rr-accent); --bs-btn-hover-border-color: var(--rr-accent); --bs-btn-active-bg: var(--rr-accent-hover); }
+.btn-outline-warning { --bs-btn-color: var(--rr-warning); --bs-btn-border-color: rgba(168, 111, 0, 0.4);
+  --bs-btn-hover-bg: var(--rr-warning); --bs-btn-hover-color: #fff; }
+.btn-outline-success, .btn-success { --bs-btn-color: #fff; --bs-btn-bg: var(--rr-success); --bs-btn-border-color: var(--rr-success);
+  --bs-btn-hover-bg: #186e3c; --bs-btn-hover-border-color: #186e3c; }
+.btn-link { --bs-btn-color: var(--bs-link-color); }
+
+/* ---------- Cards & tables ---------- */
+.card, .table-responsive, .rr-card {
+  background: var(--rr-surface);
+  border: 1px solid var(--rr-border);
+  border-radius: var(--rr-radius);
+  box-shadow: 0 1px 2px rgba(77, 64, 0, 0.06);
+}
+.card-header {
+  background: transparent; border-bottom: 1px solid var(--rr-border);
+  font-weight: 600; color: var(--rr-text-strong);
+}
+.table-responsive { margin-bottom: 10px; }
+.table-responsive > .table { margin-bottom: 0; }
+
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--rr-text);
+  --bs-table-border-color: var(--rr-border);
+  --bs-table-hover-bg: var(--rr-hover);
+  --bs-table-hover-color: var(--rr-text-strong);
+}
+.table > :not(caption) > * > * { padding: 0.6rem 0.85rem; }
+.table-sm > :not(caption) > * > * { padding: 0.4rem 0.7rem; }
+.table thead th,
+.table-dark, .table-secondary {
+  --bs-table-bg: var(--rr-surface-2);
+  --bs-table-color: var(--rr-muted);
+  --bs-table-border-color: var(--rr-border);
+}
+.table thead th {
+  font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--rr-muted); border-bottom-width: 1px; white-space: nowrap;
+}
+.table-responsive > .table thead th:first-child { border-top-left-radius: var(--rr-radius); }
+.table-responsive > .table thead th:last-child { border-top-right-radius: var(--rr-radius); }
+.table tbody tr:last-child > * { border-bottom: 0; }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--rr-text); }
+.sort-icon { opacity: 0.5; font-size: 0.8em; }
+
+/* ---------- Badges: soft "pill" tints ---------- */
+.badge { border-radius: 999px; font-weight: 700; font-size: 0.78rem; padding: 0.3em 0.7em; min-width: 2.3em; }
+.badge.bg-success, .badge.text-bg-success { background: rgba(31, 138, 76, 0.15) !important; color: var(--rr-success) !important; }
+.badge.bg-warning { background: rgba(214, 150, 0, 0.18) !important; color: var(--rr-warning) !important; }
+.badge.bg-danger, .badge.text-bg-danger { background: rgba(209, 56, 61, 0.14) !important; color: var(--rr-danger) !important; }
+.badge.bg-secondary, .badge.text-bg-secondary { background: rgba(77, 64, 0, 0.1) !important; color: var(--rr-text) !important; }
+.badge.bg-primary { background: rgba(88, 101, 242, 0.15) !important; color: var(--rr-accent-hover) !important; }
+
+/* ---------- Alerts ---------- */
+.alert { border-radius: var(--rr-radius); border: 1px solid var(--rr-border); }
+.alert-success { background: rgba(31, 138, 76, 0.12); color: #145c33; border-color: rgba(31, 138, 76, 0.3); }
+.alert-danger { background: rgba(209, 56, 61, 0.1); color: #8f2226; border-color: rgba(209, 56, 61, 0.3); }
+.alert-warning { background: rgba(214, 150, 0, 0.14); color: #6e4a00; border-color: rgba(214, 150, 0, 0.35); }
+.alert-info { background: rgba(88, 101, 242, 0.1); color: #2f3aa8; border-color: rgba(88, 101, 242, 0.3); }
+
+/* ---------- Tabs: underline style ---------- */
+.nav-tabs { border-bottom: 1px solid var(--rr-border); gap: 6px; }
+.nav-tabs .nav-link {
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  color: var(--rr-muted); font-weight: 600; padding: 8px 4px; margin-right: 14px; background: none;
+}
+.nav-tabs .nav-link:hover { color: var(--rr-text); border-bottom-color: rgba(77, 64, 0, 0.25); }
+.nav-tabs .nav-link.active { color: var(--rr-text-strong); background: none; border-bottom-color: var(--rr-accent); }
+
+/* ---------- Dropdowns & modals ---------- */
+.dropdown-menu {
+  --bs-dropdown-bg: #fffaf3; --bs-dropdown-border-color: var(--rr-border);
+  --bs-dropdown-link-hover-bg: var(--rr-hover); --bs-dropdown-color: var(--rr-text);
+  border-radius: var(--rr-radius); box-shadow: 0 10px 28px rgba(77, 64, 0, 0.22);
+}
+.dropdown-menu .list-group-item { background: transparent; border-color: var(--rr-border); color: var(--rr-text); }
+.dropdown-menu .list-group-item-action:hover { background: var(--rr-hover); }
+.modal-content { background: #fffaf3; border: 1px solid var(--rr-border); border-radius: 12px; }
+.modal-header, .modal-footer { border-color: var(--rr-border); }
+
+/* ---------- Bits ---------- */
+a { text-decoration: none; }
+.text-muted { color: var(--rr-muted) !important; }
+.rr-section-title { font-size: 1.05rem; font-weight: 700; color: var(--rr-text-strong); margin: 0 0 10px; }
+.rr-hint { color: var(--rr-muted); font-size: 0.8rem; }
+.rr-empty {
+  background: rgba(255, 250, 242, 0.45); border: 1px dashed rgba(77, 64, 0, 0.25); border-radius: var(--rr-radius);
+  padding: 22px; color: var(--rr-muted); text-align: center;
+}
+.rr-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
+  background: rgba(77, 64, 0, 0.08); color: var(--rr-text); font-size: 0.78rem; font-weight: 600;
+}
+.rr-avatar { width: 56px; height: 56px; border-radius: 50%; border: 3px solid #fffaf3; object-fit: cover;
+  box-shadow: 0 2px 6px rgba(77, 64, 0, 0.2); }
+.rr-role-icon { width: 20px; height: 20px; border-radius: 50%; vertical-align: middle; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: rgba(77, 64, 0, 0.25); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- WoW class colours ----------
+   Warcraft Logs' class colours, deepened where the originals (made for dark
+   backgrounds) would be unreadable on khaki: Priest, Rogue, Monk, Hunter, Mage, Evoker. */
+.cls-death-knight { color: #c41e3a !important; }
+.cls-demon-hunter { color: #a330c9 !important; }
+.cls-druid { color: #e06700 !important; }
+.cls-evoker { color: #23705f !important; }
+.cls-hunter { color: #5f8a24 !important; }
+.cls-mage { color: #1488ad !important; }
+.cls-monk { color: #00915a !important; }
+.cls-paladin { color: #d1508c !important; }
+.cls-priest { color: #5c5c66 !important; }
+.cls-rogue { color: #9a8600 !important; }
+.cls-shaman { color: #0062c4 !important; }
+.cls-warlock { color: #6466d8 !important; }
+.cls-warrior { color: #9c6d3f !important; }
+a[class*="cls-"]:hover { text-decoration: underline; }

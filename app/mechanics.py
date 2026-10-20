@@ -47,11 +47,23 @@ def mechanic_for(boss_name: str, kind: str, ability_id: int):
     return None
 
 
+def hit_clusters(events: list[tuple]) -> list[list[tuple]]:
+    """Group (time_ms, ...) events into hits: an event less than HIT_MERGE_MS after the
+    previous one belongs to the same hit (ticks while standing in something)."""
+    clusters: list[list[tuple]] = []
+    last = None
+    for ev in sorted(events, key=lambda e: e[0]):
+        if last is None or ev[0] - last >= HIT_MERGE_MS:
+            clusters.append([])
+        clusters[-1].append(ev)
+        last = ev[0]
+    return clusters
+
+
 def count_hits(times_ms: list[int]) -> int:
     """Number of hits in a list of event times, merging events within HIT_MERGE_MS."""
-    hits, last = 0, None
-    for t in sorted(times_ms):
-        if last is None or t - last >= HIT_MERGE_MS:
-            hits += 1
-        last = t
-    return hits
+    return len(hit_clusters([(t,) for t in times_ms]))
+
+
+def find_mechanic(boss_name: str, key: str):
+    return next((m for m in BOSS_MECHANICS.get(boss_name, []) if m.key == key), None)

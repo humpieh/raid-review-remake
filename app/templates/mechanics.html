@@ -1,73 +1,52 @@
 {% extends "base.html" %}
 {% block title %}Mechanics — Raid Review{% endblock %}
 {% block page_id %}mechanics{% endblock %}
+{% import "_ui.html" as ui %}
 
 {% block content %}
-<div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-  <h2 class="mb-0 me-2">Mechanics</h2>
+{% call ui.page_header("Mechanics", "Boss mechanics each raider got hit by") %}
+  {{ ui.filter_bar(all_tiers, selected_tier_id, raid_nights, selected_night, boss_names, selected_boss) }}
+{% endcall %}
 
-  <div class="ms-auto d-flex align-items-center gap-2">
-    {% if all_tiers %}
-    <select class="form-select form-select-sm" id="tierFilter" style="min-width:180px">
-      {% for t in all_tiers %}
-      <option value="{{ t.id }}" {% if t.id == selected_tier_id %}selected{% endif %}>
-        {{ t.name }}{% if t.is_current %} ★{% endif %}
-      </option>
-      {% endfor %}
-    </select>
-    {% endif %}
-  </div>
-</div>
+{% if not sections %}
+<div class="rr-empty">No bosses for these filters. Use <strong>Ingest</strong> in the sidebar to import a Warcraft Logs report.</div>
+{% endif %}
 
-{% if not boss_names %}
-<p class="text-muted">No bosses yet. Ingest a Warcraft Logs report to see this tier's bosses here.</p>
-{% else %}
-<div class="d-flex flex-wrap gap-2 mb-4" id="bossPicker" data-ui="boss-picker">
-  {% for name in boss_names %}
-  <button type="button" data-boss="{{ name }}"
-          class="btn btn-sm {% if name == selected_boss %}btn-primary{% else %}btn-outline-primary{% endif %}">
-    {{ name }}
-  </button>
-  {% endfor %}
-</div>
-
-<div data-ui="mechanics-content">
-  {% if selected_boss %}
-  <h4 class="mb-3">{{ selected_boss }}</h4>
-  {% if not mechanics %}
-  <div class="card">
-    <div class="card-body text-muted">No mechanics tracked for {{ selected_boss }} yet.</div>
-  </div>
-  {% elif not rows %}
-  <p class="text-muted">No player data for {{ selected_boss }} yet — re-import this tier's logs (Ingest → click an <em>Imported</em> log).</p>
+{% for s in sections %}
+<section class="mb-4" data-ui="mechanics-{{ s.boss|class_slug }}">
+  <h2 class="rr-section-title">{{ s.boss }}</h2>
+  {% if not s.mechanics %}
+  <div class="rr-empty">No mechanics tracked for {{ s.boss }} yet.</div>
+  {% elif not s.rows %}
+  <div class="rr-empty">No player data for {{ s.boss }} yet — re-import its logs (Ingest → tick an <em>Imported</em> log).</div>
   {% else %}
-  <div class="table-responsive" data-ui="mechanics-table">
-    <table class="table table-hover align-middle" id="mechanicsTable">
-      <thead class="table-dark">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mechanics-table">
+      <thead>
         <tr>
           <th class="sortable" data-col="0">Player <span class="sort-icon">⇅</span></th>
           <th class="sortable text-center" data-col="1">Pulls <span class="sort-icon">⇅</span></th>
-          {% for m in mechanics %}
+          {% for m in s.mechanics %}
           <th class="sortable text-center" data-col="{{ loop.index + 1 }}" title="{{ m.note }}">{{ m.label }} <span class="sort-icon">⇅</span></th>
           {% endfor %}
-          <th class="sortable text-center" data-col="{{ mechanics|length + 2 }}">Total <span class="sort-icon">⇅</span></th>
+          <th class="sortable text-center" data-col="{{ s.mechanics|length + 2 }}">Total <span class="sort-icon">⇅</span></th>
         </tr>
       </thead>
       <tbody>
-      {% for row in rows %}
+      {% for row in s.rows %}
       <tr>
         <td data-sort="{{ row.raider.name }}">
-          <a href="/raiders/{{ row.raider.id }}" class="fw-semibold text-decoration-none">{{ row.raider.name }}</a>
-          {% if row.raider.class_name %}<span class="text-muted small ms-1">{{ row.raider.class_name }}</span>{% endif %}
+          {{ ui.role_icon(row.raider.role) }}
+          <span class="ms-1">{{ ui.player(row.raider.id, row.raider.name, row.raider.class_name) }}</span>
         </td>
         <td class="text-center" data-sort="{{ row.pulls }}">{{ row.pulls }}</td>
-        {% for m in mechanics %}
+        {% for m in s.mechanics %}
         {% set n = row.counts[m.key] %}
         {% if n is none %}
         <td class="text-center text-muted" data-sort="-1" title="Not counted for {{ row.raider.role }}s">—</td>
         {% else %}
         <td class="text-center" data-sort="{{ n }}">
-          <span class="badge {% if n == 0 %}bg-success{% elif n < 3 %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ n }}</span>
+          <span class="badge {% if n == 0 %}bg-success{% elif n < 3 %}bg-warning{% else %}bg-danger{% endif %}">{{ n }}</span>
         </td>
         {% endif %}
         {% endfor %}
@@ -77,14 +56,14 @@
       </tbody>
     </table>
   </div>
-  <small class="text-muted">
-    Hits per player across all {{ selected_boss }} pulls this tier. Repeated hits within 3 s count once;
-    anything after a pull's 2nd death is ignored. Hover a column header for details. Click a header to sort.
-  </small>
   {% endif %}
-  {% else %}
-  <p class="text-muted">Pick a boss above.</p>
-  {% endif %}
+</section>
+{% endfor %}
+
+{% if sections %}
+<div class="rr-hint">
+  Hits per player{% if selected_night %} on {{ selected_night }}{% else %} this tier{% endif %}. Repeated hits within 3 s count once;
+  anything after a pull's 2nd death is ignored. Hover a column header for details, click to sort.
 </div>
 {% endif %}
 {% endblock %}
@@ -93,61 +72,67 @@
 <script>
 (function () {
   var tierFilter = document.getElementById('tierFilter');
-  var picker = document.getElementById('bossPicker');
+  var nightFilter = document.getElementById('nightFilter');
+  var bossFilter = document.getElementById('bossFilter');
+  var clearBtn = document.getElementById('clearFiltersBtn');
+  var defaultTier = (tierFilter && tierFilter.querySelector('option[data-is-current]') || {}).value || '';
 
-  function go(tierId, boss) {
-    var params = new URLSearchParams();
-    if (tierId) params.set('tier_id', tierId);
-    if (boss) params.set('boss', boss);
-    sessionStorage.setItem('rr_mechanics_boss', boss || '');
-    window.location = '/mechanics' + (params.toString() ? '?' + params : '');
+  function url(tier, night, boss) {
+    var p = new URLSearchParams();
+    if (tier) p.set('tier_id', tier);
+    if (night) p.set('night', night);
+    if (boss) p.set('boss', boss);
+    return '/mechanics' + (p.toString() ? '?' + p : '');
   }
-
-  if (tierFilter) {
-    tierFilter.addEventListener('change', function () {
-      sessionStorage.setItem('rr_tier_id', this.value);
-      go(this.value, '');   // bosses differ per tier
-    });
+  function save(tier, night, boss) {
+    sessionStorage.setItem('rr_tier_id', tier || '');
+    sessionStorage.setItem('rr_night', night || '');
+    sessionStorage.setItem('rr_boss', boss || '');
   }
+  function go(tier, night, boss) { save(tier, night, boss); window.location = url(tier, night, boss); }
 
-  if (picker) {
-    picker.addEventListener('click', function (e) {
-      var btn = e.target.closest('button[data-boss]');
-      if (btn) go(tierFilter ? tierFilter.value : '', btn.dataset.boss);
-    });
+  if (tierFilter) tierFilter.addEventListener('change', function () { go(this.value, '', ''); });
+  if (nightFilter) nightFilter.addEventListener('change', function () { go(tierFilter.value, this.value, ''); });
+  if (bossFilter) bossFilter.addEventListener('change', function () { go(tierFilter.value, nightFilter.value, this.value); });
+  if (clearBtn) clearBtn.addEventListener('click', function () { save('', '', ''); window.location = '/mechanics'; });
 
-    // Re-open the last picked boss when arriving without one in the URL.
-    var params = new URLSearchParams(window.location.search);
-    var saved = sessionStorage.getItem('rr_mechanics_boss');
-    if (!params.get('boss') && saved && picker.querySelector('button[data-boss="' + CSS.escape(saved) + '"]')) {
-      go(tierFilter ? tierFilter.value : '', saved);
+  // Same filter memory as the other pages: URL params win, otherwise restore the session's filters.
+  var params = new URLSearchParams(window.location.search);
+  if (params.has('tier_id') || params.has('night') || params.has('boss')) {
+    save(params.get('tier_id'), params.get('night'), params.get('boss'));
+  } else {
+    var t = sessionStorage.getItem('rr_tier_id') || '', n = sessionStorage.getItem('rr_night') || '',
+        b = sessionStorage.getItem('rr_boss') || '';
+    var known = function (sel, v) { return sel && Array.prototype.some.call(sel.options, function (o) { return o.value === v; }); };
+    if ((t && t !== tierFilter.value) || (n && known(nightFilter, n)) || (b && known(bossFilter, b))) {
+      window.location = url(t || tierFilter.value, n, b);
+      return;
     }
   }
+  if (clearBtn) {
+    clearBtn.style.display = ((tierFilter && tierFilter.value !== defaultTier) || nightFilter.value || bossFilter.value) ? '' : 'none';
+  }
 
-  // Column sort
-  var table = document.getElementById('mechanicsTable');
-  if (table) {
+  // Column sort (per boss table)
+  document.querySelectorAll('.mechanics-table').forEach(function (table) {
     var sortCol = null, sortAsc = true;
     table.querySelectorAll('th.sortable').forEach(function (th) {
-      th.style.cursor = 'pointer';
       th.addEventListener('click', function () {
         var col = parseInt(th.dataset.col);
         sortAsc = !(sortCol === col && sortAsc);
         sortCol = col;
         var tbody = table.tBodies[0];
-        var rows = Array.from(tbody.rows);
-        rows.sort(function (a, b) {
+        Array.from(tbody.rows).sort(function (a, b) {
           var va = a.cells[col].dataset.sort, vb = b.cells[col].dataset.sort;
           var na = parseFloat(va), nb = parseFloat(vb);
           var cmp = (!isNaN(na) && !isNaN(nb)) ? na - nb : va.localeCompare(vb);
           return sortAsc ? cmp : -cmp;
-        });
-        rows.forEach(function (r) { tbody.appendChild(r); });
+        }).forEach(function (r) { tbody.appendChild(r); });
         table.querySelectorAll('.sort-icon').forEach(function (el) { el.textContent = '⇅'; });
         th.querySelector('.sort-icon').textContent = sortAsc ? '↑' : '↓';
       });
     });
-  }
+  });
 })();
 </script>
 {% endblock %}

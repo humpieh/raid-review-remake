@@ -123,6 +123,16 @@ app = FastAPI(title="Raid Review", lifespan=lifespan)
 # Session cookie only carries flash messages, so a fresh key per launch is fine.
 app.add_middleware(SessionMiddleware, secret_key=secrets.token_hex(32), same_site="lax")
 
+@app.middleware("http")
+async def no_stale_static(request, call_next):
+    # The desktop window keeps its browser cache between launches (so the WCL login
+    # persists); make it revalidate our own JS/CSS so updates show up immediately.
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 
 app.include_router(dashboard.router)

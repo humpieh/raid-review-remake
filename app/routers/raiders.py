@@ -3,17 +3,16 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
-from app.config import APP_DIR
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
+from app.templating import templates
 from app.dependencies import flash, pop_flash
-from app.models import CastEvent, Death, Fight, Raider, RaiderNote, RaiderStatus, Report, Tier
+from app.mechanics import find_mechanic, hit_clusters
+from app.models import CastEvent, Death, Fight, MechanicEvent, Raider, RaiderNote, RaiderStatus, Report, Tier
 
 router = APIRouter()
-templates = Jinja2Templates(directory=APP_DIR / "templates")
 
 
 def _deep_link(report_code: str, wcl_fight_id: int, time_ms: int, window: int = 5000) -> str:
@@ -193,6 +192,50 @@ def raider_view(
                 "survival_abilities": pre_death_casts,
             })
 
+    # --- Mechanics timeline: one row per hit (same counting rules as the Mechanics page) ---
+    mechanic_timeline: list[dict] = []
+    if current_tier:
+        mech_rows = (
+            db.query(MechanicEvent.fight_id, MechanicEvent.mechanic, MechanicEvent.ability_id,
+                     MechanicEvent.time_ms, MechanicEvent.amount,
+                     Fight.boss_name, Fight.pull_number, Fight.wcl_fight_id, Fight.start_time_ms,
+                     Report.report_date, Report.wcl_code)
+            .join(Fight, MechanicEvent.fight_id == Fight.id)
+            .join(Report, Fight.report_id == Report.id)
+            .filter(Report.tier_id == current_tier.id, MechanicEvent.raider_id == raider_id)
+            .all()
+        )
+        fight_ids = {r.fight_id for r in mech_rows}
+        cutoff = dict(db.query(Death.fight_id, Death.time_ms)
+                      .filter(Death.fight_id.in_(fight_ids), Death.death_order == 2).all()) if fight_ids else {}
+        groups: dict[tuple, list] = {}
+        for r in mech_rows:
+            if r.time_ms <= cutoff.get(r.fight_id, float("inf")):
+                groups.setdefault((r.fight_id, r.mechanic), []).append(r)
+        for (_, key), evs in groups.items():
+            first = evs[0]
+            mechanic = find_mechanic(first.boss_name, key)
+            if not mechanic or raider.role in mechanic.exclude_roles:
+                continue
+            for hit in hit_clusters([(e.time_ms, e) for e in evs]):
+                start_ms = hit[0][0]
+                amounts = [e.amount for _, e in hit if e.amount is not None]
+                offset = max(0, (start_ms - (first.start_time_ms or 0)) // 1000)
+                mechanic_timeline.append({
+                    "date": first.report_date,
+                    "boss": first.boss_name,
+                    "pull": first.pull_number,
+                    "mechanic": mechanic.label,
+                    "note": mechanic.note,
+                    "ability_id": hit[0][1].ability_id,
+                    "at": f"{offset // 60}:{offset % 60:02d}",
+                    "ticks": len(hit),
+                    "damage": sum(amounts) if amounts else None,
+                    "link": _deep_link(first.wcl_code, first.wcl_fight_id, start_ms),
+                    "_sort": (str(first.report_date or ""), first.start_time_ms or 0, start_ms),
+                })
+        mechanic_timeline.sort(key=lambda m: m["_sort"])
+
     # --- Cast event timeline ---
     cast_timeline: list[dict] = []
     if current_tier:
@@ -303,10 +346,13 @@ def raider_view(
         "tier": current_tier,
         "boss_summary": boss_summary,
         "death_timeline": death_timeline,
+        "mechanic_timeline": mechanic_timeline,
         "cast_timeline": cast_timeline,
         "chart_labels": chart_labels,
         "chart_data": chart_data,
         "raid_nights": raid_nights,
+        "boss_names": [b["boss_name"] for b in boss_summary],
+        "boss_nights": {b["boss_name"]: b["nights"] for b in boss_summary},
         "all_tiers": all_tiers,
         "selected_tier_id": current_tier.id if current_tier else None,
     })

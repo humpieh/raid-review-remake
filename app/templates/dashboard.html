@@ -2,52 +2,15 @@
 {% block title %}Dashboard — Raid Review{% endblock %}
 {% block page_id %}dashboard{% endblock %}
 
-{% macro role_icon(role) %}
-  {% if role in ('tank', 'healer', 'dps') %}
-    <img src="/static/role-{{ role }}.jpg" alt="{{ role }}" title="{{ role|capitalize }}" width="20" height="20" style="vertical-align:middle;border-radius:50%">
-  {% else %}
-    —
-  {% endif %}
-{% endmacro %}
+{% import "_ui.html" as ui %}
 
 {% block content %}
-<div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-  <h2 class="mb-0 me-2">Dashboard</h2>
-
-  <div class="ms-auto d-flex align-items-center gap-2">
-    {% if all_tiers %}
-    <select class="form-select form-select-sm" id="tierFilter" style="min-width:180px">
-      {% for t in all_tiers %}
-      <option value="{{ t.id }}" {% if t.id == selected_tier_id %}selected{% endif %} {% if t.is_current %}data-is-current="true"{% endif %}>
-        {{ t.name }}{% if t.is_current %} ★{% endif %}
-      </option>
-      {% endfor %}
-    </select>
-    {% endif %}
-    {% if raid_nights %}
-    <select class="form-select form-select-sm" id="nightFilter" style="min-width:160px">
-      <option value="">All raid nights</option>
-      {% for n in raid_nights %}
-      <option value="{{ n }}" {% if selected_night == n %}selected{% endif %}>{{ n }}</option>
-      {% endfor %}
-    </select>
-    {% endif %}
-    {% if boss_names or selected_night %}
-    <select class="form-select form-select-sm" id="bossFilter" style="min-width:190px">
-      <option value="">All bosses</option>
-      {% for name in boss_names %}
-      <option value="{{ name }}" {% if selected_boss == name %}selected{% endif %}>{{ name }}</option>
-      {% endfor %}
-    </select>
-    {% endif %}
-    <button class="btn btn-sm btn-outline-secondary" id="clearFiltersBtn" style="display:none">×</button>
-  </div>
-</div>
+{% call ui.page_header("Dashboard", "Deaths, defensives and potions per raider") %}
+  {{ ui.filter_bar(all_tiers, selected_tier_id, raid_nights, selected_night, boss_names, selected_boss) }}
+{% endcall %}
 
 {% if not raiders %}
-<div class="alert alert-info">
-  No raiders yet. Ingest a WarcraftLogs report to populate the roster automatically.
-</div>
+<div class="rr-empty">No raiders yet. Use <strong>Ingest</strong> in the sidebar to import a Warcraft Logs report.</div>
 {% else %}
 <div class="table-responsive">
   <table class="table table-hover align-middle" id="rosterTable">
@@ -67,10 +30,8 @@
     {% set defs = def_counts.get(raider.id, 0) %}
     {% set pots = pot_counts.get(raider.id, 0) %}
     <tr data-raider-id="{{ raider.id }}">
-      <td data-sort="{{ raider.name }}">
-        <a href="/raiders/{{ raider.id }}" class="fw-semibold text-decoration-none">{{ raider.name }}</a>
-      </td>
-      <td data-sort="{{ raider.role or '' }}" class="text-center">{{ role_icon(raider.role) }}</td>
+      <td data-sort="{{ raider.name }}">{{ ui.player(raider.id, raider.name, raider.class_name) }}</td>
+      <td data-sort="{{ raider.role or '' }}" class="text-center">{{ ui.role_icon(raider.role) }}</td>
       <td data-sort="{{ raider.class_name or '' }}">
         {{ raider.class_name or "—" }}{% if raider.spec_name %}<span class="text-muted"> / {{ raider.spec_name }}</span>{% endif %}
       </td>
@@ -84,39 +45,36 @@
     </tbody>
   </table>
 </div>
-<small class="text-muted">Click any column header to sort.</small>
+<div class="rr-hint">Click any column header to sort.</div>
 {% endif %}
 
 {% if hidden_raiders %}
 <div class="mt-4">
-  <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#hiddenRaiders">
+  <button class="btn btn-sm rr-btn-ghost" type="button" data-bs-toggle="collapse" data-bs-target="#hiddenRaiders">
     Hidden raiders ({{ hidden_raiders|length }})
   </button>
   <div class="collapse mt-2" id="hiddenRaiders">
-    <table class="table table-sm align-middle text-muted" style="opacity:0.65">
-      <thead class="table-secondary">
+    <div class="table-responsive" style="opacity:0.75">
+      <table class="table table-sm align-middle">
+        <thead>
+          <tr><th>Name</th><th>Role</th><th>Class / Spec</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for raider in hidden_raiders %}
         <tr>
-          <th>Name</th>
-          <th>Role</th>
-          <th>Class / Spec</th>
-          <th></th>
+          <td>{{ ui.player(raider.id, raider.name, raider.class_name) }}</td>
+          <td>{{ ui.role_icon(raider.role) }}</td>
+          <td>{{ raider.class_name or "—" }}{% if raider.spec_name %}<span class="text-muted"> / {{ raider.spec_name }}</span>{% endif %}</td>
+          <td class="text-end">
+            <form method="post" action="/raiders/{{ raider.id }}/reactivate" class="m-0">
+              <button type="submit" class="btn btn-sm btn-success">Reactivate</button>
+            </form>
+          </td>
         </tr>
-      </thead>
-      <tbody>
-      {% for raider in hidden_raiders %}
-      <tr>
-        <td><a href="/raiders/{{ raider.id }}" class="text-decoration-none text-muted fw-semibold">{{ raider.name }}</a></td>
-        <td>{{ role_icon(raider.role) }}</td>
-        <td>{{ raider.class_name or "—" }}{% if raider.spec_name %} / {{ raider.spec_name }}{% endif %}</td>
-        <td>
-          <form method="post" action="/raiders/{{ raider.id }}/reactivate">
-            <button type="submit" class="btn btn-sm btn-outline-success">Reactivate</button>
-          </form>
-        </td>
-      </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 </div>
 {% endif %}

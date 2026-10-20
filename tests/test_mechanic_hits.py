@@ -97,6 +97,46 @@ def test_page_rows_count_hits_apply_cutoff_and_include_zero_players(db):
     assert [r["raider"].name for r in rows] == ["Alice", "Bob", "Carl"]
 
 
+def test_raider_mechanics_tab_lists_hits(db):
+    from fastapi.testclient import TestClient
+    from app.database import get_db
+    from app.main import app
+
+    tier = Tier(name="Zone", wcl_zone_id=1, is_current=True)
+    db.add(tier)
+    db.flush()
+    rep = Report(wcl_code="A" * 16, tier_id=tier.id, report_date=datetime(2026, 10, 1), ingested_at=datetime.utcnow())
+    db.add(rep)
+    db.flush()
+    fight = Fight(report_id=rep.id, wcl_fight_id=7, boss_name="Gnarlroot", pull_number=3, start_time_ms=100_000)
+    dps, tank = Raider(name="Dps", role="dps"), Raider(name="Tanky", role="tank")
+    db.add_all([fight, dps, tank])
+    db.flush()
+    ev = lambda r, m, t, amt: MechanicEvent(fight_id=fight.id, raider_id=r.id, mechanic=m, ability_id=111, time_ms=t, amount=amt)
+    db.add_all([
+        ev(dps, "slam", 165_000, 1000), ev(dps, "slam", 165_500, 500),   # one hit at 1:05, 2 ticks
+        ev(dps, "slam", 200_000, 700),                                   # second hit at 1:40
+        ev(tank, "slam", 165_000, 1000),                                 # tank: excluded role
+    ])
+    db.commit()
+    mechanics = {"Gnarlroot": [Mechanic("slam", "Slam", "", (("damage", 111),), exclude_roles=("tank",))]}
+
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        with patch("app.mechanics.BOSS_MECHANICS", mechanics):
+            dps_html = TestClient(app).get(f"/raiders/{dps.id}").text
+            tank_html = TestClient(app).get(f"/raiders/{tank.id}").text
+    finally:
+        app.dependency_overrides.clear()
+
+    import re
+    pane = re.search(r'id="mechanicsTab".*?<!-- Tool Usage -->', dps_html, re.S).group(0)
+    assert re.findall(r'font-monospace small">([\d:]+)<', pane) == ["1:05", "1:40"]
+    assert ">1.5K<" in pane and ">700<" in pane          # damage summed per hit
+    assert "#fight=7&amp;start=160000&amp;end=170000" in pane
+    assert "No tracked boss mechanics hit Tanky" in tank_html
+
+
 def test_excluded_role_is_not_counted(db):
     tier = Tier(name="Zone", wcl_zone_id=1, is_current=True)
     db.add(tier)
