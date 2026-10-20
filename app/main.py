@@ -1,16 +1,16 @@
+import secrets
 from contextlib import asynccontextmanager
-from datetime import datetime
 
-from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse
+from alembic import command
+from alembic.config import Config
+from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.config import settings
+from app.config import APP_DIR, PROJECT_DIR, settings
 from app.database import SessionLocal
-from app.dependencies import NotAuthenticated
 from app.models import TrackedAbility
-from app.routers import auth, dashboard, guide, ingest, raiders, tools
+from app.routers import dashboard, guide, ingest, raiders, tools
 
 # Ability IDs sourced from the guild's tracker spec.
 # category: defensive_cd — personal defensive cooldowns
@@ -101,8 +101,18 @@ def _seed_tracked_abilities(db) -> None:
     db.commit()
 
 
+def _migrate_db() -> None:
+    """Bring the local database up to the latest schema (creates it on first run)."""
+    cfg = Config(str(PROJECT_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(PROJECT_DIR / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", settings.database_url)
+    cfg.attributes["skip_logging_config"] = True   # keep the app's own logging setup
+    command.upgrade(cfg, "head")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    _migrate_db()
     with SessionLocal() as db:
         _seed_tracked_abilities(db)
     yield
@@ -110,22 +120,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Raid Review", lifespan=lifespan)
 
+# Session cookie only carries flash messages, so a fresh key per launch is fine.
+app.add_middleware(SessionMiddleware, secret_key=secrets.token_hex(32), same_site="lax")
 
-@app.exception_handler(NotAuthenticated)
-async def not_authenticated_handler(request: Request, exc: NotAuthenticated):
-    return RedirectResponse(url="/login", status_code=302)
+app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 
-
-app.add_middleware(
-    SessionMiddleware,
-    secret_key=settings.secret_key,
-    same_site="lax",
-    https_only=False,   # set True once deployed behind HTTPS
-)
-
-app.mount("/static", StaticFiles(directory="app/static"), name="static")
-
-app.include_router(auth.router)
 app.include_router(dashboard.router)
 app.include_router(ingest.router)
 app.include_router(raiders.router)

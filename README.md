@@ -1,95 +1,71 @@
-# Raid Review
+# Raid Review (local)
 
-Performance tracking tool for a WoW mythic raid guild (MyGuild). Officers paste a WarcraftLogs report link; the app fetches fights, deaths (first 2 per pull), and defensive/HP-pot usage automatically.
-
-**Live app:** https://myguild-raidreview.azurewebsites.net  
-**Login:** shared officer password in `.env` → `APP_PASSWORD`
-
-> **Migration in progress:** currently hosted on Azure App Service + Azure PostgreSQL. Moving to GCP.
+Personal, fully local desktop version of [raid-review](https://github.com/roberthlombardi/raid-review) — a performance tracker for the MyGuild mythic raid guild. Paste a WarcraftLogs report link; the app fetches fights, deaths (first 2 per pull), and defensive/HP-pot usage, and stores everything in a local SQLite file. Runs in its own window — no browser, no login, no cloud.
 
 ---
 
 ## Stack
 
-- **Backend:** FastAPI + Jinja2 (server-rendered, no frontend build step)
-- **Styling:** Bootstrap 5 CDN, vanilla JS
-- **Database:** PostgreSQL (Azure Flexible Server B1ms, North Europe)
-- **Hosting:** Azure App Service Basic B1 Linux, North Europe — resource group `rg-raidreview`
-- **Migrations:** Alembic — 8 migrations applied (001–008)
-- **Data source:** WarcraftLogs v2 GraphQL API (OAuth2 client credentials)
+- **App:** FastAPI + Jinja2 (server-rendered), shown in a native window via **pywebview** (Edge WebView2). The server only listens on a random `127.0.0.1` port for that window.
+- **Styling:** Bootstrap 5 (bundled in `app/static/vendor`), vanilla JS
+- **Database:** SQLite (WAL mode) at `%LOCALAPPDATA%\RaidReviewLocal\raidreview.db`
+- **Migrations:** Alembic, applied automatically on every launch
+- **Python/deps:** [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`), Python 3.13
+- **Data source:** WarcraftLogs v2 GraphQL API (OAuth2 client credentials) — the only network access
 
 ---
 
-## Local development
+## Setup
 
-```bash
-cd /Users/rombardi/raid-review-app
-python3 -m venv .venv
-pip install -r requirements.txt
-
-# Start dev server (nohup keeps it running in background)
-nohup .venv/bin/uvicorn app.main:app --reload --port 8000 > /tmp/raidreview-dev.log 2>&1 &
+```powershell
+uv sync                                                    # creates .venv with Python 3.13 + deps
+copy .env.example .env                                     # then fill in WCL_CLIENT_ID / WCL_CLIENT_SECRET
+powershell -ExecutionPolicy Bypass -File scripts\install-shortcut.ps1   # Start-menu "Raid Review"
 ```
 
-- Open http://localhost:8000
-- Connects directly to the live Azure PostgreSQL DB (firewall rule in place for local IP `31.209.42.65`)
-- Check logs: `tail -f /tmp/raidreview-dev.log`
-- Kill server: `pkill -f "uvicorn app.main:app"`
+Launch from the Start menu, or `uv run python -m app.desktop`.
 
-**Important:** use `.venv/bin/python` directly — `source .venv/bin/activate && python` does not work in non-interactive shells.
+### Where things live
 
-### Run against live DB via script
+| What | Where |
+|---|---|
+| Database | `%LOCALAPPDATA%\RaidReviewLocal\raidreview.db` |
+| Log file | `%LOCALAPPDATA%\RaidReviewLocal\app.log` |
+| WCL credentials | `.env` in the repo root (or `%LOCALAPPDATA%\RaidReviewLocal\.env`) |
 
-```bash
-cd /Users/rombardi/raid-review-app
-.venv/bin/python - <<'EOF'
-# your script here
-EOF
+Set `RAIDREVIEW_DATA_DIR` to use a different data folder (e.g. a throwaway one for experiments).
+
+### Development
+
+Run the server with auto-reload and use a normal browser while iterating on templates:
+
+```powershell
+uv run uvicorn app.main:app --reload --port 8000
 ```
-
----
-
-## Deploy to Azure
-
-```bash
-cd /Users/rombardi/raid-review-app
-zip -r /tmp/raidreview.zip . \
-  --exclude "*.venv/*" --exclude "*__pycache__*" \
-  --exclude "*.pytest_cache*" --exclude ".env" \
-  --exclude "*.pyc" --exclude "*.git*" -q
-
-az webapp deploy \
-  --name myguild-raidreview \
-  --resource-group rg-raidreview \
-  --src-path /tmp/raidreview.zip \
-  --type zip
-```
-
-Migrations run automatically when applied locally — local dev connects directly to Azure PostgreSQL. No separate migration step on deploy.
 
 ---
 
 ## Migrations
 
-Current chain: `001 → 002 → 003 → 004 → 005 → 006 → 007 → 008`
+Chain: `001` (local baseline — the 8 Postgres-era migrations from raid-review squashed into one, since there was no data to carry over).
 
-Next migration: `009_*.py` with `down_revision = "008"`
+New migration after changing `app/models.py`:
 
-Apply locally (hits live Azure DB):
-
-```bash
-alembic upgrade head
+```powershell
+uv run alembic revision --autogenerate --rev-id 002 -m "describe change"
 ```
+
+`render_as_batch=True` is on, so column changes work on SQLite. The app applies pending migrations on launch.
 
 ---
 
 ## Tests
 
-```bash
-pytest -v
+```powershell
+uv run pytest -v
 ```
 
-Uses in-memory SQLite and mocks the WCL API — no live DB or credentials needed.
+Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 
 ---
 
@@ -97,7 +73,6 @@ Uses in-memory SQLite and mocks the WCL API — no live DB or credentials needed
 
 | Router | Endpoints |
 |---|---|
-| `auth.py` | `GET/POST /login`, `GET /logout` |
 | `dashboard.py` | `GET /`, `GET /dashboard`, `GET /dashboard/stats` (JSON), `GET /tiers` |
 | `ingest.py` | `GET/POST /ingest`, `POST /ingest/clear-all` |
 | `raiders.py` | `GET /raiders/{id}`, `POST /raiders/{id}/hide`, `POST /raiders/{id}/reactivate`, `POST /raiders/{id}/delete`, `POST /raiders/{id}/notes`, `POST /raiders/{id}/update` |
@@ -189,7 +164,7 @@ These are non-obvious and will burn you if ignored.
 
 ## Current tracked abilities
 
-Query live DB: `SELECT ability_name, ability_id, wcl_data_type, spec_filter FROM tracked_abilities ORDER BY ability_name;`
+Query the local DB: `SELECT ability_name, ability_id, wcl_data_type, spec_filter FROM tracked_abilities ORDER BY ability_name;`
 
 ### Defensive CDs (`wcl_data_type=cast`)
 | ID | Name |
@@ -265,7 +240,7 @@ Query live DB: `SELECT ability_name, ability_id, wcl_data_type, spec_filter FROM
 
 ## Adding a tracked ability
 
-1. Insert into live DB:
+1. Insert into the local DB (`uv run python`):
 
 ```python
 from app.database import SessionLocal
@@ -281,13 +256,12 @@ db.add(TrackedAbility(
 db.commit()
 ```
 
-2. Also add to `_DEFAULT_ABILITIES` in `app/main.py` for fresh deployments:
+2. Also add to `_DEFAULT_ABILITIES` in `app/main.py` so a fresh database gets it:
    - 3-tuple `(id, name, category)` — standard cast defensives
    - 4-tuple `(id, name, category, spec_filter)` — spec-filtered
    - 5-tuple `(id, name, category, spec_filter, wcl_data_type)` — buff/heal types
 
-3. Re-deploy after code changes.
-4. Existing ingested reports will NOT pick up new abilities — must re-ingest.
+3. Existing ingested reports will NOT pick up new abilities — must re-ingest.
 
 ---
 
@@ -304,18 +278,3 @@ db.commit()
 | `tracked_abilities` | Configurable list. `wcl_data_type` = cast\|heal\|buff. Optional `spec_filter` (comma-separated). |
 | `raider_notes`      | Officer comments and improvement notes. Never touched by ingestion. |
 | `raider_status`     | Per-raider status indicator. Never set automatically. |
-
----
-
-## Azure infrastructure
-
-| Resource | Name | SKU | Region |
-| -------- | ---- | --- | ------ |
-| App Service | `myguild-raidreview` | Basic B1 Linux | North Europe |
-| PostgreSQL | `pgserver-raidreview-raidneu1` | Flexible Server B1ms | North Europe |
-| Resource group | `rg-raidreview` | — | Sweden Central |
-
-- Subscription: Coruscant 2.0
-- DB: `raidreview`, admin: `pgadmin`
-- IaC: `infra/db.bicep` (DB), `infra/app.bicep` (App Service)
-- Monthly cost: ~$25 USD (App Service ~$13 + PostgreSQL ~$12)

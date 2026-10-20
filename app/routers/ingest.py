@@ -6,10 +6,11 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from app.config import APP_DIR
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import flash, pop_flash, require_auth
+from app.dependencies import flash, pop_flash
 from app.models import (
     CastEvent,
     Death,
@@ -24,7 +25,7 @@ from app.services.wcl import WCLClient
 from app.config import settings
 
 router = APIRouter()
-templates = Jinja2Templates(directory="app/templates")
+templates = Jinja2Templates(directory=APP_DIR / "templates")
 
 WCL_CODE_RE = re.compile(r"(?:warcraftlogs\.com/reports/)?([A-Za-z0-9]{16})")
 
@@ -455,7 +456,6 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
 def ingest_clear_all(
     request: Request,
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
 ):
     db.query(CastEvent).delete(synchronize_session=False)
     db.query(Death).delete(synchronize_session=False)
@@ -467,8 +467,8 @@ def ingest_clear_all(
 
 
 @router.get("/ingest", response_class=HTMLResponse)
-def ingest_page(request: Request, _=Depends(require_auth)):
-    return templates.TemplateResponse("ingest.html", {
+def ingest_page(request: Request):
+    return templates.TemplateResponse(request, "ingest.html", {
         "request": request,
         "flash_messages": pop_flash(request),
     })
@@ -480,7 +480,6 @@ def ingest_submit(
     report_url: str = Form(...),
     force: str = Form(default=""),
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
 ):
     try:
         report = run_ingestion(report_url, db, force=bool(force))

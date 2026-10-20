@@ -52,9 +52,9 @@ class Report(Base):
 
     id = Column(Integer, primary_key=True)
     wcl_code = Column(String(50), unique=True, nullable=False)
-    tier_id = Column(Integer, ForeignKey("tiers.id"), nullable=False)
+    tier_id = Column(Integer, ForeignKey("tiers.id"), nullable=False, index=True)
     title = Column(String(200), nullable=True)
-    report_date = Column(DateTime, nullable=True)
+    report_date = Column(DateTime, nullable=True, index=True)
     ingested_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
     tier = relationship("Tier", back_populates="reports")
@@ -65,9 +65,9 @@ class Fight(Base):
     __tablename__ = "fights"
 
     id = Column(Integer, primary_key=True)
-    report_id = Column(Integer, ForeignKey("reports.id"), nullable=False)
+    report_id = Column(Integer, ForeignKey("reports.id"), nullable=False, index=True)
     wcl_fight_id = Column(Integer, nullable=False)
-    boss_name = Column(String(100), nullable=False)
+    boss_name = Column(String(100), nullable=False, index=True)
     difficulty = Column(Integer, nullable=True)
     is_kill = Column(Boolean, nullable=False, default=False)
     is_wipe_wipe = Column(Boolean, nullable=False, default=False)
@@ -88,15 +88,15 @@ class Death(Base):
     __tablename__ = "deaths"
 
     id = Column(Integer, primary_key=True)
-    fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False)
-    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False)
+    fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False, index=True)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
     report_code = Column(String(50), nullable=False)    # denormalised for deep-link building
     death_order = Column(Integer, nullable=False)        # 1 or 2 within the pull
     time_ms = Column(BigInteger, nullable=False)         # ms since report start (for deep link)
     ability_name = Column(String(200), nullable=True)
     ability_id = Column(Integer, nullable=True)
 
-    is_wipe_wipe = Column(Boolean, nullable=False, default=False)
+    is_wipe_wipe = Column(Boolean, nullable=False, default=False, index=True)
     last_hits = Column(Text, nullable=True)   # JSON: [{name, id}, ...] last 3 hits before death
 
     fight = relationship("Fight", back_populates="deaths")
@@ -107,8 +107,8 @@ class CastEvent(Base):
     __tablename__ = "cast_events"
 
     id = Column(Integer, primary_key=True)
-    fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False)
-    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False)
+    fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False, index=True)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
     report_code = Column(String(50), nullable=False)    # denormalised for deep-link building
     event_type = Column(String(20), nullable=False)      # defensive_cd | hp_pot
     ability_name = Column(String(200), nullable=True)
@@ -136,7 +136,7 @@ class RaiderNote(Base):
     __tablename__ = "raider_notes"
 
     id = Column(Integer, primary_key=True)
-    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
     boss_name = Column(String(100), nullable=True)      # null = general note for the raider
     officer_comment = Column(Text, nullable=True)
     focus_next_tier = Column(Text, nullable=True)

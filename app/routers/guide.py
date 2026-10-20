@@ -1,13 +1,13 @@
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from app.dependencies import require_auth
+from app.config import APP_DIR
 
 router = APIRouter()
-templates = Jinja2Templates(directory="app/templates")
+templates = Jinja2Templates(directory=APP_DIR / "templates")
 
 
 @router.get("/guide", response_class=HTMLResponse)
-def guide(request: Request, _=Depends(require_auth)):
-    return templates.TemplateResponse("guide.html", {"request": request, "flash_messages": []})
+def guide(request: Request):
+    return templates.TemplateResponse(request, "guide.html", {"request": request, "flash_messages": []})

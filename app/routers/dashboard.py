@@ -4,15 +4,16 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from app.config import APP_DIR
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import flash, pop_flash, require_auth
+from app.dependencies import flash, pop_flash
 from app.models import CastEvent, Death, Fight, Raider, RaiderNote, RaiderStatus, Report, Tier
 
 router = APIRouter()
-templates = Jinja2Templates(directory="app/templates")
+templates = Jinja2Templates(directory=APP_DIR / "templates")
 
 
 def _get_current_tier(db: Session) -> Optional[Tier]:
@@ -20,7 +21,7 @@ def _get_current_tier(db: Session) -> Optional[Tier]:
 
 
 @router.get("/", response_class=HTMLResponse)
-def root(request: Request, _=Depends(require_auth)):
+def root(request: Request):
     return RedirectResponse(url="/dashboard", status_code=302)
 
 
@@ -28,7 +29,6 @@ def root(request: Request, _=Depends(require_auth)):
 def dashboard(
     request: Request,
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
     tier_id: Optional[int] = Query(default=None),
     night: Optional[str] = Query(default=None),
     boss: Optional[str] = Query(default=None),
@@ -145,7 +145,7 @@ def dashboard(
     )
     last_review: dict[int, Optional[datetime]] = {r.raider_id: r.last for r in note_rows}
 
-    return templates.TemplateResponse("dashboard.html", {
+    return templates.TemplateResponse(request, "dashboard.html", {
         "request": request,
         "flash_messages": pop_flash(request),
         "tier": tier,
@@ -169,7 +169,6 @@ def dashboard(
 def dashboard_stats(
     request: Request,
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
     tier_id: Optional[int] = Query(default=None),
     night: Optional[str] = Query(default=None),
     boss: Optional[str] = Query(default=None),
@@ -248,7 +247,6 @@ def update_status(
     request: Request,
     status: str = Form(...),
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
 ):
     if status not in ("green", "yellow", "red"):
         return JSONResponse({"error": "invalid status"}, status_code=400)
@@ -263,9 +261,9 @@ def update_status(
 
 
 @router.get("/tiers", response_class=HTMLResponse)
-def tiers_page(request: Request, db: Session = Depends(get_db), _=Depends(require_auth)):
+def tiers_page(request: Request, db: Session = Depends(get_db)):
     tiers = db.query(Tier).order_by(Tier.id).all()
-    return templates.TemplateResponse("tiers.html", {
+    return templates.TemplateResponse(request, "tiers.html", {
         "request": request,
         "flash_messages": pop_flash(request),
         "tiers": tiers,
@@ -277,7 +275,6 @@ def set_current_tier(
     tier_id: int,
     request: Request,
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
 ):
     db.query(Tier).update({"is_current": False})
     tier = db.query(Tier).filter(Tier.id == tier_id).first()

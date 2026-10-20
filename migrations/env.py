@@ -1,19 +1,16 @@
-import os
 from logging.config import fileConfig
 
 from alembic import context
-from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool
 
-load_dotenv()
-
 config = context.config
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+if config.config_file_name is not None and not config.attributes.get("skip_logging_config"):
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# Override the sqlalchemy.url from environment so alembic.ini doesn't store credentials
-database_url = os.environ["DATABASE_URL"]
-config.set_main_option("sqlalchemy.url", database_url)
+# Use the app's database URL unless the caller (app startup) already set one.
+from app.config import settings  # noqa: E402
+if not config.get_main_option("sqlalchemy.url"):
+    config.set_main_option("sqlalchemy.url", settings.database_url)
 
 # Import models so autogenerate can see them
 from app.models import Base  # noqa: E402
@@ -27,6 +24,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        render_as_batch=True,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -39,7 +37,8 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        # Batch mode lets ALTER-style migrations work on SQLite (it copies the table).
+        context.configure(connection=connection, target_metadata=target_metadata, render_as_batch=True)
         with context.begin_transaction():
             context.run_migrations()
 

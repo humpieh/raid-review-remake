@@ -5,15 +5,16 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from app.config import APP_DIR
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.dependencies import flash, pop_flash, require_auth
+from app.dependencies import flash, pop_flash
 from app.models import CastEvent, Death, Fight, Raider, RaiderNote, RaiderStatus, Report, Tier
 
 router = APIRouter()
-templates = Jinja2Templates(directory="app/templates")
+templates = Jinja2Templates(directory=APP_DIR / "templates")
 
 
 def _deep_link(report_code: str, wcl_fight_id: int, time_ms: int, window: int = 5000) -> str:
@@ -27,7 +28,6 @@ def raider_view(
     raider_id: int,
     request: Request,
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
     tier_id: Optional[int] = Query(default=None),
 ):
     raider = db.query(Raider).filter(Raider.id == raider_id).first()
@@ -308,7 +308,7 @@ def raider_view(
     # General note (boss_name=None) — already fetched in notes_by_boss above
     general_note = notes_by_boss.get(None)
 
-    return templates.TemplateResponse("raider.html", {
+    return templates.TemplateResponse(request, "raider.html", {
         "request": request,
         "flash_messages": pop_flash(request),
         "raider": raider,
@@ -333,7 +333,6 @@ def save_note(
     officer_comment: str = Form(""),
     focus_next_tier: str = Form(""),
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
 ):
     boss = boss_name.strip() or None
     note = (
@@ -363,7 +362,6 @@ def hide_raider(
     raider_id: int,
     request: Request,
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
 ):
     raider = db.query(Raider).filter(Raider.id == raider_id).first()
     if not raider:
@@ -380,7 +378,6 @@ def reactivate_raider(
     raider_id: int,
     request: Request,
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
 ):
     raider = db.query(Raider).filter(Raider.id == raider_id).first()
     if not raider:
@@ -397,7 +394,6 @@ def delete_raider(
     raider_id: int,
     request: Request,
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
 ):
     raider = db.query(Raider).filter(Raider.id == raider_id).first()
     if not raider:
@@ -421,7 +417,6 @@ def update_raider(
     role: str = Form(""),
     spec_name: str = Form(""),
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
 ):
     raider = db.query(Raider).filter(Raider.id == raider_id).first()
     if not raider:

@@ -3,15 +3,16 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
+from app.config import APP_DIR
 from sqlalchemy import func, case
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import pop_flash, require_auth
+from app.dependencies import pop_flash
 from app.models import CastEvent, Fight, Raider, Report, Tier
 
 router = APIRouter()
-templates = Jinja2Templates(directory="app/templates")
+templates = Jinja2Templates(directory=APP_DIR / "templates")
 
 
 @router.get("/tools", response_class=HTMLResponse)
@@ -22,7 +23,6 @@ def tools_page(
     night: Optional[str] = Query(default=None),
     boss: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
-    _=Depends(require_auth),
 ):
     all_tiers = db.query(Tier).order_by(Tier.id).all()
     current_tier = (
@@ -137,7 +137,7 @@ def tools_page(
                 "avg_heal": _fmt_heal(avg_heal),
             })
 
-    return templates.TemplateResponse("tools.html", {
+    return templates.TemplateResponse(request, "tools.html", {
         "request": request,
         "flash_messages": pop_flash(request),
         "tier": current_tier,
