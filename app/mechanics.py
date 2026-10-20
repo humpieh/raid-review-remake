@@ -1,11 +1,14 @@
 """Boss mechanics shown on the Mechanics page, per boss.
 
-Each mechanic is one or more WCL ability IDs, read either as damage taken
-("damage", WCL DamageTaken events) or as a debuff landing ("debuff", WCL Debuffs
-applydebuff events). IDs were identified from MyGuild's own logs (2026-10).
+Each mechanic is one or more WCL ability IDs, read as one of:
+  "damage" — damage taken (WCL DamageTaken events, stored in mechanic_events)
+  "debuff" — a debuff landing (WCL Debuffs applydebuff events, stored in mechanic_events)
+  "death"  — a death whose killing blow was that ability (from the deaths table, so
+             like all deaths: first 2 per pull, wipe-wipe cascades excluded)
+IDs were identified from MyGuild's own logs (2026-10).
 
-Adding/changing a mechanic needs a re-ingest of the affected reports (cheap: the
-raw WCL cache only downloads the new queries).
+Adding/changing a damage/debuff mechanic needs a re-ingest of the affected reports
+(cheap: the raw WCL cache only downloads the new queries); death mechanics don't.
 """
 from dataclasses import dataclass, field
 
@@ -25,15 +28,28 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
                  (("damage", 1285017),)),
         Mechanic("sever-p1", "Sever (P1)", "P1 — hit by the frontal Sever (tanks not counted)",
                  (("damage", 1299684),), exclude_roles=("tank",)),
-        Mechanic("gravebound", "Gravebound", "P2 onwards — took Gravebound damage",
-                 (("damage", 1297906), ("damage", 1308330))),
+        Mechanic("gravebound-deaths", "Gravebound (deaths)", "P2 onwards — died to Gravebound (killing blow)",
+                 (("death", 1297906), ("death", 1308330))),
         Mechanic("malevolent-resonance", "Malevolent Resonance",
                  "P2 onwards — got the debuff from your ghost touching another player's ghost",
                  (("debuff", 1310744),)),
         Mechanic("sever-p3", "Sever (P3)", "P3 — hit by the frontal Blighted Sever (tanks not counted)",
                  (("damage", 1307292),), exclude_roles=("tank",)),
     ],
+    "Ula'tek": [
+        Mechanic("caustic-waves", "Caustic Waves", "Hit by Caustic Waves",
+                 (("damage", 1292403),)),
+        # Two players carrying Noxious Shell (the egg) touch: the shell cracks and both get
+        # Noxious Splash — verified: every Splash coincides with a Shell ending.
+        Mechanic("egg-cracked", "Egg cracked (Noxious Splash)",
+                 "Ran into another egg carrier and cracked the egg — Noxious Splash debuff",
+                 (("debuff", 1307635),)),
+    ],
 }
+
+
+def death_ability_ids(mechanic: "Mechanic") -> list[int]:
+    return [aid for kind, aid in mechanic.sources if kind == "death"]
 
 # Events on the same player closer together than this count as one hit
 # (ticking ground effects / repeated debuff applications while standing in something).

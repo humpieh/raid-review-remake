@@ -164,6 +164,31 @@ def test_role_is_judged_per_pull(db):
     assert row["counts"]["sever"] == 1 and row["pulls"] == 2
 
 
+def test_death_mechanic_counts_only_deaths_by_that_ability(db):
+    tier = Tier(name="Zone", wcl_zone_id=1, is_current=True)
+    db.add(tier)
+    db.flush()
+    rep = Report(wcl_code="A" * 16, tier_id=tier.id, report_date=datetime(2026, 10, 1), ingested_at=datetime.utcnow())
+    db.add(rep)
+    db.flush()
+    fight = Fight(report_id=rep.id, wcl_fight_id=1, boss_name="Gnarlroot")
+    a, b, c = Raider(name="A", role="dps"), Raider(name="B", role="dps"), Raider(name="C", role="dps")
+    db.add_all([fight, a, b, c])
+    db.flush()
+    db.add_all([FightPlayer(fight_id=fight.id, raider_id=r.id, role="dps") for r in (a, b, c)])
+    death = lambda r, o, aid, ww=False: Death(fight_id=fight.id, raider_id=r.id, report_code=rep.wcl_code,
+                                             death_order=o, time_ms=1000 * o, ability_id=aid, is_wipe_wipe=ww)
+    db.add_all([death(a, 1, 500), death(b, 2, 999), death(c, 3, 500, ww=True)])   # B: other ability; C: wipe-wipe
+    # Damage events from the same ability are ignored for a death mechanic.
+    db.add(MechanicEvent(fight_id=fight.id, raider_id=b.id, mechanic="grave", ability_id=500, time_ms=100))
+    db.commit()
+
+    mechanics = {"Gnarlroot": [Mechanic("grave", "Grave (deaths)", "", (("death", 500),))]}
+    with patch("app.routers.mechanics.BOSS_MECHANICS", mechanics):
+        rows = {r["raider"].name: r["counts"]["grave"] for r in _mechanic_rows(db, tier.id, "Gnarlroot")}
+    assert rows == {"A": 1, "B": 0, "C": 0}
+
+
 def test_excluded_role_is_not_counted(db):
     tier = Tier(name="Zone", wcl_zone_id=1, is_current=True)
     db.add(tier)

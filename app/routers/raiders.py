@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import flash, pop_flash
-from app.mechanics import BOSS_MECHANICS, find_mechanic, hit_clusters
+from app.mechanics import BOSS_MECHANICS, death_ability_ids, find_mechanic, hit_clusters
 from app.models import CastEvent, Death, Fight, FightPlayer, MechanicEvent, Raider, RaiderNote, RaiderStatus, Report, Tier
 
 router = APIRouter()
@@ -238,6 +238,32 @@ def raider_view(
                     "damage": sum(amounts) if amounts else None,
                     "link": _deep_link(first.wcl_code, first.wcl_fight_id, start_ms),
                     "_sort": (str(first.report_date or ""), first.start_time_ms or 0, start_ms),
+                })
+
+        # "death" mechanics: this raider's deaths whose killing blow was the ability.
+        death_mechs = {aid: (boss, m) for boss, ms in BOSS_MECHANICS.items() for m in ms for aid in death_ability_ids(m)}
+        if death_mechs:
+            mech_deaths = (
+                db.query(Death, Fight, Report)
+                .join(Fight, Death.fight_id == Fight.id).join(Report, Fight.report_id == Report.id)
+                .filter(Report.tier_id == current_tier.id, Death.raider_id == raider_id,
+                        Death.is_wipe_wipe == False, Death.ability_id.in_(death_mechs))
+                .all()
+            )
+            death_roles = dict(db.query(FightPlayer.fight_id, FightPlayer.role).filter(
+                FightPlayer.raider_id == raider_id, FightPlayer.fight_id.in_({f.id for _, f, _ in mech_deaths})).all())
+            for d, f, rp in mech_deaths:
+                boss, mechanic = death_mechs[d.ability_id]
+                if f.boss_name != boss or (death_roles.get(f.id) or raider.role) in mechanic.exclude_roles:
+                    continue
+                offset = max(0, (d.time_ms - (f.start_time_ms or 0)) // 1000)
+                mechanic_timeline.append({
+                    "date": rp.report_date, "boss": f.boss_name, "pull": f.pull_number,
+                    "key": mechanic.key, "mechanic": mechanic.label, "note": mechanic.note,
+                    "ability_id": d.ability_id, "at": f"{offset // 60}:{offset % 60:02d}",
+                    "ticks": 1, "damage": None,
+                    "link": _deep_link(d.report_code, f.wcl_fight_id, d.time_ms),
+                    "_sort": (str(rp.report_date or ""), f.start_time_ms or 0, d.time_ms),
                 })
         mechanic_timeline.sort(key=lambda m: m["_sort"])
 

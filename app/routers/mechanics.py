@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import pop_flash
-from app.mechanics import BOSS_MECHANICS, count_hits
+from app.mechanics import BOSS_MECHANICS, count_hits, death_ability_ids
 from app.models import Death, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier
 
 router = APIRouter()
@@ -57,8 +57,20 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
     hits: dict[tuple, int] = {}
     for (raider_id, mechanic, fight_id), ts in times.items():
         m = by_key.get(mechanic)
-        if m and role_in(raider_id, fight_id) not in m.exclude_roles:
+        if m and m.sources[0][0] != "death" and role_in(raider_id, fight_id) not in m.exclude_roles:
             hits[(raider_id, mechanic)] = hits.get((raider_id, mechanic), 0) + count_hits(ts)
+
+    # "death" mechanics: one per death whose killing blow was the ability.
+    death_mechs = [(m, death_ability_ids(m)) for m in mechanics if death_ability_ids(m)]
+    if death_mechs:
+        all_ids = {aid for _, ids in death_mechs for aid in ids}
+        for raider_id, fight_id, aid in (
+            db.query(Death.raider_id, Death.fight_id, Death.ability_id)
+            .filter(Death.fight_id.in_(fight_ids), Death.is_wipe_wipe == False, Death.ability_id.in_(all_ids)).all()
+        ):
+            for m, ids in death_mechs:
+                if aid in ids and role_in(raider_id, fight_id) not in m.exclude_roles:
+                    hits[(raider_id, m.key)] = hits.get((raider_id, m.key), 0) + 1
     fights_by_raider: dict[int, list[int]] = {}
     for raider_id, fight_id in pull_role:
         fights_by_raider.setdefault(raider_id, []).append(fight_id)

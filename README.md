@@ -48,7 +48,11 @@ Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_r
 
 Tracked per boss in `app/mechanics.py` (`BOSS_MECHANICS`): each mechanic is one or more ability IDs read as WCL damage taken or debuff applications. Ingestion stores every matching event in `mechanic_events`, plus who was in each pull (`fight_players`, from WCL `friendlyPlayers`) so players with zero hits are listed. The page counts **hits**: events on a player less than 3 s apart (`HIT_MERGE_MS`) count once, and events after a pull's 2nd death are ignored. New/changed mechanics need a re-import of affected logs.
 
-The Coiled Altar IDs were identified from our own logs (phase timing + targets): Axegrinder 1285017, Sever (P1) 1299684, Gravebound 1297906 + 1308330, Malevolent Resonance debuff 1310744, Blighted Sever (P3) 1307292. WCL numbers the final phase "4" because the ~38 s intermission is phase 3.
+Mechanic kinds: `damage` (hits, from mechanic_events), `debuff` (applications, from mechanic_events), `death` (deaths whose killing blow was the ability — from the deaths table, so first 2 per pull, wipe-wipe excluded). Roles are judged per pull (`fight_players.role`), so e.g. tank exclusions follow whoever tanked that pull.
+
+IDs were identified from our own logs (phase timing + targets):
+- **The Coiled Altar:** Axegrinder 1285017, Sever (P1) 1299684, Gravebound *deaths* 1297906 + 1308330, Malevolent Resonance debuff 1310744, Blighted Sever (P3) 1307292. WCL numbers the final phase "4" because the ~38 s intermission is phase 3.
+- **Ula'tek:** Caustic Waves 1292403 (damage), egg cracked = Noxious Splash debuff 1307635 (every Splash coincides with a Noxious Shell 1307612 — the egg — ending: two carriers touched).
 
 ### Import speed
 
