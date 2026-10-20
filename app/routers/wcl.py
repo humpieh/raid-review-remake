@@ -5,6 +5,7 @@ import time
 import httpx
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -12,7 +13,7 @@ from app.database import get_db
 from app.dependencies import flash
 from app.models import Report
 from app.services import wcl_auth
-from app.services.ingestion import ingest_report
+from app.services.import_queue import import_queue
 from app.services.wcl import WCLClient
 
 logger = logging.getLogger(__name__)
@@ -97,6 +98,7 @@ def wcl_reports(refresh: bool = False, db: Session = Depends(get_db)):
             raise
 
     imported = {code for (code,) in db.query(Report.wcl_code).all()}
+    job_status = {j["code"]: j for j in import_queue.jobs()}
     data = _reports_cache["data"]
     return {
         "signed_in": True,
@@ -112,20 +114,40 @@ def wcl_reports(refresh: bool = False, db: Session = Depends(get_db)):
                 "owner": (r.get("owner") or {}).get("name"),
                 "guild": (r.get("guild") or {}).get("name"),
                 "imported": r["code"] in imported,
+                "job": job_status.get(r["code"]),
             }
             for r in data["reports"]
         ],
     }
 
 
-@router.post("/wcl/import/{code}")
-def wcl_import(request: Request, code: str, force: bool = False, db: Session = Depends(get_db)):
-    try:
-        report = ingest_report(code, db, force=force)
-    except Exception as exc:
-        db.rollback()
-        logger.exception("Import of %s failed", code)
-        return JSONResponse({"ok": False, "message": str(exc)}, status_code=400)
-    message = f"Imported “{report.title or code}” ({len(report.fights)} mythic pulls)."
-    flash(request, message, "success")
-    return {"ok": True, "message": message}
+class ImportRequest(BaseModel):
+    logs: list[dict]   # [{"code": ..., "title": ..., "force": bool}]
+
+
+@router.post("/wcl/import")
+def wcl_import(body: ImportRequest):
+    """Queue one or more logs for background import (see app/services/import_queue.py)."""
+    for log in body.logs:
+        import_queue.enqueue(log["code"], log.get("title", ""), bool(log.get("force")))
+    return {"jobs": import_queue.jobs()}
+
+
+@router.get("/wcl/import/status")
+def wcl_import_status():
+    return {"active": import_queue.active(), "jobs": import_queue.jobs()}
+
+
+@router.post("/wcl/import/finish")
+def wcl_import_finish(request: Request):
+    """Called by the UI once the queue is idle: turns the finished jobs into a flash
+    message for the reloaded page and clears them."""
+    finished = import_queue.clear_finished()
+    done = [j for j in finished if j["status"] == "done"]
+    failed = [j for j in finished if j["status"] == "failed"]
+    if done:
+        names = ", ".join(f"“{j['title']}”" for j in done)
+        flash(request, f"Imported {len(done)} log{'s' if len(done) != 1 else ''}: {names}.", "success")
+    for j in failed:
+        flash(request, f"Import of “{j['title']}” failed: {j['message']}", "danger")
+    return {"done": len(done), "failed": len(failed)}

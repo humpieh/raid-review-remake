@@ -80,11 +80,23 @@ def test_reports_filtered_to_configured_guild(mock_cls, client):
     assert data["guild_missing"] == "Nope" and data["reports"] == []
 
 
-def test_import_failure_returns_message(client):
-    with patch("app.routers.wcl.ingest_report", side_effect=ValueError("No mythic boss fights found")):
-        resp = client.post("/wcl/import/AAAAAAAAAAAAAAAA")
-    assert resp.status_code == 400
-    assert resp.json() == {"ok": False, "message": "No mythic boss fights found"}
+def test_import_endpoints_queue_and_summarise(client):
+    from app.services.import_queue import ImportQueue
+    queue = ImportQueue(ingest=lambda *a, **k: None)
+    queue._run = lambda: None   # worker does nothing: inspect what got queued, then fake the results
+    with patch("app.routers.wcl.import_queue", queue), patch.object(queue, "enqueue", wraps=queue.enqueue) as enq:
+        resp = client.post("/wcl/import", json={"logs": [
+            {"code": "A" * 16, "title": "Night A", "force": False},
+            {"code": "B" * 16, "title": "Night B", "force": True},
+        ]})
+        assert [j["status"] for j in resp.json()["jobs"]] == ["queued", "queued"]
+        assert enq.call_args_list[1].args == ("B" * 16, "Night B", True)
+        assert client.get("/wcl/import/status").json()["active"] is True
+
+        queue._jobs["A" * 16].status = "done"
+        queue._jobs["B" * 16].status, queue._jobs["B" * 16].message = "failed", "boom"
+        assert client.post("/wcl/import/finish").json() == {"done": 1, "failed": 1}
+        assert client.get("/wcl/import/status").json() == {"active": False, "jobs": []}
 
 
 def test_login_redirects_to_wcl_with_state(client):

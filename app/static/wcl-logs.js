@@ -1,19 +1,27 @@
-// "Logs" navbar dropdown: lists the signed-in user's Warcraft Logs reports and
-// imports one on click.
+// "Ingest" navbar dropdown: lists the signed-in user's Warcraft Logs reports.
+// Tick one or more and press "Import selected" — they're queued and imported in the
+// background (app/services/import_queue.py). Progress shows per log and on the
+// Ingest tab itself, also after closing the dropdown or changing page; when the
+// queue is done the page reloads with a summary.
 (function () {
   const toggle = document.getElementById('wclLogsToggle');
   if (!toggle) return;
   const body = document.getElementById('wclLogsBody');
+  const footer = document.getElementById('wclLogsFooter');
   const header = document.getElementById('wclLogsHeader');
   const refreshBtn = document.getElementById('wclRefresh');
   const signOutBtn = document.getElementById('wclSignOut');
-  let busy = false;
+  const importBtn = document.getElementById('wclImportSelected');
+  const selectNewBtn = document.getElementById('wclSelectNew');
+  const toggleLabel = toggle.textContent;
+  let pollTimer = null;
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function setMessage(html) {
     body.innerHTML = `<div class="px-3 py-3 small">${html}</div>`;
+    footer.hidden = true;
   }
 
   function renderSignedOut() {
@@ -22,6 +30,16 @@
     setMessage(`<p class="text-muted mb-2">Sign in to see the logs you have access to on Warcraft Logs,
       including unlisted and private guild logs.</p>
       <a class="btn btn-primary btn-sm" href="/auth/wcl/login">Sign in with Warcraft Logs</a>`);
+  }
+
+  function statusHtml(imported, job) {
+    if (job) {
+      if (job.status === 'queued') return '<span class="badge text-bg-secondary">Queued</span>';
+      if (job.status === 'running') return '<span class="spinner-border spinner-border-sm text-primary" title="Importing…"></span>';
+      if (job.status === 'done') return '<span class="badge text-bg-success">Imported ✓</span>';
+      if (job.status === 'failed') return `<span class="badge text-bg-danger" title="${esc(job.message)}">Failed</span>`;
+    }
+    return imported ? '<span class="badge text-bg-success">Imported</span>' : '';
   }
 
   function renderReports(data) {
@@ -38,15 +56,31 @@
         { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
       // With a guild filter the guild name is redundant — show who uploaded it instead.
       const meta = [r.zone, data.guild ? r.owner : (r.guild || r.owner)].filter(Boolean).map(esc).join(' · ');
-      return `<button type="button" class="list-group-item list-group-item-action py-2" data-code="${esc(r.code)}"
-                 data-imported="${r.imported ? 1 : 0}" title="${r.imported ? 'Already imported - click to re-import' : 'Click to import'}">
-        <div class="d-flex justify-content-between align-items-start gap-2">
-          <span class="fw-semibold text-truncate">${esc(r.title)}</span>
-          <span class="wcl-status flex-shrink-0">${r.imported ? '<span class="badge text-bg-success">Imported</span>' : ''}</span>
-        </div>
-        <div class="small text-muted">${esc(date)}${meta ? ' · ' + meta : ''}</div>
-      </button>`;
+      const inQueue = r.job && (r.job.status === 'queued' || r.job.status === 'running');
+      return `<label class="list-group-item list-group-item-action d-flex gap-2 py-2" data-code="${esc(r.code)}"
+                     data-title="${esc(r.title)}" data-imported="${r.imported ? 1 : 0}">
+        <input class="form-check-input flex-shrink-0 mt-1" type="checkbox" ${inQueue ? 'disabled' : ''}>
+        <span class="flex-grow-1 overflow-hidden">
+          <span class="d-flex justify-content-between align-items-start gap-2">
+            <span class="fw-semibold text-truncate">${esc(r.title)}</span>
+            <span class="wcl-status flex-shrink-0">${statusHtml(r.imported, r.job)}</span>
+          </span>
+          <span class="d-block small text-muted">${esc(date)}${meta ? ' · ' + meta : ''}</span>
+          <span class="wcl-error d-block small text-danger">${r.job && r.job.status === 'failed' ? esc(r.job.message) : ''}</span>
+        </span>
+      </label>`;
     }).join('') + '</div>';
+    footer.hidden = false;
+    updateImportButton();
+  }
+
+  function checkboxes() { return [...body.querySelectorAll('label[data-code] input[type=checkbox]')]; }
+  function selectedItems() { return checkboxes().filter((c) => c.checked && !c.disabled).map((c) => c.closest('label')); }
+
+  function updateImportButton() {
+    const n = selectedItems().length;
+    importBtn.disabled = n === 0;
+    importBtn.textContent = n ? `Import selected (${n})` : 'Import selected';
   }
 
   async function load(refresh) {
@@ -61,35 +95,82 @@
     }
   }
 
-  async function importReport(item) {
-    const reimport = item.dataset.imported === '1';
-    if (busy) return;
-    if (reimport && !confirm('This log is already imported. Re-import it (replaces its existing data)?')) return;
-    busy = true;
-    const status = item.querySelector('.wcl-status');
-    status.innerHTML = '<span class="spinner-border spinner-border-sm text-primary"></span>';
-    body.querySelectorAll('button[data-code]').forEach((b) => { b.disabled = true; });
+  async function importSelected() {
+    const items = selectedItems();
+    if (!items.length) return;
+    const reimports = items.filter((i) => i.dataset.imported === '1').length;
+    if (reimports && !confirm(`${reimports} of the selected logs ${reimports === 1 ? 'is' : 'are'} already imported. ` +
+                              'Re-import (replaces their existing data)?')) return;
+    const logs = items.map((i) => ({ code: i.dataset.code, title: i.dataset.title, force: i.dataset.imported === '1' }));
+    importBtn.disabled = true;
     try {
-      const resp = await fetch(`/wcl/import/${encodeURIComponent(item.dataset.code)}?force=${reimport}`, { method: 'POST' });
-      const data = await resp.json();
-      if (!data.ok) throw new Error(data.message);
-      location.reload();   // flash message + fresh data on the current page
+      const resp = await fetch('/wcl/import', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logs }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      applyStatus((await resp.json()).jobs);
+      startPolling();
     } catch (err) {
-      status.innerHTML = `<span class="badge text-bg-danger" title="${esc(err.message)}">Failed</span>`;
-      item.insertAdjacentHTML('beforeend', `<div class="small text-danger mt-1">${esc(err.message)}</div>`);
-      body.querySelectorAll('button[data-code]').forEach((b) => { b.disabled = false; });
-      busy = false;
+      alert(`Could not queue the import: ${err.message}`);
+      updateImportButton();
     }
   }
 
-  toggle.addEventListener('show.bs.dropdown', () => { if (!busy) load(false); });
+  // Reflect queue state in the open list and on the Ingest tab.
+  function applyStatus(jobs) {
+    for (const job of jobs) {
+      const item = body.querySelector(`label[data-code="${CSS.escape(job.code)}"]`);
+      if (!item) continue;
+      item.querySelector('.wcl-status').innerHTML = statusHtml(item.dataset.imported === '1', job);
+      item.querySelector('.wcl-error').textContent = job.status === 'failed' ? job.message : '';
+      const box = item.querySelector('input[type=checkbox]');
+      const inQueue = job.status === 'queued' || job.status === 'running';
+      box.disabled = inQueue;
+      if (inQueue) box.checked = false;
+    }
+    const finished = jobs.filter((j) => j.status === 'done' || j.status === 'failed').length;
+    const active = jobs.length - finished;
+    toggle.innerHTML = active
+      ? `${esc(toggleLabel)} <span class="spinner-border spinner-border-sm ms-1" style="width:.8rem;height:.8rem"></span>
+         <span class="small">${finished}/${jobs.length}</span>`
+      : esc(toggleLabel);
+    updateImportButton();
+  }
+
+  async function poll() {
+    try {
+      const data = await (await fetch('/wcl/import/status')).json();
+      applyStatus(data.jobs);
+      if (!data.active) {
+        stopPolling();
+        if (data.jobs.length) {
+          await fetch('/wcl/import/finish', { method: 'POST' });
+          location.reload();   // summary flash + fresh data
+        }
+      }
+    } catch (err) {
+      /* app restarting or busy — try again next tick */
+    }
+  }
+
+  function startPolling() { if (!pollTimer) pollTimer = setInterval(poll, 1000); }
+  function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
+
+  toggle.addEventListener('show.bs.dropdown', () => load(false));
   refreshBtn.addEventListener('click', () => load(true));
   signOutBtn.addEventListener('click', async () => {
     await fetch('/auth/wcl/logout', { method: 'POST' });
     renderSignedOut();
   });
-  body.addEventListener('click', (e) => {
-    const item = e.target.closest('button[data-code]');
-    if (item) importReport(item);
+  body.addEventListener('change', updateImportButton);
+  importBtn.addEventListener('click', importSelected);
+  selectNewBtn.addEventListener('click', () => {
+    checkboxes().forEach((c) => {
+      if (!c.disabled) c.checked = c.closest('label').dataset.imported !== '1';
+    });
+    updateImportButton();
   });
+
+  // Imports keep running while you browse: pick up progress on every page load.
+  poll().then(() => { if (toggle.querySelector('.spinner-border')) startPolling(); });
 })();
