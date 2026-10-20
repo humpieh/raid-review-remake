@@ -120,6 +120,33 @@ class CastEvent(Base):
     raider = relationship("Raider", back_populates="cast_events")
 
 
+class FightPlayer(Base):
+    """Who took part in a pull (from WCL's friendlyPlayers) — lets pages list players
+    with zero events, and count pulls per player."""
+    __tablename__ = "fight_players"
+
+    id = Column(Integer, primary_key=True)
+    fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False, index=True)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
+
+    __table_args__ = (UniqueConstraint("fight_id", "raider_id", name="uq_fight_player"),)
+
+
+class MechanicEvent(Base):
+    """Raw WCL events for boss mechanics configured in app/mechanics.py (every event,
+    every tick — hits are counted from these at query time, so the counting rule can
+    change without re-ingesting)."""
+    __tablename__ = "mechanic_events"
+
+    id = Column(Integer, primary_key=True)
+    fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False, index=True)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
+    mechanic = Column(String(50), nullable=False)       # Mechanic.key
+    ability_id = Column(Integer, nullable=False)
+    time_ms = Column(BigInteger, nullable=False)        # ms since report start
+    amount = Column(Integer, nullable=True)             # damage taken; null for debuffs
+
+
 class TrackedAbility(Base):
     """Configurable list of ability IDs the ingestion pipeline watches for CastEvents."""
     __tablename__ = "tracked_abilities"

@@ -44,6 +44,12 @@ This uses **Sign in with Warcraft Logs** (OAuth authorization code) so unlisted/
 
 Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_report`).
 
+### Boss mechanics (Mechanics page)
+
+Tracked per boss in `app/mechanics.py` (`BOSS_MECHANICS`): each mechanic is one or more ability IDs read as WCL damage taken or debuff applications. Ingestion stores every matching event in `mechanic_events`, plus who was in each pull (`fight_players`, from WCL `friendlyPlayers`) so players with zero hits are listed. The page counts **hits**: events on a player less than 3 s apart (`HIT_MERGE_MS`) count once, and events after a pull's 2nd death are ignored. New/changed mechanics need a re-import of affected logs.
+
+The Coiled Altar IDs were identified from our own logs (phase timing + targets): Axegrinder 1285017, Sever (P1) 1299684, Gravebound 1297906 + 1308330, Malevolent Resonance debuff 1310744, Blighted Sever (P3) 1307292. WCL numbers the final phase "4" because the ~38 s intermission is phase 3.
+
 ### Import speed
 
 - Independent WCL queries (deaths, casts, heals, buffs) run concurrently; deaths and last-hit damage are queried **one fight at a time, in parallel**. At most 6 requests are in flight (`MAX_CONCURRENT_REQUESTS`); 429/5xx responses are retried.

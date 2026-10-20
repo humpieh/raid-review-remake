@@ -34,9 +34,50 @@
 <div data-ui="mechanics-content">
   {% if selected_boss %}
   <h4 class="mb-3">{{ selected_boss }}</h4>
+  {% if not mechanics %}
   <div class="card">
     <div class="card-body text-muted">No mechanics tracked for {{ selected_boss }} yet.</div>
   </div>
+  {% elif not rows %}
+  <p class="text-muted">No player data for {{ selected_boss }} yet — re-import this tier's logs (Ingest → click an <em>Imported</em> log).</p>
+  {% else %}
+  <div class="table-responsive" data-ui="mechanics-table">
+    <table class="table table-hover align-middle" id="mechanicsTable">
+      <thead class="table-dark">
+        <tr>
+          <th class="sortable" data-col="0">Player <span class="sort-icon">⇅</span></th>
+          <th class="sortable text-center" data-col="1">Pulls <span class="sort-icon">⇅</span></th>
+          {% for m in mechanics %}
+          <th class="sortable text-center" data-col="{{ loop.index + 1 }}" title="{{ m.note }}">{{ m.label }} <span class="sort-icon">⇅</span></th>
+          {% endfor %}
+          <th class="sortable text-center" data-col="{{ mechanics|length + 2 }}">Total <span class="sort-icon">⇅</span></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+      <tr>
+        <td data-sort="{{ row.raider.name }}">
+          <a href="/raiders/{{ row.raider.id }}" class="fw-semibold text-decoration-none">{{ row.raider.name }}</a>
+          {% if row.raider.class_name %}<span class="text-muted small ms-1">{{ row.raider.class_name }}</span>{% endif %}
+        </td>
+        <td class="text-center" data-sort="{{ row.pulls }}">{{ row.pulls }}</td>
+        {% for m in mechanics %}
+        {% set n = row.counts[m.key] %}
+        <td class="text-center" data-sort="{{ n }}">
+          <span class="badge {% if n == 0 %}bg-success{% elif n < 3 %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ n }}</span>
+        </td>
+        {% endfor %}
+        <td class="text-center fw-semibold" data-sort="{{ row.total }}">{{ row.total }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <small class="text-muted">
+    Hits per player across all {{ selected_boss }} pulls this tier. Repeated hits within 3 s count once;
+    anything after a pull's 2nd death is ignored. Hover a column header for details. Click a header to sort.
+  </small>
+  {% endif %}
   {% else %}
   <p class="text-muted">Pick a boss above.</p>
   {% endif %}
@@ -77,6 +118,31 @@
     if (!params.get('boss') && saved && picker.querySelector('button[data-boss="' + CSS.escape(saved) + '"]')) {
       go(tierFilter ? tierFilter.value : '', saved);
     }
+  }
+
+  // Column sort
+  var table = document.getElementById('mechanicsTable');
+  if (table) {
+    var sortCol = null, sortAsc = true;
+    table.querySelectorAll('th.sortable').forEach(function (th) {
+      th.style.cursor = 'pointer';
+      th.addEventListener('click', function () {
+        var col = parseInt(th.dataset.col);
+        sortAsc = !(sortCol === col && sortAsc);
+        sortCol = col;
+        var tbody = table.tBodies[0];
+        var rows = Array.from(tbody.rows);
+        rows.sort(function (a, b) {
+          var va = a.cells[col].dataset.sort, vb = b.cells[col].dataset.sort;
+          var na = parseFloat(va), nb = parseFloat(vb);
+          var cmp = (!isNaN(na) && !isNaN(nb)) ? na - nb : va.localeCompare(vb);
+          return sortAsc ? cmp : -cmp;
+        });
+        rows.forEach(function (r) { tbody.appendChild(r); });
+        table.querySelectorAll('.sort-icon').forEach(function (el) { el.textContent = '⇅'; });
+        th.querySelector('.sort-icon').textContent = sortAsc ? '↑' : '↓';
+      });
+    });
   }
 })();
 </script>

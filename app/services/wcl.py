@@ -83,6 +83,7 @@ query GetReport($code: String!) {
         startTime
         endTime
         difficulty
+        friendlyPlayers
       }
       masterData {
         actors {
@@ -167,6 +168,26 @@ query GetDamageTaken($code: String!, $fightIds: [Int]!, $filter: String!, $start
       events(
         fightIDs: $fightIds
         dataType: DamageTaken
+        filterExpression: $filter
+        limit: 10000
+        startTime: $startTime
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
+GET_DEBUFFS_QUERY = """
+query GetDebuffs($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: Float) {
+  reportData {
+    report(code: $code) {
+      events(
+        fightIDs: $fightIds
+        dataType: Debuffs
+        hostilityType: Friendlies
         filterExpression: $filter
         limit: 10000
         startTime: $startTime
@@ -362,6 +383,21 @@ class WCLClient:
             quoted = ", ".join('"{}"'.format(n.replace('"', '\\"')) for n in names)
             variables_by_fight[fid] = {"code": code, "fightIds": [fid], "filter": f"target.name in ({quoted})"}
         return self._paged_events_per_fight(GET_DAMAGE_TAKEN_QUERY, variables_by_fight)
+
+    def fetch_damage_taken_by_ability(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
+        """DamageTaken events for the given ability IDs (boss mechanics), one query per
+        fight in parallel — ticking mechanics can produce many events per pull."""
+        filter_expr = f"ability.id IN ({', '.join(str(i) for i in ability_ids)})"
+        return self._paged_events_per_fight(GET_DAMAGE_TAKEN_QUERY, {
+            fid: {"code": code, "fightIds": [fid], "filter": filter_expr} for fid in fight_ids
+        })
+
+    def fetch_debuff_applications(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
+        """applydebuff events on players for the given ability IDs, one query per fight in parallel."""
+        filter_expr = f"type = 'applydebuff' AND ability.id IN ({', '.join(str(i) for i in ability_ids)})"
+        return self._paged_events_per_fight(GET_DEBUFFS_QUERY, {
+            fid: {"code": code, "fightIds": [fid], "filter": filter_expr} for fid in fight_ids
+        })
 
     def fetch_all_heals(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """Fetches healing events for the given ability IDs (used for HP pots / healthstones)."""

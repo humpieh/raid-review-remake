@@ -1,0 +1,97 @@
+"""Boss mechanics: hit counting, ingestion of mechanic events/participants, page rows."""
+import copy
+import json
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import patch
+
+from app.mechanics import HIT_MERGE_MS, Mechanic, count_hits
+from app.models import Death, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier
+from app.routers.mechanics import _mechanic_rows
+from app.services.ingestion import run_ingestion
+
+FIXTURES = json.loads((Path(__file__).parent / "fixtures" / "sample_report.json").read_text())
+TEST_MECHANICS = {"Gnarlroot": [
+    Mechanic("slam", "Slam", "", (("damage", 111),)),
+    Mechanic("mark", "Mark", "", (("debuff", 222),)),
+]}
+
+
+def test_count_hits_merges_ticks():
+    assert count_hits([]) == 0
+    assert count_hits([1000]) == 1
+    # ticks every 500ms while standing in it -> one hit, however long
+    assert count_hits(list(range(0, 10_000, 500))) == 1
+    # separate hits further apart than the merge window
+    assert count_hits([0, HIT_MERGE_MS, 2 * HIT_MERGE_MS + 1]) == 3
+
+
+@patch("app.mechanics.BOSS_MECHANICS", TEST_MECHANICS)            # used by mechanic_for
+@patch("app.services.ingestion.BOSS_MECHANICS", TEST_MECHANICS)
+@patch("app.services.ingestion.WCLClient")
+def test_ingestion_stores_participants_and_mechanic_events(mock_cls, db):
+    report = copy.deepcopy(FIXTURES["report_metadata"])
+    for f in report["reportData"]["report"]["fights"]:
+        f["friendlyPlayers"] = [1, 2, 3, 4, 5]          # 5 is the NPC boss -> ignored
+    wcl = mock_cls.return_value
+    wcl.fetch_report.return_value = report
+    wcl.fetch_all_deaths.return_value = []
+    wcl.fetch_all_casts.return_value = []
+    wcl.fetch_damage_taken_by_ability.return_value = [
+        {"fight": 1, "targetID": 3, "abilityGameID": 111, "timestamp": 5000, "amount": 900, "type": "damage"},
+        {"fight": 1, "targetID": 5, "abilityGameID": 111, "timestamp": 5000, "amount": 900, "type": "damage"},  # NPC
+        {"fight": 2, "targetID": 1, "abilityGameID": 999, "timestamp": 6000, "amount": 1, "type": "damage"},    # untracked
+    ]
+    wcl.fetch_debuff_applications.return_value = [
+        {"fight": 2, "targetID": 4, "abilityGameID": 222, "timestamp": 7000, "type": "applydebuff"},
+    ]
+
+    run_ingestion("ABCDEFGH12345678", db)
+
+    assert db.query(FightPlayer).count() == 3 * 4      # 3 pulls x 4 players
+    events = {(e.mechanic, db.get(Raider, e.raider_id).name, e.amount) for e in db.query(MechanicEvent)}
+    assert events == {("slam", "Dpsmax", 900), ("mark", "Moredps", None)}
+    wcl.fetch_damage_taken_by_ability.assert_called_once()
+    assert wcl.fetch_damage_taken_by_ability.call_args.args[2] == [111]
+
+
+def test_page_rows_count_hits_apply_cutoff_and_include_zero_players(db):
+    tier = Tier(name="Zone", wcl_zone_id=1, is_current=True)
+    db.add(tier)
+    db.flush()
+    rep = Report(wcl_code="A" * 16, tier_id=tier.id, report_date=datetime(2026, 10, 1), ingested_at=datetime.utcnow())
+    db.add(rep)
+    db.flush()
+    f1 = Fight(report_id=rep.id, wcl_fight_id=1, boss_name="Gnarlroot")
+    f2 = Fight(report_id=rep.id, wcl_fight_id=2, boss_name="Gnarlroot")
+    alice, bob, carl, hidden = (Raider(name=n) for n in ("Alice", "Bob", "Carl", "Hidden"))
+    hidden.is_active = False
+    db.add_all([f1, f2, alice, bob, carl, hidden])
+    db.flush()
+    for f in (f1, f2):
+        for r in (alice, bob, carl, hidden):
+            db.add(FightPlayer(fight_id=f.id, raider_id=r.id))
+    # pull 2: second death at t=10_000 -> later events ignored
+    db.add_all([Death(fight_id=f2.id, raider_id=carl.id, report_code=rep.wcl_code, death_order=o, time_ms=t)
+                for o, t in ((1, 9_000), (2, 10_000))])
+    ev = lambda f, r, m, t: MechanicEvent(fight_id=f.id, raider_id=r.id, mechanic=m, ability_id=1, time_ms=t)
+    db.add_all([
+        ev(f1, alice, "slam", 1000), ev(f1, alice, "slam", 1500),   # ticks -> 1 hit
+        ev(f1, alice, "slam", 9000),                                # separate hit
+        ev(f2, alice, "slam", 9500),                                # pull 2, before cutoff
+        ev(f2, alice, "slam", 20_000),                              # after 2nd death -> ignored
+        ev(f1, bob, "mark", 2000),
+        ev(f1, hidden, "mark", 2000),
+    ])
+    db.commit()
+
+    with patch("app.routers.mechanics.BOSS_MECHANICS", TEST_MECHANICS):
+        rows = _mechanic_rows(db, tier.id, "Gnarlroot")
+
+    table = {r["raider"].name: (r["pulls"], r["counts"], r["total"]) for r in rows}
+    assert table == {
+        "Alice": (2, {"slam": 3, "mark": 0}, 3),
+        "Bob": (2, {"slam": 0, "mark": 1}, 1),
+        "Carl": (2, {"slam": 0, "mark": 0}, 0),      # zero hits still listed
+    }                                                # hidden raider excluded
+    assert [r["raider"].name for r in rows] == ["Alice", "Bob", "Carl"]

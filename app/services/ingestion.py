@@ -6,10 +6,13 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
+from app.mechanics import BOSS_MECHANICS, mechanic_for
 from app.models import (
     CastEvent,
     Death,
     Fight,
+    FightPlayer,
+    MechanicEvent,
     Raider,
     RaiderStatus,
     Report,
@@ -87,6 +90,8 @@ def _delete_report(code: str, db: Session) -> None:
         return
     fight_ids = [f.id for f in db.query(Fight.id).filter(Fight.report_id == report.id).all()]
     if fight_ids:
+        db.query(MechanicEvent).filter(MechanicEvent.fight_id.in_(fight_ids)).delete(synchronize_session=False)
+        db.query(FightPlayer).filter(FightPlayer.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(CastEvent).filter(CastEvent.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(Death).filter(Death.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(Fight).filter(Fight.report_id == report.id).delete(synchronize_session=False)
@@ -203,6 +208,16 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
         heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, heal_ids) if heal_ids else None
         cast_heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, cast_ids) if cast_ids else None
         buffs_job = pool.submit(wcl.fetch_all_buffs, code, fight_ids, buff_ids) if buff_ids else None
+        # Boss mechanics (app/mechanics.py) — only for bosses in this report that have any.
+        mechanic_jobs = []   # (kind, future)
+        for boss, mechanics in BOSS_MECHANICS.items():
+            boss_fight_ids = [fid for fid, f in fight_map.items() if f.boss_name == boss]
+            if not boss_fight_ids:
+                continue
+            for kind, fetch in (("damage", wcl.fetch_damage_taken_by_ability), ("debuff", wcl.fetch_debuff_applications)):
+                ids = sorted({aid for m in mechanics for k, aid in m.sources if k == kind})
+                if ids:
+                    mechanic_jobs.append((kind, pool.submit(fetch, code, boss_fight_ids, ids)))
 
     # --- 6. Raider cache — load existing raiders once, create new ones in batch ---
     existing_raiders = db.query(Raider).all()
@@ -454,6 +469,42 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
                     event_rows.append(row)
 
         db.add_all(event_rows)
+
+    # --- 9. Participants per pull (so pages can show players with zero events) ---
+    for f in mythic_fights:
+        seen: set[int] = set()
+        for actor_id in f.get("friendlyPlayers") or []:
+            actor = actors.get(actor_id, {})
+            if actor.get("type") != "Player":
+                continue
+            raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
+            if raider and raider.id not in seen:
+                seen.add(raider.id)
+                db.add(FightPlayer(fight_id=fight_map[f["id"]].id, raider_id=raider.id))
+
+    # --- 10. Boss mechanic events (all of them; hits are counted at query time) ---
+    mechanic_rows = []
+    for kind, job in mechanic_jobs:
+        for ev in job.result():
+            fight = fight_map.get(ev.get("fight"))
+            if not fight:
+                continue
+            mechanic = mechanic_for(fight.boss_name, kind, ev.get("abilityGameID"))
+            actor = actors.get(ev.get("targetID"), {})
+            if not mechanic or actor.get("type") != "Player":
+                continue
+            raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
+            if not raider:
+                continue
+            mechanic_rows.append(MechanicEvent(
+                fight_id=fight.id,
+                raider_id=raider.id,
+                mechanic=mechanic.key,
+                ability_id=ev["abilityGameID"],
+                time_ms=ev["timestamp"],
+                amount=ev.get("amount") if kind == "damage" else None,
+            ))
+    db.add_all(mechanic_rows)
 
     db.commit()
     return report
