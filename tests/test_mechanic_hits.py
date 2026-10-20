@@ -95,3 +95,25 @@ def test_page_rows_count_hits_apply_cutoff_and_include_zero_players(db):
         "Carl": (2, {"slam": 0, "mark": 0}, 0),      # zero hits still listed
     }                                                # hidden raider excluded
     assert [r["raider"].name for r in rows] == ["Alice", "Bob", "Carl"]
+
+
+def test_excluded_role_is_not_counted(db):
+    tier = Tier(name="Zone", wcl_zone_id=1, is_current=True)
+    db.add(tier)
+    db.flush()
+    rep = Report(wcl_code="A" * 16, tier_id=tier.id, report_date=datetime(2026, 10, 1), ingested_at=datetime.utcnow())
+    db.add(rep)
+    db.flush()
+    fight = Fight(report_id=rep.id, wcl_fight_id=1, boss_name="Gnarlroot")
+    tank, dps = Raider(name="Tanky", role="tank"), Raider(name="Dps", role="dps")
+    db.add_all([fight, tank, dps])
+    db.flush()
+    db.add_all([FightPlayer(fight_id=fight.id, raider_id=r.id) for r in (tank, dps)])
+    db.add_all([MechanicEvent(fight_id=fight.id, raider_id=r.id, mechanic="slam", ability_id=1, time_ms=1000)
+                for r in (tank, dps)])
+    db.commit()
+
+    mechanics = {"Gnarlroot": [Mechanic("slam", "Slam", "", (("damage", 111),), exclude_roles=("tank",))]}
+    with patch("app.routers.mechanics.BOSS_MECHANICS", mechanics):
+        rows = {r["raider"].name: (r["counts"]["slam"], r["total"]) for r in _mechanic_rows(db, tier.id, "Gnarlroot")}
+    assert rows == {"Tanky": (None, 0), "Dps": (1, 1)}

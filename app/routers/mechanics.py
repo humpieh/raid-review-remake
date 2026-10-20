@@ -47,8 +47,10 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str) -> list[dict]:
     mechanics = BOSS_MECHANICS.get(boss, [])
     rows = []
     for r in raiders:
-        counts = {m.key: hits.get((r.id, m.key), 0) for m in mechanics}
-        rows.append({"raider": r, "pulls": pulls.get(r.id, 0), "counts": counts, "total": sum(counts.values())})
+        # None = not counted for this player's role (shown as "—", left out of the total)
+        counts = {m.key: None if r.role in m.exclude_roles else hits.get((r.id, m.key), 0) for m in mechanics}
+        rows.append({"raider": r, "pulls": pulls.get(r.id, 0), "counts": counts,
+                     "total": sum(n for n in counts.values() if n is not None)})
     rows.sort(key=lambda row: (-row["total"], row["raider"].name))
     return rows
 

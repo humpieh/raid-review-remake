@@ -63,9 +63,13 @@
         <td class="text-center" data-sort="{{ row.pulls }}">{{ row.pulls }}</td>
         {% for m in mechanics %}
         {% set n = row.counts[m.key] %}
+        {% if n is none %}
+        <td class="text-center text-muted" data-sort="-1" title="Not counted for {{ row.raider.role }}s">—</td>
+        {% else %}
         <td class="text-center" data-sort="{{ n }}">
           <span class="badge {% if n == 0 %}bg-success{% elif n < 3 %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ n }}</span>
         </td>
+        {% endif %}
         {% endfor %}
         <td class="text-center fw-semibold" data-sort="{{ row.total }}">{{ row.total }}</td>
       </tr>

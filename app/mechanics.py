@@ -16,21 +16,22 @@ class Mechanic:
     label: str               # column header
     note: str                # tooltip: phase / what counts as a hit
     sources: tuple = field(default_factory=tuple)   # ((kind, ability_id), ...)
+    exclude_roles: tuple = ()  # roles expected to take it (e.g. tanks soaking a frontal) — not counted
 
 
 BOSS_MECHANICS: dict[str, list[Mechanic]] = {
     "The Coiled Altar": [
         Mechanic("axe-grinder", "Axe Grinder", "P1 — hit by a roaming axe (Axegrinder)",
                  (("damage", 1285017),)),
-        Mechanic("sever-p1", "Sever (P1)", "P1 — hit by the frontal Sever",
-                 (("damage", 1299684),)),
+        Mechanic("sever-p1", "Sever (P1)", "P1 — hit by the frontal Sever (tanks not counted)",
+                 (("damage", 1299684),), exclude_roles=("tank",)),
         Mechanic("gravebound", "Gravebound", "P2 onwards — took Gravebound damage",
                  (("damage", 1297906), ("damage", 1308330))),
         Mechanic("malevolent-resonance", "Malevolent Resonance",
                  "P2 onwards — got the debuff from your ghost touching another player's ghost",
                  (("debuff", 1310744),)),
-        Mechanic("sever-p3", "Sever (P3)", "P3 — hit by the frontal Blighted Sever",
-                 (("damage", 1307292),)),
+        Mechanic("sever-p3", "Sever (P3)", "P3 — hit by the frontal Blighted Sever (tanks not counted)",
+                 (("damage", 1307292),), exclude_roles=("tank",)),
     ],
 }
 
