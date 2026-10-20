@@ -27,9 +27,13 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
     cutoff = dict(db.query(Death.fight_id, Death.time_ms)
                   .filter(Death.fight_id.in_(fight_ids), Death.death_order == 2).all())
 
-    pulls = dict(db.query(FightPlayer.raider_id, func.count(FightPlayer.fight_id))
-                 .filter(FightPlayer.fight_id.in_(fight_ids))
-                 .group_by(FightPlayer.raider_id).all())
+    # Who played which role in each pull (players swap roles between nights).
+    pull_role: dict[tuple, Optional[str]] = {}
+    pulls: dict[int, int] = {}
+    for raider_id, fight_id, role in (db.query(FightPlayer.raider_id, FightPlayer.fight_id, FightPlayer.role)
+                                      .filter(FightPlayer.fight_id.in_(fight_ids)).all()):
+        pull_role[(raider_id, fight_id)] = role
+        pulls[raider_id] = pulls.get(raider_id, 0) + 1
 
     times: dict[tuple, list[int]] = {}   # (raider, mechanic, fight) -> event times
     for raider_id, mechanic, fight_id, t in (
@@ -38,17 +42,36 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
     ):
         if t <= cutoff.get(fight_id, float("inf")):
             times.setdefault((raider_id, mechanic, fight_id), []).append(t)
-    hits: dict[tuple, int] = {}
-    for (raider_id, mechanic, _), ts in times.items():
-        hits[(raider_id, mechanic)] = hits.get((raider_id, mechanic), 0) + count_hits(ts)
 
-    raider_ids = set(pulls) | {rid for rid, _ in hits}
+    raider_ids = set(pulls) | {rid for rid, _, _ in times}
     raiders = db.query(Raider).filter(Raider.id.in_(raider_ids), Raider.is_active == True).all()
+    main_role = {r.id: r.role for r in raiders}
     mechanics = BOSS_MECHANICS.get(boss, [])
+    by_key = {m.key: m for m in mechanics}
+
+    def role_in(raider_id: int, fight_id: int):
+        return pull_role.get((raider_id, fight_id)) or main_role.get(raider_id)
+
+    # A mechanic only counts in pulls where the player's role there isn't excluded
+    # (e.g. Sever for whoever tanked that pull).
+    hits: dict[tuple, int] = {}
+    for (raider_id, mechanic, fight_id), ts in times.items():
+        m = by_key.get(mechanic)
+        if m and role_in(raider_id, fight_id) not in m.exclude_roles:
+            hits[(raider_id, mechanic)] = hits.get((raider_id, mechanic), 0) + count_hits(ts)
+    fights_by_raider: dict[int, list[int]] = {}
+    for raider_id, fight_id in pull_role:
+        fights_by_raider.setdefault(raider_id, []).append(fight_id)
+
     rows = []
     for r in raiders:
-        # None = not counted for this player's role (shown as "—", left out of the total)
-        counts = {m.key: None if r.role in m.exclude_roles else hits.get((r.id, m.key), 0) for m in mechanics}
+        counts = {}
+        for m in mechanics:
+            their_fights = fights_by_raider.get(r.id)
+            eligible = (any(role_in(r.id, f) not in m.exclude_roles for f in their_fights)
+                        if their_fights else r.role not in m.exclude_roles)
+            # None = excluded role in every pull they played (shown as "—", left out of the total)
+            counts[m.key] = hits.get((r.id, m.key), 0) if eligible else None
         rows.append({"raider": r, "pulls": pulls.get(r.id, 0), "counts": counts,
                      "total": sum(n for n in counts.values() if n is not None)})
     rows.sort(key=lambda row: (-row["total"], row["raider"].name))

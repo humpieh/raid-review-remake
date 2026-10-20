@@ -205,6 +205,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
     with ThreadPoolExecutor(max_workers=5) as pool:
         deaths_job = pool.submit(wcl.fetch_all_deaths, code, fight_ids)
         overkill_job = pool.submit(wcl.fetch_overkill_hits, code, fight_ids)
+        roles_job = pool.submit(wcl.fetch_player_roles, code, fight_ids)
         casts_job = pool.submit(wcl.fetch_all_casts, code, fight_ids, cast_ids) if cast_ids else None
         heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, heal_ids) if heal_ids else None
         cast_heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, cast_ids) if cast_ids else None
@@ -492,17 +493,22 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
 
         db.add_all(event_rows)
 
-    # --- 9. Participants per pull (so pages can show players with zero events) ---
+    # --- 9. Participants per pull, with the role/spec they played in that pull ---
+    roles_by_fight = roles_job.result()
+    if not isinstance(roles_by_fight, dict):   # defensive: e.g. a mocked client in tests
+        roles_by_fight = {}
     for f in mythic_fights:
         seen: set[int] = set()
-        for actor_id in f.get("friendlyPlayers") or []:
+        roles = roles_by_fight.get(f["id"], {})
+        for actor_id in (f.get("friendlyPlayers") or []) + [a for a in roles if a not in (f.get("friendlyPlayers") or [])]:
             actor = actors.get(actor_id, {})
             if actor.get("type") != "Player":
                 continue
             raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
             if raider and raider.id not in seen:
                 seen.add(raider.id)
-                db.add(FightPlayer(fight_id=fight_map[f["id"]].id, raider_id=raider.id))
+                role, spec = roles.get(actor_id, (None, None))
+                db.add(FightPlayer(fight_id=fight_map[f["id"]].id, raider_id=raider.id, role=role, spec=spec))
 
     # --- 10. Boss mechanic events (all of them; hits are counted at query time) ---
     mechanic_rows = []

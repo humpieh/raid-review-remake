@@ -128,6 +128,10 @@ class FightPlayer(Base):
     id = Column(Integer, primary_key=True)
     fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False, index=True)
     raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
+    # Role/spec in *this* pull (WCL playerDetails) — players swap, e.g. a Balance druid
+    # tanking as Guardian for one night. Null if WCL didn't say; fall back to Raider.role.
+    role = Column(String(20), nullable=True)
+    spec = Column(String(50), nullable=True)
 
     __table_args__ = (UniqueConstraint("fight_id", "raider_id", name="uq_fight_player"),)
 

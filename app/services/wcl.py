@@ -142,6 +142,16 @@ query GetPlayerDeaths($code: String!, $fightIds: [Int]!, $startTime: Float) {
 }
 """
 
+GET_PLAYER_DETAILS_QUERY = """
+query GetPlayerDetails($code: String!, $fightIds: [Int]!) {
+  reportData {
+    report(code: $code) {
+      playerDetails(fightIDs: $fightIds)
+    }
+  }
+}
+"""
+
 GET_HEALS_QUERY = """
 query GetHeals($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: Float) {
   reportData {
@@ -413,6 +423,23 @@ class WCLClient:
             quoted = ", ".join('"{}"'.format(n.replace('"', '\\"')) for n in names)
             variables_by_fight[fid] = {"code": code, "fightIds": [fid], "filter": f"target.name in ({quoted})"}
         return self._paged_events_per_fight(GET_DAMAGE_TAKEN_QUERY, variables_by_fight)
+
+    def fetch_player_roles(self, code: str, fight_ids: List[int]) -> dict:
+        """{fight_id: {actor_id: (role, spec)}} — who tanked/healed/DPSed in each pull,
+        per WCL playerDetails. One query per fight (a multi-fight query merges roles)."""
+        _ROLES = {"tanks": "tank", "healers": "healer", "dps": "dps"}
+
+        def one(fid):
+            data = self.query(GET_PLAYER_DETAILS_QUERY, {"code": code, "fightIds": [fid]}, cache_report=code)
+            details = (data["reportData"]["report"]["playerDetails"] or {}).get("data", {}).get("playerDetails", {})
+            return fid, {
+                p["id"]: (_ROLES[group], ((p.get("specs") or [{}])[0] or {}).get("spec"))
+                for group, players in details.items() if group in _ROLES
+                for p in players
+            }
+
+        with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_REQUESTS) as pool:
+            return dict(pool.map(one, fight_ids))
 
     def fetch_damage_taken_by_ability(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """DamageTaken events for the given ability IDs (boss mechanics), one query per
