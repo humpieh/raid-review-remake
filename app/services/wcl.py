@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 WCL_TOKEN_URL = "https://www.warcraftlogs.com/oauth/token"
 WCL_API_URL = "https://www.warcraftlogs.com/api/v2/client"
+WCL_USER_API_URL = "https://www.warcraftlogs.com/api/v2/user"
 
 TOKEN_TIMEOUT = 30
 QUERY_TIMEOUT = 120
@@ -177,14 +178,51 @@ query GetBuffs($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: 
 """
 
 
+GET_CURRENT_USER_QUERY = """
+query {
+  userData {
+    currentUser {
+      id
+      name
+      guilds { id name server { name region { slug } } }
+    }
+  }
+}
+"""
+
+LIST_REPORTS_QUERY = """
+query ListReports($userID: Int, $guildID: Int, $limit: Int) {
+  reportData {
+    reports(userID: $userID, guildID: $guildID, limit: $limit) {
+      data {
+        code
+        title
+        startTime
+        endTime
+        visibility
+        zone { name }
+        owner { name }
+        guild { name }
+      }
+    }
+  }
+}
+"""
+
+
 class WCLClient:
-    def __init__(self, client_id: str, client_secret: str):
+    def __init__(self, client_id: str, client_secret: str, user_token: Optional[str] = None):
+        """With `user_token` (from Sign in with Warcraft Logs) queries go to the user
+        API and see everything the user can, including unlisted/private reports."""
         self.client_id = client_id
         self.client_secret = client_secret
+        self._user_token = user_token
         self._token: Optional[str] = None
         self._token_expires: Optional[datetime] = None
 
     def _get_token(self) -> str:
+        if self._user_token:
+            return self._user_token
         if self._token and self._token_expires and datetime.utcnow() < self._token_expires:
             return self._token
         resp = _post_with_retry(
@@ -202,7 +240,7 @@ class WCLClient:
     def query(self, gql: str, variables: Optional[dict] = None) -> dict:
         token = self._get_token()
         resp = _post_with_retry(
-            WCL_API_URL,
+            WCL_USER_API_URL if self._user_token else WCL_API_URL,
             json={"query": gql, "variables": variables or {}},
             headers={"Authorization": f"Bearer {token}"},
             timeout=QUERY_TIMEOUT,
@@ -215,6 +253,15 @@ class WCLClient:
 
     def fetch_report(self, code: str) -> dict:
         return self.query(GET_REPORT_QUERY, {"code": code})
+
+    def fetch_current_user(self) -> dict:
+        """The signed-in user and their guilds (user API only)."""
+        return self.query(GET_CURRENT_USER_QUERY)["userData"]["currentUser"]
+
+    def fetch_reports(self, user_id: Optional[int] = None, guild_id: Optional[int] = None, limit: int = 25) -> List[dict]:
+        """Most recent reports for a user's personal logs or a guild, newest first."""
+        data = self.query(LIST_REPORTS_QUERY, {"userID": user_id, "guildID": guild_id, "limit": limit})
+        return data["reportData"]["reports"]["data"]
 
     def fetch_all_deaths(self, code: str, fight_ids: List[int]) -> List[dict]:
         """Fetches all death events across the given fights, handling WCL pagination."""

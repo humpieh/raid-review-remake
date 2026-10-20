@@ -21,6 +21,7 @@ from app.models import (
     Tier,
     TrackedAbility,
 )
+from app.services import wcl_auth
 from app.services.wcl import WCLClient
 from app.config import settings
 
@@ -118,7 +119,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
         else:
             raise ValueError(f"Report {code} has already been ingested.")
 
-    wcl = WCLClient(settings.wcl_client_id, settings.wcl_client_secret)
+    wcl = WCLClient(settings.wcl_client_id, settings.wcl_client_secret, user_token=wcl_auth.get_user_token())
 
     # --- 1. Fetch report metadata ---
     data = wcl.fetch_report(code)
@@ -450,6 +451,15 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
     return report
 
 
+def ingest_report(report_url: str, db: Session, force: bool = False) -> Report:
+    """Ingest a report and make its tier the current one."""
+    report = run_ingestion(report_url, db, force=force)
+    db.query(Tier).update({"is_current": False})
+    db.query(Tier).filter(Tier.id == report.tier_id).update({"is_current": True})
+    db.commit()
+    return report
+
+
 # ---------- Routes ----------
 
 @router.post("/ingest/clear-all")
@@ -482,11 +492,7 @@ def ingest_submit(
     db: Session = Depends(get_db),
 ):
     try:
-        report = run_ingestion(report_url, db, force=bool(force))
-        # Auto-promote the ingested report's tier to current
-        db.query(Tier).update({"is_current": False})
-        db.query(Tier).filter(Tier.id == report.tier_id).update({"is_current": True})
-        db.commit()
+        report = ingest_report(report_url, db, force=bool(force))
         flash(request, f"Report {report.wcl_code} ingested successfully.", "success")
     except Exception as exc:
         flash(request, f"Ingestion failed: {exc}", "danger")

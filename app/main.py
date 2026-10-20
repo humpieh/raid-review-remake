@@ -10,7 +10,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.config import APP_DIR, PROJECT_DIR, settings
 from app.database import SessionLocal
 from app.models import TrackedAbility
-from app.routers import dashboard, guide, ingest, raiders, tools
+from app.routers import dashboard, guide, ingest, raiders, tools, wcl
 
 # Ability IDs sourced from the guild's tracker spec.
 # category: defensive_cd — personal defensive cooldowns
@@ -130,3 +130,4 @@ app.include_router(ingest.router)
 app.include_router(raiders.router)
 app.include_router(tools.router)
 app.include_router(guide.router)
+app.include_router(wcl.router)
