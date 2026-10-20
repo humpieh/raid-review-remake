@@ -59,9 +59,21 @@ def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[
                         else "bg-warning" if rank < yellow_cutoff else "bg-success")
 
     per_pull = lambda counts: {rid: counts.get(rid, 0) / n for rid, n in pulls.items() if n}
+
+    # Headline numbers for the tiles above the table.
+    fights = scoped(db.query(Fight.id, Fight.boss_name, Fight.is_kill, func.date(Report.report_date)).join(Report)).all()
+    bosses = {b for _, b, _, _ in fights}
+    killed = {b for _, b, k, _ in fights if k}
+    total_wipe_pulls = sum(wipe_pulls.values())
+    summary = {
+        "nights": len({n for _, _, _, n in fights}),
+        "pulls": len(fights),
+        "killed": f"{len(killed)}/{len(bosses)}",
+        "raid_death_rate": f"{sum(deaths.values()) / total_wipe_pulls:.2f}" if total_wipe_pulls else "—",
+    }
     return {"deaths": deaths, "defs": defs, "pots": pots, "pulls": pulls, "wipe_pulls": wipe_pulls,
             "death_rate": death_rate, "def_rate": per_pull(defs), "pot_rate": per_pull(pots),
-            "death_colors": colors}
+            "death_colors": colors, "summary": summary}
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -164,7 +176,8 @@ def dashboard_stats(
 
     stats = _roster_stats(db, tier, night, boss)
     return JSONResponse({
-        "stats": {key: {str(k): v for k, v in values.items()} for key, values in stats.items()},
+        "stats": {key: ({str(k): v for k, v in values.items()} if key != "summary" else values)
+                  for key, values in stats.items()},
         "boss_names": boss_names,
     })
 

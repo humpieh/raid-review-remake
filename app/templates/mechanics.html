@@ -47,10 +47,7 @@
       <tbody>
       {% for row in s.rows %}
       <tr>
-        <td data-sort="{{ row.raider.name }}">
-          {{ ui.role_icon(row.raider.role) }}
-          <span class="ms-1">{{ ui.player(row.raider.id, row.raider.name, row.raider.class_name) }}</span>
-        </td>
+        <td data-sort="{{ row.raider.name }}" class="text-nowrap">{{ ui.player(row.raider.id, row.raider.name, row.raider.class_name) }}</td>
         <td class="text-center" data-sort="{{ row.pulls }}">{{ row.pulls }}</td>
         {% for m in s.mechanics %}
         {% set n = row.counts[m.key] %}

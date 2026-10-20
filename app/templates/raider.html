@@ -4,25 +4,35 @@
 {% import "_ui.html" as ui %}
 
 {% block content %}
-<div class="rr-page-header">
-  <div class="d-flex align-items-center gap-3">
-    {% if raider.role in ('tank', 'healer', 'dps') %}
-    <img src="/static/role-{{ raider.role }}.jpg" alt="{{ raider.role }}" class="rr-avatar">
-    {% endif %}
-    <div>
-      <h1 class="rr-page-title cls-{{ raider.class_name|class_slug }}">{{ raider.name }}</h1>
-      <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
-        <span class="rr-chip">{{ raider.class_name or "Unknown class" }}{% if raider.spec_name %} · {{ raider.spec_name }}{% endif %}</span>
-        {% if raider.role %}<span class="rr-chip">{{ raider.role|capitalize }}</span>{% endif %}
-        <button class="btn btn-sm btn-link p-0 ms-1" data-bs-toggle="modal" data-bs-target="#editRaiderModal">Edit role / spec</button>
-        {% if raider.is_active %}
-        <form method="post" action="/raiders/{{ raider.id }}/hide" class="m-0">
-          <button type="submit" class="btn btn-sm btn-link p-0 text-muted">Hide from dashboard</button>
-        </form>
-        {% endif %}
-      </div>
+<div class="rr-hero">
+  <span class="rr-hero-accent cls-{{ raider.class_name|class_slug }}"></span>
+  {{ ui.role_icon(raider.role, "lg") }}
+  <div>
+    {# rr-page-title: the page-reference widget reads the heading from it #}
+    <h1 class="rr-hero-name rr-page-title cls-{{ raider.class_name|class_slug }}">{{ raider.name }}</h1>
+    <div class="d-flex align-items-center gap-2 mt-2 text-nowrap">
+      <span class="rr-chip">{{ raider.class_name or "Unknown class" }}{% if raider.spec_name %} · {{ raider.spec_name }}{% endif %}</span>
+      {% if raider.role %}<span class="rr-chip">{{ 'DPS' if raider.role == 'dps' else raider.role|capitalize }}</span>{% endif %}
+      <button class="btn btn-sm btn-link p-0 ms-1" data-bs-toggle="modal" data-bs-target="#editRaiderModal">Edit role / spec</button>
+      {% if raider.is_active %}
+      <form method="post" action="/raiders/{{ raider.id }}/hide" class="m-0">
+        <button type="submit" class="btn btn-sm btn-link p-0 text-muted">Hide from dashboard</button>
+      </form>
+      {% endif %}
     </div>
   </div>
+  {% if header %}
+  <div class="rr-stats">
+    {{ ui.stat("Pulls", "{:,}".format(header.pulls), "this tier") }}
+    {{ ui.stat("Deaths / pull", '%.2f'|format(header.death_rate) if header.death_rate is not none else '—',
+               'raid ' ~ ('%.2f'|format(header.raid_rate) if header.raid_rate is not none else '—'), tone=header.tone) }}
+    {{ ui.stat("Hits / pull", '%.2f'|format(header.hits_per_pull) if header.hits_per_pull is not none else '—', "boss mechanics") }}
+    {{ ui.stat("CDs / pull", '%.1f'|format(header.defs_per_pull) if header.defs_per_pull is not none else '—', "defensive cooldowns") }}
+  </div>
+  {% endif %}
+</div>
+
+<div class="d-flex justify-content-end mb-3">
   {{ ui.filter_bar(all_tiers, selected_tier_id, raid_nights, "", boss_names, "", boss_nights) }}
 </div>
 

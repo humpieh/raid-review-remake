@@ -313,6 +313,32 @@ def raider_view(
         for row in night_trend:
             row["bar"] = (row["death_rate"] or 0) / top_rate
 
+    # --- Header stats (whole tier) ---
+    header = None
+    if current_tier:
+        tier_q = lambda q: q.join(Report, Fight.report_id == Report.id).filter(Report.tier_id == current_tier.id)
+        my_pulls, my_wipes = tier_q(db.query(func.count(FightPlayer.id), func.sum(case((Fight.is_kill == False, 1), else_=0)))
+                                    .join(Fight, FightPlayer.fight_id == Fight.id)
+                                    .filter(FightPlayer.raider_id == raider_id)).one()
+        my_deaths = tier_q(db.query(func.count(Death.id)).join(Fight, Death.fight_id == Fight.id)
+                           .filter(Death.raider_id == raider_id, Death.is_wipe_wipe == False, Fight.is_kill == False)).scalar()
+        raid_deaths = tier_q(db.query(func.count(Death.id)).join(Fight, Death.fight_id == Fight.id)
+                             .filter(Death.is_wipe_wipe == False, Fight.is_kill == False)).scalar()
+        raid_wipes = tier_q(db.query(func.count(FightPlayer.id)).join(Fight, FightPlayer.fight_id == Fight.id)
+                            .filter(Fight.is_kill == False)).scalar()
+        my_defs = tier_q(db.query(func.count(CastEvent.id)).join(Fight, CastEvent.fight_id == Fight.id)
+                         .filter(CastEvent.raider_id == raider_id, CastEvent.event_type == "defensive_cd")).scalar()
+        rate = my_deaths / my_wipes if my_wipes else None
+        raid_rate = raid_deaths / raid_wipes if raid_wipes else None
+        header = {
+            "pulls": my_pulls or 0,
+            "death_rate": rate, "raid_rate": raid_rate,
+            "tone": "" if rate is None or raid_rate is None else
+                    "good" if rate <= raid_rate else "warn" if rate <= raid_rate * 1.5 else "bad",
+            "hits_per_pull": len(mechanic_timeline) / my_pulls if my_pulls else None,
+            "defs_per_pull": my_defs / my_pulls if my_pulls else None,
+        }
+
     # --- Cast event timeline ---
     cast_timeline: list[dict] = []
     if current_tier:
@@ -425,6 +451,7 @@ def raider_view(
         "death_timeline": death_timeline,
         "mechanic_groups": mechanic_groups,
         "night_trend": night_trend,
+        "header": header,
         "cast_timeline": cast_timeline,
         "chart_labels": chart_labels,
         "chart_data": chart_data,

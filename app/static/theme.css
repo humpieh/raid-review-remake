@@ -246,6 +246,79 @@ th.sortable:hover { color: var(--rr-text); }
   vertical-align: middle; margin-right: 6px; overflow: hidden; }
 .rr-bar > span { display: block; height: 100%; background: var(--rr-danger); opacity: 0.75; }
 
+/* ---------- Polish ---------- */
+h1, h2, h3, .rr-page-title, .rr-section-title, .rr-brand-name, .rr-stat-value {
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}
+.rr-page-title { font-size: 1.7rem; }
+.table, .rr-stat-value, .badge { font-variant-numeric: tabular-nums; }
+
+/* Links: warm, not default blue. Table links read as text and light up on hover. */
+a { color: #4752c4; }
+a:hover { color: #2f3aa8; }
+.table a:not(.rr-player) { color: var(--rr-text-strong); font-weight: 600; }
+.table a:not(.rr-player):hover { color: var(--rr-accent-hover); text-decoration: underline; }
+.btn-link { --bs-btn-color: #4752c4; --bs-btn-hover-color: #2f3aa8; text-decoration: none; font-weight: 600; }
+
+/* Player names: class colour + a small class-colour dot. */
+.rr-player { font-weight: 600; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.rr-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.85; flex-shrink: 0; }
+
+/* Role badges. */
+.rr-role { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  border-radius: 7px; vertical-align: middle; }
+.rr-role svg { width: 14px; height: 14px; }
+.rr-role-tank { color: #2f5f96; background: rgba(47, 95, 150, 0.13); }
+.rr-role-healer { color: #1f7a45; background: rgba(31, 122, 69, 0.13); }
+.rr-role-dps { color: #a8402f; background: rgba(168, 64, 47, 0.12); }
+.rr-role-lg { width: 56px; height: 56px; border-radius: 16px; box-shadow: 0 2px 8px rgba(77, 64, 0, 0.15); }
+.rr-role-lg svg { width: 28px; height: 28px; }
+
+/* Tables: a touch denser, gentle hover, quiet borders. */
+.table > :not(caption) > * > * { padding: 0.55rem 0.85rem; }
+.table-hover > tbody > tr { transition: background-color 0.12s ease; }
+.rr-sub { display: block; font-size: 0.72rem; color: var(--rr-muted); line-height: 1.1; margin-top: 1px; }
+
+/* Stat tiles. */
+.rr-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.rr-stat {
+  background: var(--rr-surface); border: 1px solid var(--rr-border); border-radius: var(--rr-radius);
+  padding: 12px 16px; box-shadow: 0 1px 2px rgba(77, 64, 0, 0.06); position: relative; overflow: hidden;
+}
+.rr-stat::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--rr-accent); opacity: 0.55; }
+.rr-stat.good::before { background: var(--rr-success); }
+.rr-stat.warn::before { background: var(--rr-warning); }
+.rr-stat.bad::before { background: var(--rr-danger); }
+.rr-stat-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--rr-muted); }
+.rr-stat-value { font-size: 1.55rem; font-weight: 700; color: var(--rr-text-strong); line-height: 1.2; margin-top: 2px; }
+.rr-stat-sub { font-size: 0.78rem; color: var(--rr-muted); }
+
+/* Raider header card. */
+.rr-hero { display: flex; align-items: center; gap: 18px; padding: 18px 20px; margin-bottom: 18px;
+  background: var(--rr-surface); border: 1px solid var(--rr-border); border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(77, 64, 0, 0.06); position: relative; overflow: hidden; }
+.rr-hero-accent { position: absolute; inset: 0 auto 0 0; width: 5px; }
+.rr-hero-accent::before { content: ""; position: absolute; inset: 0; background: currentColor; }
+.rr-hero-name { font-size: 1.9rem; font-weight: 700; margin: 0; line-height: 1.1; }
+.rr-hero .rr-stats { margin: 0 0 0 auto; grid-template-columns: repeat(4, minmax(120px, 1fr)); }
+.rr-hero .rr-stat { padding: 8px 14px; box-shadow: none; background: rgba(255, 250, 242, 0.6); }
+.rr-hero .rr-stat-value { font-size: 1.25rem; }
+
+/* Sidebar: accent bar on the active item. */
+.rr-nav-link { position: relative; transition: background-color 0.12s ease, color 0.12s ease; }
+.rr-nav-link.active::before { content: ""; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 4px;
+  border-radius: 0 4px 4px 0; background: var(--rr-accent); }
+
+/* Content fades in. */
+@keyframes rr-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.rr-content { animation: rr-in 0.18s ease-out; }
+
+/* The page-reference helper stays out of the way until hovered. */
+#pageRef { opacity: 0.45 !important; transition: opacity 0.15s ease; }
+#pageRef:hover { opacity: 1 !important; }
+#pageRef .btn { font-size: 0.75rem; padding: 0.2rem 0.5rem; }
+
 /* ---------- Bits ---------- */
 a { text-decoration: none; }
 .text-muted { color: var(--rr-muted) !important; }

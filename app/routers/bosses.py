@@ -29,11 +29,12 @@ def phase_at(phase_starts: list, time_ms: int) -> Optional[int]:
 
 
 def _chart(pulls: list[dict]) -> dict:
-    """SVG coordinates for the progression chart: x = pull order, y = progress (100 - %)."""
+    """SVG coordinates for the progression chart: x = pull order, y = boss % left
+    (100% at the top, 0% — the kill — at the bottom)."""
     n = len(pulls)
     plot_w, plot_h = CHART_W - PAD_L - PAD_R, CHART_H - PAD_T - PAD_B
     x = lambda i: PAD_L + (plot_w * i / (n - 1) if n > 1 else plot_w / 2)
-    y = lambda pct: PAD_T + plot_h * (pct / 100)          # pct remaining: 0 (kill) at the top
+    y = lambda pct: PAD_T + plot_h * (1 - pct / 100)      # 100% at the top, 0% (kill) at the bottom
     points, best_line, nights = [], [], []
     best = 100.0
     for i, p in enumerate(pulls):

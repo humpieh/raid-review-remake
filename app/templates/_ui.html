@@ -52,15 +52,32 @@
 </div>
 {% endmacro %}
 
-{% macro role_icon(role) %}
+{# Role badge: shield (tank), plus (healer), sword (dps). size="lg" for page headers. #}
+{% macro role_icon(role, size="") %}
   {% if role in ('tank', 'healer', 'dps') %}
-    <img src="/static/role-{{ role }}.jpg" alt="{{ role }}" title="{{ role|capitalize }}" class="rr-role-icon">
+  <span class="rr-role rr-role-{{ role }} {{ 'rr-role-lg' if size == 'lg' else '' }}" title="{{ 'DPS' if role == 'dps' else role|capitalize }}">
+    <svg viewBox="0 0 24 24" width="{{ 28 if size == 'lg' else 14 }}" height="{{ 28 if size == 'lg' else 14 }}"
+         fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      {% if role == 'tank' %}<path d="M12 21s7-3.5 7-9V6l-7-2.5L5 6v6c0 5.5 7 9 7 9z"/>
+      {% elif role == 'healer' %}<path d="M12 6v12M6 12h12"/>
+      {% else %}<polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/>{% endif %}
+    </svg>
+  </span>
   {% else %}
     <span class="text-muted">—</span>
   {% endif %}
 {% endmacro %}
 
+{# Headline number tile (Dashboard / raider header). #}
+{% macro stat(label, value, sub=None, tone="") %}
+<div class="rr-stat {{ tone }}">
+  <div class="rr-stat-label">{{ label }}</div>
+  <div class="rr-stat-value">{{ value }}</div>
+  {% if sub %}<div class="rr-stat-sub">{{ sub }}</div>{% endif %}
+</div>
+{% endmacro %}
+
 {# Player name link in WoW class colour. #}
 {% macro player(raider_id, name, class_name) %}
-<a href="/raiders/{{ raider_id }}" class="fw-semibold cls-{{ class_name|class_slug }}">{{ name }}</a>
+<a href="/raiders/{{ raider_id }}" class="rr-player cls-{{ class_name|class_slug }}"><span class="rr-dot"></span>{{ name }}</a>
 {% endmacro %}

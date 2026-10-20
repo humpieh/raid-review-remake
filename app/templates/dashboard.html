@@ -12,6 +12,12 @@
 {% if not raiders %}
 <div class="rr-empty">No raiders yet. Use <strong>Ingest</strong> in the sidebar to import a Warcraft Logs report.</div>
 {% else %}
+<div class="rr-stats" data-ui="summary">
+  {{ ui.stat("Raid nights", '<span data-sum="nights"></span>'|safe) }}
+  {{ ui.stat("Pulls", '<span data-sum="pulls"></span>'|safe) }}
+  {{ ui.stat("Bosses killed", '<span data-sum="killed"></span>'|safe, tone="good") }}
+  {{ ui.stat("Deaths per pull", '<span data-sum="raid_death_rate"></span>'|safe, "raid average, wipes only", tone="bad") }}
+</div>
 <div class="table-responsive">
   <table class="table table-hover align-middle" id="rosterTable">
     <thead class="table-dark">
@@ -91,8 +97,12 @@ function fillStats(s) {
   var get = function(key, rid) { return (s[key] || {})[rid]; };
   var withRate = function(total, rate) {
     if (!total) return '<span class="text-muted">—</span>';
-    return total + ' <span class="text-muted small">· ' + (rate || 0).toFixed(1) + '/pull</span>';
+    return total.toLocaleString() + '<span class="rr-sub">' + (rate || 0).toFixed(1) + ' / pull</span>';
   };
+  Object.entries(s.summary || {}).forEach(function(kv) {
+    var el = document.querySelector('[data-sum="' + kv[0] + '"]');
+    if (el) el.textContent = typeof kv[1] === 'number' ? kv[1].toLocaleString() : kv[1];
+  });
   document.querySelectorAll('#rosterTable tbody tr[data-raider-id]').forEach(function(row) {
     var rid = row.dataset.raiderId;
     var set = function(stat, sortValue, html) {

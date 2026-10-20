@@ -41,7 +41,7 @@
         <text x="{{ c.left - 6 }}" y="{{ g.y + 4 }}" class="axis" text-anchor="end">{{ g.pct }}%</text>
         {% endfor %}
         {% for n in c.nights %}
-        <line x1="{{ n.x }}" x2="{{ n.x }}" y1="{{ c.grid[0].y }}" y2="{{ c.bottom }}" class="night"/>
+        <line x1="{{ n.x }}" x2="{{ n.x }}" y1="{{ c.grid[-1].y }}" y2="{{ c.bottom }}" class="night"/>
         <text x="{{ n.x + 3 }}" y="{{ c.bottom + 18 }}" class="axis">{{ n.label }}</text>
         {% endfor %}
         <polyline points="{{ c.best }}" class="best"/>
@@ -51,7 +51,7 @@
         </circle>
         {% endfor %}
       </svg>
-      <div class="rr-hint">Boss % left at the end of each pull (lower is better), in pull order; the line is the best so far.
+      <div class="rr-hint">Boss % left at the end of each pull, in pull order — the lower the dot, the closer to a kill; the line is the best so far.
         {% if s.first_kill %}First kill: {{ s.first_kill }}.{% endif %} Hover a dot for details.</div>
     </div>
 
@@ -66,7 +66,7 @@
             <tbody>
             {% for n in s.nights %}
             <tr>
-              <td class="text-muted">{{ n.night }}</td>
+              <td class="text-muted text-nowrap">{{ n.night }}</td>
               <td class="text-center">{{ n.pulls }}</td>
               <td class="text-center">{% if n.kills %}<span class="badge bg-success">Kill</span>{% else %}{{ pct(n.best) }}{% endif %}</td>
               <td class="text-center">{{ pct(n.avg) }}</td>
