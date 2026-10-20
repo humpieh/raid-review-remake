@@ -35,20 +35,10 @@
           <a class="nav-link {% if request.url.path == '/tools' %}active{% endif %}"
              href="/tools">Defensive Overview</a>
         </li>
-        <li class="nav-item">
-          <a class="nav-link {% if request.url.path == '/ingest' %}active{% endif %}"
-             href="/ingest">Ingest</a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link {% if request.url.path == '/guide' %}active{% endif %}"
-             href="/guide">Guide</a>
-        </li>
-      </ul>
-      <ul class="navbar-nav">
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle" href="#" id="wclLogsToggle" role="button"
-             data-bs-toggle="dropdown" data-bs-auto-close="outside">Logs</a>
-          <div class="dropdown-menu dropdown-menu-end p-0" id="wclLogsMenu" style="width:28rem;">
+             data-bs-toggle="dropdown" data-bs-auto-close="outside">Ingest</a>
+          <div class="dropdown-menu p-0" id="wclLogsMenu" style="width:28rem;">
             <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
               <span class="small text-muted" id="wclLogsHeader">Warcraft Logs</span>
               <span class="d-flex gap-2">
@@ -58,6 +48,10 @@
             </div>
             <div id="wclLogsBody" style="max-height:60vh; overflow-y:auto;"></div>
           </div>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.url.path == '/guide' %}active{% endif %}"
+             href="/guide">Guide</a>
         </li>
       </ul>
     </div>

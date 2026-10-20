@@ -37,9 +37,11 @@ Set `RAIDREVIEW_DATA_DIR` to use a different data folder (e.g. a throwaway one f
 
 ### Importing logs
 
-**Logs** (top right) lists your guild's recent Warcraft Logs reports — click one to import it, or an *Imported* one to re-import. It shows `WCL_GUILD` only (default `MyGuild`; empty = every guild + personal logs).
+**Ingest** (navbar dropdown) lists your guild's recent Warcraft Logs reports — click one to import it, or an *Imported* one to re-import. It shows `WCL_GUILD` only (default `MyGuild`; empty = every guild + personal logs).
 
-This uses **Sign in with Warcraft Logs** (OAuth authorization code) so unlisted/private logs are visible. One-time setup: the WCL API client (https://www.warcraftlogs.com/api/clients/) must have the redirect URL `http://127.0.0.1:47820/auth/wcl/callback` — that's why the app uses the fixed port 47820. The user token is stored in `%LOCALAPPDATA%\RaidReviewLocal\wcl_user_token.json` (valid ~1 year, auto-refreshed); **Sign out** in the dropdown deletes it. Pasting a report URL on the Ingest page still works.
+This uses **Sign in with Warcraft Logs** (OAuth authorization code) so unlisted/private logs are visible. One-time setup: the WCL API client (https://www.warcraftlogs.com/api/clients/) must have the redirect URL `http://127.0.0.1:47820/auth/wcl/callback` — that's why the app uses the fixed port 47820. The user token is stored in `%LOCALAPPDATA%\RaidReviewLocal\wcl_user_token.json` (valid ~1 year, auto-refreshed); **Sign out** in the dropdown deletes it.
+
+Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_report`).
 
 ### Development
 
@@ -80,7 +82,6 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 | Router | Endpoints |
 |---|---|
 | `dashboard.py` | `GET /`, `GET /dashboard`, `GET /dashboard/stats` (JSON), `GET /tiers` |
-| `ingest.py` | `GET/POST /ingest`, `POST /ingest/clear-all` |
 | `wcl.py` | `GET /auth/wcl/login`, `GET /auth/wcl/callback`, `POST /auth/wcl/logout`, `GET /wcl/reports` (JSON), `POST /wcl/import/{code}` |
 | `raiders.py` | `GET /raiders/{id}`, `POST /raiders/{id}/hide`, `POST /raiders/{id}/reactivate`, `POST /raiders/{id}/delete`, `POST /raiders/{id}/notes`, `POST /raiders/{id}/update` |
 | `tools.py` | `GET /tools` — Defensive Overview page |
@@ -278,7 +279,7 @@ db.commit()
 | ------------------- | ------- |
 | `tiers`             | One per WCL zone. `is_current` drives default dashboard queries; auto-promoted on every ingest. |
 | `raiders`           | One per player. Class/spec/role auto-set from WCL. `is_active=False` hides from dashboard without deleting data. |
-| `reports`           | One per WCL report code. Re-ingest supported via force checkbox on `/ingest`. |
+| `reports`           | One per WCL report code. Re-ingest by clicking an *Imported* log in the Ingest dropdown. |
 | `fights`            | One per mythic boss attempt (difficulty=5). |
 | `deaths`            | First 2 unique raiders per pull. `ability_id` links to Wowhead. `last_hits` JSON stores up to 3 prior hits. `is_wipe_wipe` flags cascade deaths. |
 | `cast_events`       | Defensive CDs (cast/buff) and HP pots (heal) per fight, with `heal_amount` for pots. |

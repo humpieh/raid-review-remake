@@ -11,8 +11,8 @@ from app.config import settings
 from app.database import get_db
 from app.dependencies import flash
 from app.models import Report
-from app.routers.ingest import ingest_report
 from app.services import wcl_auth
+from app.services.ingestion import ingest_report
 from app.services.wcl import WCLClient
 
 logger = logging.getLogger(__name__)

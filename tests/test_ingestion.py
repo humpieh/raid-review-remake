@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.models import CastEvent, Death, Fight, Raider, Report, Tier, TrackedAbility
-from app.routers.ingest import run_ingestion
+from app.services.ingestion import run_ingestion
 
 FIXTURES = json.loads((Path(__file__).parent / "fixtures" / "sample_report.json").read_text())
 
@@ -29,7 +29,7 @@ def _seed_tracked_abilities(db):
     db.flush()
 
 
-@patch("app.routers.ingest.WCLClient")
+@patch("app.services.ingestion.WCLClient")
 def test_ingestion_creates_report_and_fights(MockWCL, db):
     MockWCL.return_value = _make_wcl_mock()
     _seed_tracked_abilities(db)
@@ -42,7 +42,7 @@ def test_ingestion_creates_report_and_fights(MockWCL, db):
     assert db.query(Report).count() == 1
 
 
-@patch("app.routers.ingest.WCLClient")
+@patch("app.services.ingestion.WCLClient")
 def test_death_capping_max_2_per_fight(MockWCL, db):
     """Fight 1 has 3 deaths in the fixture; only 2 should be stored."""
     MockWCL.return_value = _make_wcl_mock()
@@ -63,7 +63,7 @@ def test_death_capping_max_2_per_fight(MockWCL, db):
     assert db.query(Death).count() == 4
 
 
-@patch("app.routers.ingest.WCLClient")
+@patch("app.services.ingestion.WCLClient")
 def test_death_order_is_sequential(MockWCL, db):
     MockWCL.return_value = _make_wcl_mock()
     _seed_tracked_abilities(db)
@@ -83,7 +83,7 @@ def test_death_order_is_sequential(MockWCL, db):
     assert deaths[1].time_ms == 60000
 
 
-@patch("app.routers.ingest.WCLClient")
+@patch("app.services.ingestion.WCLClient")
 def test_cast_events_stored_for_tracked_abilities(MockWCL, db):
     """3 defensive CDs and 1 hp_pot in the fixture → 4 cast events stored."""
     MockWCL.return_value = _make_wcl_mock()
@@ -98,7 +98,7 @@ def test_cast_events_stored_for_tracked_abilities(MockWCL, db):
     assert hp_pot_casts == 1
 
 
-@patch("app.routers.ingest.WCLClient")
+@patch("app.services.ingestion.WCLClient")
 def test_raiders_auto_created_from_events(MockWCL, db):
     MockWCL.return_value = _make_wcl_mock()
     _seed_tracked_abilities(db)
@@ -111,7 +111,7 @@ def test_raiders_auto_created_from_events(MockWCL, db):
     assert {"Tankzilla", "Healbot", "Dpsmax", "Moredps"}.issubset(names)
 
 
-@patch("app.routers.ingest.WCLClient")
+@patch("app.services.ingestion.WCLClient")
 def test_duplicate_report_raises(MockWCL, db):
     MockWCL.return_value = _make_wcl_mock()
     _seed_tracked_abilities(db)
@@ -122,7 +122,7 @@ def test_duplicate_report_raises(MockWCL, db):
         run_ingestion("ABCDEFGH12345678", db)
 
 
-@patch("app.routers.ingest.WCLClient")
+@patch("app.services.ingestion.WCLClient")
 def test_tier_auto_detected_from_zone(MockWCL, db):
     MockWCL.return_value = _make_wcl_mock()
     _seed_tracked_abilities(db)
@@ -135,7 +135,7 @@ def test_tier_auto_detected_from_zone(MockWCL, db):
     assert tier.is_current is True
 
 
-@patch("app.routers.ingest.WCLClient")
+@patch("app.services.ingestion.WCLClient")
 def test_deep_link_fields_stored(MockWCL, db):
     """Deaths and CastEvents must store report_code for deep-link building."""
     MockWCL.return_value = _make_wcl_mock()
@@ -152,7 +152,7 @@ def test_deep_link_fields_stored(MockWCL, db):
     assert cast.time_ms > 0
 
 
-@patch("app.routers.ingest.WCLClient")
+@patch("app.services.ingestion.WCLClient")
 def test_pull_numbers_sequential_per_boss(MockWCL, db):
     """The 3 Gnarlroot fights in the fixture should get pull numbers 1, 2, 3."""
     MockWCL.return_value = _make_wcl_mock()

@@ -3,14 +3,8 @@ import re
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
-from app.config import APP_DIR
 from sqlalchemy.orm import Session
 
-from app.database import get_db
-from app.dependencies import flash, pop_flash
 from app.models import (
     CastEvent,
     Death,
@@ -24,9 +18,6 @@ from app.models import (
 from app.services import wcl_auth
 from app.services.wcl import WCLClient
 from app.config import settings
-
-router = APIRouter()
-templates = Jinja2Templates(directory=APP_DIR / "templates")
 
 WCL_CODE_RE = re.compile(r"(?:warcraftlogs\.com/reports/)?([A-Za-z0-9]{16})")
 
@@ -458,42 +449,3 @@ def ingest_report(report_url: str, db: Session, force: bool = False) -> Report:
     db.query(Tier).filter(Tier.id == report.tier_id).update({"is_current": True})
     db.commit()
     return report
-
-
-# ---------- Routes ----------
-
-@router.post("/ingest/clear-all")
-def ingest_clear_all(
-    request: Request,
-    db: Session = Depends(get_db),
-):
-    db.query(CastEvent).delete(synchronize_session=False)
-    db.query(Death).delete(synchronize_session=False)
-    db.query(Fight).delete(synchronize_session=False)
-    db.query(Report).delete(synchronize_session=False)
-    db.commit()
-    flash(request, "All ingested data cleared.", "success")
-    return RedirectResponse(url="/ingest", status_code=302)
-
-
-@router.get("/ingest", response_class=HTMLResponse)
-def ingest_page(request: Request):
-    return templates.TemplateResponse(request, "ingest.html", {
-        "request": request,
-        "flash_messages": pop_flash(request),
-    })
-
-
-@router.post("/ingest")
-def ingest_submit(
-    request: Request,
-    report_url: str = Form(...),
-    force: str = Form(default=""),
-    db: Session = Depends(get_db),
-):
-    try:
-        report = ingest_report(report_url, db, force=bool(force))
-        flash(request, f"Report {report.wcl_code} ingested successfully.", "success")
-    except Exception as exc:
-        flash(request, f"Ingestion failed: {exc}", "danger")
-    return RedirectResponse(url="/ingest", status_code=302)
