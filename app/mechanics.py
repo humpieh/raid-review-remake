@@ -6,7 +6,9 @@ Each mechanic is one or more WCL ability IDs, read as one of:
   "death"  — a death whose killing blow was that ability (from the deaths table, so
              like all deaths: first 2 per pull, wipe-wipe cascades excluded)
   "collision" — players running into each other: the debuff landing on 2+ players at the
-             same instant (stored in mechanic_events with "with <names>" as detail)
+             same instant (stored in mechanic_events with "collided with <names>" as detail)
+  "carrier-hit" — damage from the ability landing while the player carries `carrier_debuff`
+             (stored with "hit by <ability>" as detail)
 IDs were identified from MyGuild's own logs (2026-10).
 
 Adding/changing a damage/debuff mechanic needs a re-ingest of the affected reports
@@ -24,6 +26,8 @@ class Mechanic:
     # Roles not counted (judged per pull). Tanks by default: they take frontals, waves and
     # axes on purpose. Pass exclude_roles=() to count a mechanic for tanks too.
     exclude_roles: tuple = ("tank",)
+    # "carrier-hit" sources: the debuff the player must be carrying when the damage lands.
+    carrier_debuff: int = 0
     # "damage" mechanics: only count periodic ticks (WCL tick=true), not the initial hit.
     ticks_only: bool = False
 
@@ -56,12 +60,14 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
         Mechanic("fester-outside", "Outside Fester Burst",
                  "More than 10 yd from the Blightscale Wretch when Fester Burst went off (took its ticks)",
                  (("damage", 1310763),), ticks_only=True),
-        # Egg carriers (Noxious Shell 1307612) within 3 yd of each other trigger Noxious Splash
-        # 1307635 and the eggs hatch. A collision = Splash on 2+ carriers at the same instant.
+        # An egg (Noxious Shell 1307612) hatches early when its carrier
+        #  - comes within 3 yd of another carrier: both get Noxious Splash 1307635 at once, or
+        #  - gets hit by Caustic Waves 1292403: verified, every Waves hit on a carrier ended
+        #    the shell at that moment.
         # (Eggs ending normally apply Rancid Yolk — the scheduled hatch, not a mistake.)
-        Mechanic("egg-collision", "Egg carriers collided",
-                 "Ran into another egg carrier: both got Noxious Splash at the same moment",
-                 (("collision", 1307635),)),
+        Mechanic("egg-hatched", "Egg hatched early",
+                 "Carrying an egg and either ran into another carrier or got hit by Caustic Waves",
+                 (("collision", 1307635), ("carrier-hit", 1292403)), carrier_debuff=1307612),
     ],
 }
 
@@ -71,6 +77,24 @@ def death_ability_ids(mechanic: "Mechanic") -> list[int]:
 
 
 COLLISION_WINDOW_MS = 500
+# The carrier debuff is removed a few ms *before* the hatching hit is logged.
+CARRIER_GRACE_MS = 500
+
+
+def carrier_hits(damage: list[dict], debuff_events: list[dict], carrier_debuff: int) -> list[dict]:
+    """Damage events that landed while the target carried `carrier_debuff` (or within
+    CARRIER_GRACE_MS after it was removed, since the hit that removes it logs just after)."""
+    windows: dict[int, list[list]] = {}
+    for e in sorted(debuff_events, key=lambda e: e["timestamp"]):
+        if e.get("abilityGameID") != carrier_debuff:
+            continue
+        if e.get("type") == "applydebuff":
+            windows.setdefault(e["targetID"], []).append([e["timestamp"], None])
+        elif e.get("type") == "removedebuff" and windows.get(e["targetID"]):
+            windows[e["targetID"]][-1][1] = e["timestamp"]
+    return [d for d in damage
+            if any(a <= d["timestamp"] <= (r + CARRIER_GRACE_MS if r is not None else float("inf"))
+                   for a, r in windows.get(d.get("targetID"), []))]
 
 
 def collisions(events: list[dict], trigger_ids: set[int]) -> list[tuple[int, set[int]]]:

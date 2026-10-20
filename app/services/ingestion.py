@@ -6,7 +6,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.mechanics import BOSS_MECHANICS, collisions, mechanic_for
+from app.mechanics import BOSS_MECHANICS, carrier_hits, collisions, mechanic_for
 from app.models import (
     CastEvent,
     Death,
@@ -235,6 +235,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
         # Boss mechanics (app/mechanics.py) — only for bosses in this report that have any.
         mechanic_jobs = []   # (kind, future)
         collision_jobs = []  # (mechanic, trigger ids, future)
+        carrier_jobs = []    # (mechanic, damage future, carrier debuff future)
         for boss, mechanics in BOSS_MECHANICS.items():
             boss_fight_ids = [fid for fid, f in fight_map.items() if f.boss_name == boss]
             if not boss_fight_ids:
@@ -248,6 +249,10 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
                 if trigger_ids:
                     collision_jobs.append((m, set(trigger_ids), pool.submit(
                         wcl.fetch_debuff_applications, code, boss_fight_ids, trigger_ids)))
+                hit_ids = [aid for k, aid in m.sources if k == "carrier-hit"]
+                if hit_ids and m.carrier_debuff:
+                    carrier_jobs.append((m, pool.submit(wcl.fetch_damage_taken_by_ability, code, boss_fight_ids, hit_ids),
+                                         pool.submit(wcl.fetch_debuff_events, code, boss_fight_ids, [m.carrier_debuff])))
 
     # --- 6. Raider cache — load existing raiders once, create new ones in batch ---
     existing_raiders = db.query(Raider).all()
@@ -615,7 +620,35 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
                     mechanic_rows.append(MechanicEvent(
                         fight_id=fight.id, raider_id=raider.id, mechanic=mechanic.key,
                         ability_id=next(iter(trigger_ids)), time_ms=t,
-                        detail="with " + ", ".join(others),
+                        detail="collided with " + ", ".join(others),
+                    ))
+
+    # Carrier hits: damage that landed while the player carried the mechanic's debuff.
+    for mechanic, damage_job, debuff_job in carrier_jobs:
+        damage, debuffs = damage_job.result(), debuff_job.result()
+        if not isinstance(damage, list) or not isinstance(debuffs, list):   # e.g. mocked client
+            continue
+        debuffs_by_fight: dict[int, list[dict]] = {}
+        for ev in debuffs:
+            debuffs_by_fight.setdefault(ev.get("fight"), []).append(ev)
+        damage_by_fight: dict[int, list[dict]] = {}
+        for ev in damage:
+            damage_by_fight.setdefault(ev.get("fight"), []).append(ev)
+        for wcl_fid, evs in damage_by_fight.items():
+            fight = fight_map.get(wcl_fid)
+            if not fight:
+                continue
+            for ev in carrier_hits(evs, debuffs_by_fight.get(wcl_fid, []), mechanic.carrier_debuff):
+                actor = actors.get(ev.get("targetID"), {})
+                if actor.get("type") != "Player":
+                    continue
+                raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
+                if raider:
+                    mechanic_rows.append(MechanicEvent(
+                        fight_id=fight.id, raider_id=raider.id, mechanic=mechanic.key,
+                        # No amount: that damage already counts under the ability's own mechanic.
+                        ability_id=ev["abilityGameID"], time_ms=ev["timestamp"],
+                        detail="hit by " + (ability_names.get(ev["abilityGameID"]) or "damage"),
                     ))
     db.add_all(mechanic_rows)
 

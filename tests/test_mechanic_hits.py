@@ -18,6 +18,21 @@ TEST_MECHANICS = {"Gnarlroot": [
 ]}
 
 
+def test_carrier_hits_only_while_carrying():
+    from app.mechanics import carrier_hits
+    EGG, WAVES = 10, 20
+    deb = lambda t, target, typ: {"timestamp": t, "targetID": target, "abilityGameID": EGG, "type": typ}
+    hit = lambda t, target: {"timestamp": t, "targetID": target, "abilityGameID": WAVES}
+    debuffs = [deb(1_000, 1, "applydebuff"), deb(5_000, 1, "removedebuff"),   # player 1 carries 1-5 s
+               deb(2_000, 2, "applydebuff")]                                   # player 2 still carrying
+    damage = [hit(3_000, 1),      # carrying -> counts
+              hit(5_200, 1),      # 0.2 s after the egg ended (the hatching hit logs late) -> counts
+              hit(9_000, 1),      # long after -> no
+              hit(4_000, 2),      # carrying, never removed -> counts
+              hit(4_000, 3)]      # never carried -> no
+    assert [(d["targetID"], d["timestamp"]) for d in carrier_hits(damage, debuffs, EGG)] == [(1, 3_000), (1, 5_200), (2, 4_000)]
+
+
 def test_collisions_need_two_players_at_once():
     from app.mechanics import collisions
     SPLASH = 20
