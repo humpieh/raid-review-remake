@@ -28,6 +28,8 @@ class Mechanic:
     exclude_roles: tuple = ("tank",)
     # "carrier-hit" sources: the debuff the player must be carrying when the damage lands.
     carrier_debuff: int = 0
+    # "damage" sources: ignore periodic ticks (count the hit, not the DoT that follows).
+    skip_ticks: bool = False
     # "damage" mechanics: only count periodic ticks (WCL tick=true), not the initial hit.
     ticks_only: bool = False
 
@@ -60,14 +62,18 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
         Mechanic("fester-outside", "Outside Fester Burst",
                  "More than 10 yd from the Blightscale Wretch when Fester Burst went off (took its ticks)",
                  (("damage", 1310763),), ticks_only=True),
-        # An egg (Noxious Shell 1307612) hatches early when its carrier
-        #  - comes within 3 yd of another carrier: both get Noxious Splash 1307635 at once, or
-        #  - gets hit by Caustic Waves 1292403: verified, every Waves hit on a carrier ended
-        #    the shell at that moment.
-        # (Eggs ending normally apply Rancid Yolk — the scheduled hatch, not a mistake.)
-        Mechanic("egg-hatched", "Egg hatched early",
-                 "Carrying an egg and either ran into another carrier or got hit by Caustic Waves",
-                 (("collision", 1307635), ("carrier-hit", 1292403)), carrier_debuff=1307612),
+        # Egg mistakes, one column:
+        #  - every hit by Noxious Splash 1307635 — the debuff (your egg cracked) or its direct
+        #    damage (a neighbour's egg cracked next to you); its damage-over-time ticks don't
+        #    add up. When 2+ players are splashed at once, the detail names who collided.
+        #  - Caustic Waves 1292403 hitting someone carrying an egg (Noxious Shell 1307612):
+        #    verified, every such hit hatched the egg at that moment.
+        # Hits within 3 s merge into one. (Eggs ending normally apply Rancid Yolk — the
+        # scheduled hatch, not a mistake.)
+        Mechanic("egg-hatched", "Noxious Splash / egg hatched",
+                 "Hit by Noxious Splash (your egg or a neighbour's), or hatched your egg by getting hit by Caustic Waves",
+                 (("debuff", 1307635), ("damage", 1307635), ("collision", 1307635), ("carrier-hit", 1292403)),
+                 carrier_debuff=1307612, skip_ticks=True),
     ],
 }
 

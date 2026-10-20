@@ -572,6 +572,8 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
                 continue
             if mechanic.ticks_only and not ev.get("tick"):
                 continue
+            if mechanic.skip_ticks and ev.get("tick"):
+                continue
             raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
             if not raider:
                 continue

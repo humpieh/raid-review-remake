@@ -226,7 +226,9 @@ def raider_view(
                     "at": f"{offset // 60}:{offset % 60:02d}",
                     "ticks": len(hit),
                     "damage": sum(amounts) if amounts else None,
-                    "detail": hit[0][1].detail,
+                    # Several events can merge into one hit: show "collided with ..." first.
+                    "detail": next((e.detail for _, e in hit if e.detail and e.detail.startswith("collided")),
+                                   next((e.detail for _, e in hit if e.detail), None)),
                     "link": _deep_link(first.wcl_code, first.wcl_fight_id, start_ms),
                     "_sort": (str(first.report_date or ""), first.start_time_ms or 0, start_ms),
                 })
