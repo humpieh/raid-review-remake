@@ -1,18 +1,24 @@
 import re
 from datetime import datetime
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.database import get_db
 from app.main import app
+from app.mechanics import Mechanic
 from app.models import Fight, Report, Tier
+
+
+MECHS = {name: [Mechanic("hit", "Hit", "", (("damage", 1),))] for name in ("First Boss", "Second Boss", "Third Boss")}
 
 
 @pytest.fixture()
 def client(db):
     app.dependency_overrides[get_db] = lambda: db
-    yield TestClient(app)
+    with patch("app.routers.mechanics.BOSS_MECHANICS", MECHS):   # "Untracked Boss" has none
+        yield TestClient(app)
     app.dependency_overrides.clear()
 
 
@@ -29,6 +35,7 @@ def _seed(db):
         Fight(report_id=night1.id, wcl_fight_id=2, boss_name="Second Boss", start_time_ms=900),
         Fight(report_id=night2.id, wcl_fight_id=1, boss_name="Third Boss", start_time_ms=50),
         Fight(report_id=night2.id, wcl_fight_id=2, boss_name="First Boss", start_time_ms=10),
+        Fight(report_id=night1.id, wcl_fight_id=3, boss_name="Untracked Boss", start_time_ms=1500),
     ])
     db.commit()
 
@@ -45,7 +52,7 @@ def _sections(html):
 def test_bosses_listed_in_raid_order_with_a_section_each(client, db):
     _seed(db)
     html = client.get("/mechanics").text
-    assert _boss_options(html) == ["First Boss", "Second Boss", "Third Boss"]
+    assert _boss_options(html) == ["First Boss", "Second Boss", "Third Boss"]   # no "Untracked Boss"
     assert _sections(html) == ["First Boss", "Second Boss", "Third Boss"]   # "All bosses"
 
 
@@ -69,4 +76,4 @@ def test_night_filter_limits_bosses(client, db):
 
 
 def test_empty_state_without_data(client):
-    assert "No bosses for these filters" in client.get("/mechanics").text
+    assert "No bosses with tracked mechanics" in client.get("/mechanics").text

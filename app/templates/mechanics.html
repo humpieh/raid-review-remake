@@ -9,15 +9,13 @@
 {% endcall %}
 
 {% if not sections %}
-<div class="rr-empty">No bosses for these filters. Use <strong>Ingest</strong> in the sidebar to import a Warcraft Logs report.</div>
+<div class="rr-empty">No bosses with tracked mechanics for these filters. Mechanics are defined per boss in <code>app/mechanics.py</code>.</div>
 {% endif %}
 
 {% for s in sections %}
 <section class="mb-4" data-ui="mechanics-{{ s.boss|class_slug }}">
   <h2 class="rr-section-title">{{ s.boss }}</h2>
-  {% if not s.mechanics %}
-  <div class="rr-empty">No mechanics tracked for {{ s.boss }} yet.</div>
-  {% elif not s.rows %}
+  {% if not s.rows %}
   <div class="rr-empty">No player data for {{ s.boss }} yet — re-import its logs (Ingest → tick an <em>Imported</em> log).</div>
   {% else %}
   <div class="table-responsive">

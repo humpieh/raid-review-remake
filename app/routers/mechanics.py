@@ -121,13 +121,13 @@ def mechanics_page(
             first_pull = first_pull.filter(func.date(Report.report_date) == night)
         first_pull = (first_pull.group_by(Fight.boss_name)
                       .order_by(func.min(Report.report_date), func.min(Fight.start_time_ms)).all())
-        boss_names = [name for name, _, _ in first_pull]
+        # Only bosses with mechanics defined in app/mechanics.py.
+        boss_names = [name for name, _, _ in first_pull if BOSS_MECHANICS.get(name)]
 
     selected_boss = boss if boss in boss_names else ""
     # One section per boss: just the selected one, or every boss (raid order) for "All bosses".
     sections = [
-        {"boss": b, "mechanics": BOSS_MECHANICS.get(b, []),
-         "rows": _mechanic_rows(db, tier.id, b, night) if BOSS_MECHANICS.get(b) else []}
+        {"boss": b, "mechanics": BOSS_MECHANICS[b], "rows": _mechanic_rows(db, tier.id, b, night)}
         for b in ([selected_boss] if selected_boss else boss_names)
     ]
     return templates.TemplateResponse(request, "mechanics.html", {
