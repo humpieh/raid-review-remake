@@ -1,3 +1,4 @@
+from collections import Counter, defaultdict
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -8,9 +9,41 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import pop_flash
-from app.models import CastEvent, Fight, FightPlayer, Raider, Report, Tier
+from app.models import CastEvent, Fight, FightPlayer, Raider, Report, Tier, UtilityEvent
 
 router = APIRouter()
+
+
+def _utility_rows(db: Session, tier_id: int, night: Optional[str], boss: Optional[str],
+                  pulls_played: dict[int, int]) -> list[dict]:
+    """Interrupts and dispels per raider (whole pulls — these are good plays, not failures)."""
+    q = (db.query(UtilityEvent.raider_id, UtilityEvent.kind, UtilityEvent.target_name)
+         .join(Fight, UtilityEvent.fight_id == Fight.id).join(Report, Fight.report_id == Report.id)
+         .filter(Report.tier_id == tier_id))
+    if night:
+        q = q.filter(func.date(Report.report_date) == night)
+    if boss:
+        q = q.filter(Fight.boss_name == boss)
+    counts: dict[int, Counter] = defaultdict(Counter)
+    targets: dict[tuple, Counter] = defaultdict(Counter)
+    for raider_id, kind, target in q.all():
+        counts[raider_id][kind] += 1
+        targets[(raider_id, kind)][target or "Unknown"] += 1
+    raiders = {r.id: r for r in db.query(Raider).filter(Raider.id.in_(counts), Raider.is_active == True)}
+    rows = []
+    for rid, c in counts.items():
+        if rid not in raiders:
+            continue
+        n = pulls_played.get(rid) or 0
+        top = lambda kind: [f"{name} ×{cnt}" for name, cnt in targets[(rid, kind)].most_common(3)]
+        rows.append({
+            "raider": raiders[rid], "pulls": n,
+            "interrupts": c["interrupt"], "dispels": c["dispel"],
+            "interrupts_pp": c["interrupt"] / n if n else None, "dispels_pp": c["dispel"] / n if n else None,
+            "top_interrupts": top("interrupt"), "top_dispels": top("dispel"),
+        })
+    rows.sort(key=lambda r: -(r["interrupts"] + r["dispels"]))
+    return rows
 
 
 @router.get("/tools", response_class=HTMLResponse)
@@ -51,7 +84,8 @@ def tools_page(
             boss_q = boss_q.filter(func.date(Report.report_date) == night)
         boss_names = [r[0] for r in boss_q.distinct().order_by(Fight.boss_name).all()]
 
-        event_types = ["defensive_cd"] if filter == "defensives" else ["hp_pot"]
+        # "utility" (interrupts & dispels) has its own rows, built below.
+        event_types = {"defensives": ["defensive_cd"], "hp_pots": ["hp_pot"]}.get(filter, [])
 
         base_filter = [
             Report.tier_id == current_tier.id,
@@ -136,6 +170,9 @@ def tools_page(
                 "total_heal": _fmt_heal(total_heal),
                 "avg_heal": _fmt_heal(avg_heal),
             })
+
+        if filter == "utility":
+            rows = _utility_rows(db, current_tier.id, night, boss, pulls_played)
 
     return templates.TemplateResponse(request, "tools.html", {
         "request": request,

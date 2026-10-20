@@ -38,6 +38,11 @@
       Mechanics
     </a>
 
+    <a class="rr-nav-link {% if path == '/attendance' %}active{% endif %}" href="/attendance">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/><polyline points="8 15 11 18 16 13"/></svg>
+      Attendance
+    </a>
+
     <div class="rr-nav-label">Data</div>
     <div class="dropdown dropend">
       <button type="button" class="rr-nav-link dropdown-toggle" id="wclLogsToggle"
@@ -58,6 +63,13 @@
         <div class="d-flex align-items-center justify-content-between px-3 py-2 border-top" id="wclLogsFooter" hidden>
           <button type="button" class="btn btn-sm btn-link p-0" id="wclSelectNew">Select all new</button>
           <button type="button" class="btn btn-sm btn-primary" id="wclImportSelected" disabled>Import selected</button>
+        </div>
+        <div class="px-3 py-2 border-top" id="wclAutoRow" hidden>
+          <div class="form-check form-switch m-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="wclAutoImport">
+            <label class="form-check-label small fw-semibold" for="wclAutoImport">Auto-import new logs</label>
+          </div>
+          <div class="small text-muted" id="wclAutoStatus">Checks every 10 minutes; a log is imported once it has ended 30 minutes ago.</div>
         </div>
       </div>
     </div>

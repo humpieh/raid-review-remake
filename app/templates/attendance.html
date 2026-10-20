@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Attendance — Raid Review{% endblock %}
+{% block page_id %}attendance{% endblock %}
+{% import "_ui.html" as ui %}
+
+{% block content %}
+{% call ui.page_header("Attendance", "Pulls each raider was in, per raid night") %}
+  {{ ui.filter_bar(all_tiers, selected_tier_id, raid_nights, selected_night, boss_names, selected_boss) }}
+{% endcall %}
+
+{% if not rows %}
+<div class="rr-empty">No pulls for these filters.</div>
+{% else %}
+<div class="table-responsive">
+  <table class="table table-sm align-middle js-sortable mb-0" data-ui="attendance-grid">
+    <thead>
+      <tr>
+        <th class="sortable" data-col="0">Raider <span class="sort-icon">⇅</span></th>
+        {% for n in nights %}
+        <th class="sortable text-center" data-col="{{ loop.index }}" title="{{ night_pulls[n] }} pulls">{{ n[5:] }} <span class="sort-icon">⇅</span></th>
+        {% endfor %}
+        <th class="sortable text-center" data-col="{{ nights|length + 1 }}">Nights <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="{{ nights|length + 2 }}">Pulls <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="{{ nights|length + 3 }}" title="Share of all {{ total_pulls }} pulls">Share <span class="sort-icon">⇅</span></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}
+    <tr>
+      <td data-sort="{{ row.raider.name }}" class="text-nowrap">{{ ui.player(row.raider.id, row.raider.name, row.raider.class_name) }}</td>
+      {% for n in nights %}
+      {% set v = row.cells[n] %}{% set share = v / night_pulls[n] if night_pulls[n] else 0 %}
+      <td class="text-center rr-att" data-sort="{{ v }}" style="--att: {{ '%.2f'|format(share) }}"
+          title="{{ v }} of {{ night_pulls[n] }} pulls on {{ n }}">{{ v if v else '·' }}</td>
+      {% endfor %}
+      <td class="text-center" data-sort="{{ row.nights }}">{{ row.nights }}/{{ nights|length }}</td>
+      <td class="text-center" data-sort="{{ row.pulls }}">{{ row.pulls }}</td>
+      <td class="text-center fw-semibold" data-sort="{{ row.share }}">{{ (row.share * 100)|round|int }}%</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="rr-hint mt-2">Cells: pulls they were in that night (column header: that night's date; hover for the total). Shading = share of that night's pulls. Click a header to sort.</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('page-common.js') }}" data-base="/attendance"></script>
+{% endblock %}

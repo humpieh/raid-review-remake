@@ -18,9 +18,49 @@
      class="btn {% if filter == 'hp_pots' %}btn-primary{% else %}btn-outline-primary{% endif %}">
     Check HP pots
   </a>
+  <a id="linkUtility" href="#"
+     class="btn {% if filter == 'utility' %}btn-primary{% else %}btn-outline-primary{% endif %}">
+    Interrupts &amp; dispels
+  </a>
 </div>
 
+{% if filter == "utility" %}
 {% if not rows %}
+<div class="rr-empty">No interrupts or dispels recorded for these filters.</div>
+{% else %}
+<div class="table-responsive">
+  <table class="table table-hover align-middle" id="toolTable">
+    <thead>
+      <tr>
+        <th class="sortable" data-col="0">Raider <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="1">Pulls <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="2">Interrupts <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="3">Dispels <span class="sort-icon">⇅</span></th>
+        <th>Most interrupted</th>
+        <th>Most dispelled</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}
+    <tr>
+      <td data-sort="{{ row.raider.name }}">{{ ui.player(row.raider.id, row.raider.name, row.raider.class_name) }}</td>
+      <td class="text-center text-muted" data-sort="{{ row.pulls }}">{{ row.pulls }}</td>
+      <td class="text-center" data-sort="{{ row.interrupts }}">
+        {% if row.interrupts %}{{ row.interrupts }} <span class="text-muted small">· {{ '%.1f'|format(row.interrupts_pp or 0) }}/pull</span>{% else %}<span class="text-muted">—</span>{% endif %}
+      </td>
+      <td class="text-center" data-sort="{{ row.dispels }}">
+        {% if row.dispels %}{{ row.dispels }} <span class="text-muted small">· {{ '%.1f'|format(row.dispels_pp or 0) }}/pull</span>{% else %}<span class="text-muted">—</span>{% endif %}
+      </td>
+      <td class="small">{% for t in row.top_interrupts %}<div class="text-muted">{{ t }}</div>{% endfor %}</td>
+      <td class="small">{% for t in row.top_dispels %}<div class="text-muted">{{ t }}</div>{% endfor %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="rr-hint">Whole pulls count here — interrupts and dispels are good plays, so nothing is cut off after the 2nd death.</div>
+{% endif %}
+{% elif not rows %}
 <div class="rr-empty">
   No {{ "defensive cooldown" if filter == "defensives" else "HP pot" }} usage recorded for these filters.
 </div>
@@ -92,6 +132,7 @@ function buildUrl(filterType) {
 // Wire up defensives / HP pots toggle links
 document.getElementById('linkDefensives').href = buildUrl('defensives');
 document.getElementById('linkHpPots').href     = buildUrl('hp_pots');
+document.getElementById('linkUtility').href    = buildUrl('utility');
 
 function updateClearButton() {
   if (!clearFiltersBtn) return;

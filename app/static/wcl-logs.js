@@ -155,7 +155,37 @@
   function startPolling() { if (!pollTimer) pollTimer = setInterval(poll, 1000); }
   function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
 
-  toggle.addEventListener('show.bs.dropdown', () => load(false));
+  // --- Auto-import switch (shown when signed in) ---
+  const autoRow = document.getElementById('wclAutoRow');
+  const autoSwitch = document.getElementById('wclAutoImport');
+  const autoStatus = document.getElementById('wclAutoStatus');
+  function renderAuto(s) {
+    autoSwitch.checked = !!s.enabled;
+    let text = 'Checks every 10 minutes; a log is imported once it has ended 30 minutes ago.';
+    if (s.enabled && s.last_check) {
+      text = `Last checked ${new Date(s.last_check).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` +
+             (s.last_queued && s.last_queued.length ? ` — queued ${s.last_queued.length} log(s).` : ' — nothing new.');
+    }
+    if (s.last_error) text = `Last check failed: ${s.last_error}`;
+    autoStatus.textContent = text;
+  }
+  async function loadAuto() {
+    try { renderAuto(await (await fetch('/wcl/auto-import')).json()); } catch (err) { /* ignore */ }
+  }
+  autoSwitch.addEventListener('change', async () => {
+    const resp = await fetch('/wcl/auto-import', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: autoSwitch.checked }),
+    });
+    renderAuto(await resp.json());
+  });
+
+  toggle.addEventListener('show.bs.dropdown', () => load(false).then(() => {
+    autoRow.hidden = footer.hidden;   // only when the log list (i.e. signed in) is showing
+    if (!autoRow.hidden) loadAuto();
+  }));
+
+  // Auto-import can start imports while you're on a page: look for queue activity now and then.
+  setInterval(() => { if (!pollTimer) poll().then(() => { if (progress.querySelector('.spinner-border')) startPolling(); }); }, 30000);
   refreshBtn.addEventListener('click', () => load(true));
   signOutBtn.addEventListener('click', async () => {
     await fetch('/auth/wcl/logout', { method: 'POST' });

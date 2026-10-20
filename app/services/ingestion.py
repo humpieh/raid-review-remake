@@ -590,6 +590,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
             if raider:
                 db.add(UtilityEvent(fight_id=fight.id, raider_id=raider.id, kind=ev["type"],
                                     ability_id=ev.get("abilityGameID"), target_ability_id=ev.get("extraAbilityGameID"),
+                                    target_name=ability_names.get(ev.get("extraAbilityGameID")),
                                     time_ms=ev["timestamp"]))
 
     # Collisions: one row per involved player, naming who they collided with.

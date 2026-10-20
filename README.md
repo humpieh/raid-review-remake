@@ -44,6 +44,21 @@ This uses **Sign in with Warcraft Logs** (OAuth authorization code) so unlisted/
 
 Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_report`).
 
+### Pages at a glance
+
+| Page | What it shows |
+|---|---|
+| Dashboard | Per raider: pulls, deaths, **deaths per wipe pull** (colour-ranked vs the raid; grey under 10 wipe pulls), defensives and HP pots with per-pull rates |
+| Bosses | Per boss: progression chart (boss % left per pull, best-so-far line, night markers), per-night best/average/furthest phase, wipes ended and deaths per phase (WCL phase names), first death of each wipe by ability, who dies first |
+| Defensives | Defensive CDs / HP pots per raider; **Interrupts & dispels** view (what they interrupted/dispelled most) |
+| Mechanics | Per boss: hits per mechanic, hits per pull, **avoidable damage** (total and per pull) |
+| Attendance | Pulls per raider per raid night, nights present, share of all pulls |
+| Raider | Overview (per boss: pulls, deaths, deaths/pull vs raid average; **per-night trend**), Death Timeline, Mechanics (per hit), Defensives & Pots |
+
+**Auto-import** (switch in the Ingest dropdown, stored in `settings.json` in the data folder): every 10 minutes, queues guild logs that ended more than 30 minutes ago and aren't imported yet (`app/services/auto_import.py`).
+
+Progression data per pull comes from WCL fights: `fightPercentage` (stored as `fights.fight_pct`, 0 on kills), `bossPercentage`, `lastPhase`, `phaseTransitions`; phase names from `report.phases` (`encounter_phases`). Interrupts/dispels: WCL `Interrupts`/`Dispels` events (friendly source) → `utility_events`.
+
 ### Boss mechanics (Mechanics page)
 
 Tracked per boss in `app/mechanics.py` (`BOSS_MECHANICS`): each mechanic is one or more ability IDs read as WCL damage taken or debuff applications. Ingestion stores every matching event in `mechanic_events`, plus who was in each pull (`fight_players`, from WCL `friendlyPlayers`) so players with zero hits are listed. The page counts **hits**: events on a player less than 3 s apart (`HIT_MERGE_MS`) count once, and events after a pull's 2nd death are ignored. New/changed mechanics need a re-import of affected logs.

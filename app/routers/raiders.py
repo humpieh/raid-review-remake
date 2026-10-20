@@ -277,6 +277,42 @@ def raider_view(
     for g in mechanic_groups:
         g["damage"] = sum(h["damage"] or 0 for h in g["hits"])
 
+    # --- Trend: per raid night (pulls, deaths per wipe pull, mechanic hits/damage per pull) ---
+    night_trend: list[dict] = []
+    if current_tier:
+        per_night: dict[str, dict] = {}
+        for night, pulls, wipes in (
+            db.query(func.date(Report.report_date), func.count(Fight.id), func.sum(case((Fight.is_kill == False, 1), else_=0)))
+            .join(FightPlayer, FightPlayer.fight_id == Fight.id).join(Report, Fight.report_id == Report.id)
+            .filter(Report.tier_id == current_tier.id, FightPlayer.raider_id == raider_id)
+            .group_by(func.date(Report.report_date)).all()
+        ):
+            per_night[str(night)] = {"night": str(night), "pulls": pulls, "wipes": wipes or 0,
+                                     "deaths": 0, "hits": 0, "damage": 0}
+        for night, cnt in (
+            db.query(func.date(Report.report_date), func.count(Death.id)).join(Fight, Death.fight_id == Fight.id)
+            .join(Report, Fight.report_id == Report.id)
+            .filter(Report.tier_id == current_tier.id, Death.raider_id == raider_id,
+                    Death.is_wipe_wipe == False, Fight.is_kill == False)
+            .group_by(func.date(Report.report_date)).all()
+        ):
+            if str(night) in per_night:
+                per_night[str(night)]["deaths"] = cnt
+        for hit in mechanic_timeline:
+            n = hit["date"].strftime("%Y-%m-%d") if hit["date"] else None
+            if n in per_night:
+                per_night[n]["hits"] += 1
+                per_night[n]["damage"] += hit["damage"] or 0
+        for n in sorted(per_night):
+            row = per_night[n]
+            row["death_rate"] = row["deaths"] / row["wipes"] if row["wipes"] else None
+            row["hit_rate"] = row["hits"] / row["pulls"] if row["pulls"] else None
+            row["damage_rate"] = row["damage"] / row["pulls"] if row["pulls"] else None
+            night_trend.append(row)
+        top_rate = max((r["death_rate"] or 0 for r in night_trend), default=0) or 1
+        for row in night_trend:
+            row["bar"] = (row["death_rate"] or 0) / top_rate
+
     # --- Cast event timeline ---
     cast_timeline: list[dict] = []
     if current_tier:
@@ -388,6 +424,7 @@ def raider_view(
         "boss_summary": boss_summary,
         "death_timeline": death_timeline,
         "mechanic_groups": mechanic_groups,
+        "night_trend": night_trend,
         "cast_timeline": cast_timeline,
         "chart_labels": chart_labels,
         "chart_data": chart_data,

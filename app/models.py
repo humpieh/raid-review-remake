@@ -185,6 +185,7 @@ class UtilityEvent(Base):
     kind = Column(String(10), nullable=False)          # interrupt | dispel
     ability_id = Column(Integer, nullable=True)        # the raider's spell (e.g. Kick)
     target_ability_id = Column(Integer, nullable=True) # what was interrupted / dispelled
+    target_name = Column(String(200), nullable=True)
     time_ms = Column(BigInteger, nullable=False)
 
 

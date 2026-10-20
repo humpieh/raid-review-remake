@@ -90,6 +90,37 @@
       </table>
     </div>
     {% endif %}
+
+    {% if night_trend %}
+    <h3 class="rr-subtitle mt-4">Per raid night — trend</h3>
+    <div class="table-responsive" data-ui="night-trend">
+      <table class="table table-sm align-middle mb-0" id="trendTable">
+        <thead>
+          <tr><th>Night</th><th class="text-center">Pulls</th><th class="text-center">Deaths</th>
+              <th style="width:22%" title="Deaths per wipe pull">Deaths / pull</th>
+              <th class="text-center">Mechanic hits</th><th class="text-center">Hits / pull</th>
+              <th class="text-end">Avoidable dmg / pull</th></tr>
+        </thead>
+        <tbody>
+        {% for t in night_trend %}
+        <tr data-night="{{ t.night }}">
+          <td class="text-muted">{{ t.night }}</td>
+          <td class="text-center">{{ t.pulls }}</td>
+          <td class="text-center">{{ t.deaths }}</td>
+          <td>
+            <div class="rr-bar"><span style="width:{{ (t.bar * 100)|round(1) }}%"></span></div>
+            <span class="small">{{ '%.2f'|format(t.death_rate) if t.death_rate is not none else '—' }}</span>
+          </td>
+          <td class="text-center">{{ t.hits }}</td>
+          <td class="text-center">{{ '%.2f'|format(t.hit_rate) if t.hit_rate is not none else '—' }}</td>
+          <td class="text-end">{{ t.damage_rate|short_num if t.damage else '—' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="rr-hint mt-2">All bosses that night. Deaths per wipe pull; mechanic hits and avoidable damage follow the Mechanics rules.</div>
+    {% endif %}
   </div>
 
   <!-- Death Timeline -->

@@ -133,6 +133,25 @@ def wcl_import(body: ImportRequest):
     return {"jobs": import_queue.jobs()}
 
 
+class AutoImportRequest(BaseModel):
+    enabled: bool
+
+
+@router.get("/wcl/auto-import")
+def wcl_auto_import_status():
+    from app.services.auto_import import auto_importer
+    return auto_importer.status()
+
+
+@router.post("/wcl/auto-import")
+def wcl_auto_import_toggle(body: AutoImportRequest):
+    from app.services.auto_import import auto_importer, set_enabled
+    set_enabled(body.enabled)
+    if body.enabled:
+        auto_importer.check_now()   # don't wait 10 minutes for the first check
+    return auto_importer.status()
+
+
 @router.get("/wcl/import/status")
 def wcl_import_status():
     return {"active": import_queue.active(), "jobs": import_queue.jobs()}
