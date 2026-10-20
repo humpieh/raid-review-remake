@@ -81,6 +81,7 @@ def raider_view(
                 Report.tier_id == current_tier.id,
                 Death.raider_id == raider_id,
                 Death.is_wipe_wipe == False,
+                Fight.is_kill == False,   # same rule as the dashboard: wipes only
             )
             .group_by(Fight.boss_name, func.date(Report.report_date))
             .all()

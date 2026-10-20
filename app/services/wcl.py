@@ -123,6 +123,25 @@ query GetDeaths($code: String!, $fightIds: [Int]!, $startTime: Float) {
 }
 """
 
+GET_PLAYER_DEATHS_QUERY = """
+query GetPlayerDeaths($code: String!, $fightIds: [Int]!, $startTime: Float) {
+  reportData {
+    report(code: $code) {
+      events(
+        fightIDs: $fightIds
+        dataType: Deaths
+        hostilityType: Friendlies
+        limit: 10000
+        startTime: $startTime
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
 GET_HEALS_QUERY = """
 query GetHeals($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: Float) {
   reportData {
@@ -351,12 +370,23 @@ class WCLClient:
         return data["reportData"]["reports"]["data"]
 
     def fetch_all_deaths(self, code: str, fight_ids: List[int]) -> List[dict]:
-        """Fetches all death events (overkill > 0) across the given fights.
+        """WCL's own death events (dataType Deaths) — the authoritative "who died, when".
 
-        One query per fight, in parallel: a single query over every fight is slow
-        for WCL to scan (~15s for a 50-pull night), and multi-fight event queries
-        can stop paginating at the first fight boundary (see below).
+        These usually carry no killing ability, so it's taken from fetch_overkill_hits
+        (or the last hits before death). Don't use overkill damage to decide *who*
+        died: a killing blow often has no overkill (absorbs), and overkill can be
+        survived (Cheat Death, Cauterize) — an audit of 450 pulls found 35% wrong.
+        One query per fight, in parallel.
         """
+        return self._paged_events_per_fight(GET_PLAYER_DEATHS_QUERY, {
+            fid: {"code": code, "fightIds": [fid]} for fid in fight_ids
+        })
+
+    def fetch_overkill_hits(self, code: str, fight_ids: List[int]) -> List[dict]:
+        """DamageTaken events with overkill > 0 — used only to name the killing ability
+        of a death. One query per fight, in parallel (a single query over every
+        fight is slow for WCL to scan, and multi-fight event queries can stop
+        paginating at the first fight boundary)."""
         return self._paged_events_per_fight(GET_DEATHS_QUERY, {
             fid: {"code": code, "fightIds": [fid]} for fid in fight_ids
         })

@@ -69,7 +69,8 @@ def dashboard(
             db.query(Death.raider_id, func.count(Death.id))
             .join(Fight)
             .join(Report)
-            .filter(Report.tier_id == tier.id, Death.is_wipe_wipe == False)
+            # Wipes only: a death on a kill pull didn't cost the raid anything.
+            .filter(Report.tier_id == tier.id, Death.is_wipe_wipe == False, Fight.is_kill == False)
         )
         def_q = (
             db.query(CastEvent.raider_id, func.count(CastEvent.id))
@@ -177,7 +178,7 @@ def dashboard_stats(
     death_q = (
         db.query(Death.raider_id, func.count(Death.id))
         .join(Fight).join(Report)
-        .filter(Report.tier_id == tier.id, Death.is_wipe_wipe == False)
+        .filter(Report.tier_id == tier.id, Death.is_wipe_wipe == False, Fight.is_kill == False)
     )
     def_q = (
         db.query(CastEvent.raider_id, func.count(CastEvent.id))

@@ -204,6 +204,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
     buff_ids = [t.ability_id for t in tracked if t.wcl_data_type == "buff"]
     with ThreadPoolExecutor(max_workers=5) as pool:
         deaths_job = pool.submit(wcl.fetch_all_deaths, code, fight_ids)
+        overkill_job = pool.submit(wcl.fetch_overkill_hits, code, fight_ids)
         casts_job = pool.submit(wcl.fetch_all_casts, code, fight_ids, cast_ids) if cast_ids else None
         heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, heal_ids) if heal_ids else None
         cast_heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, cast_ids) if cast_ids else None
@@ -250,17 +251,33 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
         return r
 
     # --- 7. Deaths (first 2 per fight) ---
-    death_events = deaths_job.result()
+    # Who died and when: WCL's death events. Killing ability: the death event's own
+    # field if present, else the player's nearest overkill hit (within 1.5 s), else
+    # filled in from the last hits further down.
+    overkill_by_target: dict[tuple, list[tuple]] = {}
+    for ev in overkill_job.result():
+        if ev.get("abilityGameID"):
+            overkill_by_target.setdefault((ev.get("fight"), ev.get("targetID")), []).append(
+                (ev["timestamp"], ev["abilityGameID"]))
+    _KILLING_HIT_WINDOW_MS = 1_500
+
+    def _killing_ability(ev: dict) -> Optional[int]:
+        aid = ev.get("killingAbilityGameID") or ev.get("abilityGameID")
+        if aid:
+            return aid
+        hits = overkill_by_target.get((ev.get("fight"), ev.get("targetID")), [])
+        near = [(abs(ts - ev["timestamp"]), a) for ts, a in hits if abs(ts - ev["timestamp"]) <= _KILLING_HIT_WINDOW_MS]
+        return min(near)[1] if near else None
 
     deaths_per_fight: dict[int, list[dict]] = {}
-    for ev in death_events:
+    for ev in deaths_job.result():
         fid = ev.get("fight")
         if fid not in fight_map:
             continue
         actor = actors.get(ev.get("targetID"), {})
         if actor.get("type") != "Player":
             continue
-        deaths_per_fight.setdefault(fid, []).append(ev)
+        deaths_per_fight.setdefault(fid, []).append({**ev, "abilityGameID": _killing_ability(ev)})
 
     # Detect raid-wide wipe mechanics: 5+ player deaths to the SAME ability within a
     # 1.5-second window. Clustering is scoped per-ability so that an individual
@@ -378,6 +395,11 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
                         "id": ab_id,
                     })
                 death_row.last_hits = _json.dumps(hits)
+                # No overkill hit to name the killer (e.g. the blow was partly absorbed):
+                # the last damage taken before death is the killing blow.
+                if death_row.ability_id is None and hits[-1]["id"]:
+                    death_row.ability_id = hits[-1]["id"]
+                    death_row.ability_name = hits[-1]["name"]
 
     # --- 8. Cast/heal events for tracked abilities (fetched in step 5b) ---
     if tracked:
