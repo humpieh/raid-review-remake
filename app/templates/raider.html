@@ -146,36 +146,54 @@
     {% endif %}
   </div>
 
-  <!-- Mechanics: one row per hit -->
+  <!-- Mechanics: total per mechanic; click a row for the individual hits -->
   <div class="tab-pane fade" id="mechanicsTab">
-    {% if not mechanic_timeline %}
+    {% if not mechanic_groups %}
     <div class="rr-empty">No tracked boss mechanics hit {{ raider.name }} this tier.</div>
     {% else %}
     <div class="table-responsive">
-      <table class="table table-sm table-hover align-middle" id="mechTable">
+      <table class="table align-middle mb-0" id="mechSummary">
         <thead>
-          <tr><th>Date</th><th>Boss</th><th>Pull</th><th>Mechanic</th><th class="text-end">Time in pull</th>
-              <th class="text-end">Damage taken</th><th class="text-center">Ticks</th><th>Link</th></tr>
+          <tr><th style="width:2rem"></th><th>Mechanic</th><th>Boss</th>
+              <th class="text-center">Hits</th><th class="text-end">Damage taken</th></tr>
         </thead>
-        <tbody>
-        {% for m in mechanic_timeline %}
-        <tr data-boss="{{ m.boss }}" data-night="{{ m.date.strftime('%Y-%m-%d') if m.date else '' }}">
-          <td class="text-muted small">{{ m.date.strftime("%Y-%m-%d") if m.date else "—" }}</td>
-          <td>{{ m.boss }}</td>
-          <td>{{ m.pull }}</td>
-          <td title="{{ m.note }}">
-            <a href="https://www.wowhead.com/spell={{ m.ability_id }}" target="_blank" rel="noopener" class="fw-semibold">{{ m.mechanic }}</a>
-          </td>
-          <td class="text-end font-monospace small">{{ m.at }}</td>
-          <td class="text-end">{{ m.damage|short_num }}</td>
-          <td class="text-center text-muted small" title="Events merged into this hit (ticks within 3 s)">{{ m.ticks }}</td>
-          <td><a href="{{ m.link }}" target="_blank" rel="noopener" title="Open this moment on Warcraft Logs">↗</a></td>
-        </tr>
-        {% endfor %}
+        {% for g in mechanic_groups %}
+        <tbody class="mech-group" data-boss="{{ g.boss }}">
+          <tr class="mech-head" role="button" data-bs-toggle="collapse" data-bs-target="#mech-{{ loop.index }}"
+              aria-expanded="false" title="{{ g.note }} — click to list every hit">
+            <td class="text-muted"><span class="mech-caret">▸</span></td>
+            <td class="fw-semibold">{{ g.mechanic }}</td>
+            <td class="text-muted">{{ g.boss }}</td>
+            <td class="text-center"><span class="badge bg-primary mech-count">{{ g.hits|length }}</span></td>
+            <td class="text-end mech-dmg">{{ g.damage|short_num if g.damage else "—" }}</td>
+          </tr>
+          <tr class="collapse mech-detail" id="mech-{{ loop.index }}">
+            <td colspan="5" class="p-0">
+              <table class="table table-sm mb-0 ms-4" style="width:calc(100% - 1.5rem)">
+                <thead>
+                  <tr><th>Date</th><th>Pull</th><th class="text-end">Time in pull</th><th class="text-end">Damage taken</th>
+                      <th class="text-center">Ticks</th><th>Link</th></tr>
+                </thead>
+                <tbody>
+                {% for m in g.hits %}
+                <tr class="mech-hit" data-night="{{ m.date.strftime('%Y-%m-%d') if m.date else '' }}" data-dmg="{{ m.damage or 0 }}">
+                  <td class="text-muted small">{{ m.date.strftime("%Y-%m-%d") if m.date else "—" }}</td>
+                  <td>{{ m.pull }}</td>
+                  <td class="text-end font-monospace small">{{ m.at }}</td>
+                  <td class="text-end">{{ m.damage|short_num }}</td>
+                  <td class="text-center text-muted small" title="Events merged into this hit (ticks within 3 s)">{{ m.ticks }}</td>
+                  <td><a href="{{ m.link }}" target="_blank" rel="noopener" title="Open this moment on Warcraft Logs">↗</a></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+              </table>
+            </td>
+          </tr>
         </tbody>
+        {% endfor %}
       </table>
     </div>
-    <div class="rr-hint">One row per hit. Ticks within 3 s count as one hit; anything after a pull's 2nd death is ignored{% if raider.role == 'tank' %}; Sever isn't counted for tanks{% endif %}.</div>
+    <div class="rr-hint mt-2">Click a mechanic to list every hit. Ticks within 3 s count as one hit; anything after a pull's 2nd death is ignored; some mechanics (e.g. Sever) aren't counted for tanks.</div>
     {% endif %}
   </div>
 
@@ -285,7 +303,8 @@ var activeBoss  = '';
 
 function applyFilters() {
   // Death timeline + tools tab: filter by both night and boss
-  ['deathTable', 'mechTable', 'toolTable'].forEach(function(tableId) {
+  applyMechanicFilters();
+  ['deathTable', 'toolTable'].forEach(function(tableId) {
     document.querySelectorAll('#' + tableId + ' tbody tr').forEach(function(row) {
       var nightOk = !activeNight || row.dataset.night === activeNight;
       var bossOk  = !activeBoss  || row.dataset.boss  === activeBoss;
@@ -334,6 +353,35 @@ function applyFilters() {
     }
   });
 }
+
+// Mechanics tab: hide other bosses' mechanics, keep only hits from the selected night,
+// and recount each mechanic's hits/damage from what's left.
+function applyMechanicFilters() {
+  document.querySelectorAll('#mechSummary .mech-group').forEach(function(group) {
+    var hits = 0, dmg = 0;
+    group.querySelectorAll('.mech-hit').forEach(function(row) {
+      var ok = !activeNight || row.dataset.night === activeNight;
+      row.style.display = ok ? '' : 'none';
+      if (ok) { hits++; dmg += parseInt(row.dataset.dmg, 10) || 0; }
+    });
+    group.querySelector('.mech-count').textContent = hits;
+    group.querySelector('.mech-dmg').textContent = dmg ? shortNum(dmg) : '—';
+    group.style.display = (hits && (!activeBoss || group.dataset.boss === activeBoss)) ? '' : 'none';
+  });
+}
+
+function shortNum(n) {   // same format as the server's short_num filter
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+  if (n >= 1e4) return Math.round(n / 1e3) + 'K';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return String(n);
+}
+
+document.querySelectorAll('#mechSummary .mech-detail').forEach(function(detail) {
+  var caret = detail.closest('.mech-group').querySelector('.mech-caret');
+  detail.addEventListener('show.bs.collapse', function() { caret.textContent = '▾'; });
+  detail.addEventListener('hide.bs.collapse', function() { caret.textContent = '▸'; });
+});
 
 function updateBossDropdown() {
   if (!bossFilter) return;

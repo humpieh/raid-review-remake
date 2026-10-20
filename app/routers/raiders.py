@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import flash, pop_flash
-from app.mechanics import find_mechanic, hit_clusters
+from app.mechanics import BOSS_MECHANICS, find_mechanic, hit_clusters
 from app.models import CastEvent, Death, Fight, MechanicEvent, Raider, RaiderNote, RaiderStatus, Report, Tier
 
 router = APIRouter()
@@ -226,6 +226,7 @@ def raider_view(
                     "date": first.report_date,
                     "boss": first.boss_name,
                     "pull": first.pull_number,
+                    "key": key,
                     "mechanic": mechanic.label,
                     "note": mechanic.note,
                     "ability_id": hit[0][1].ability_id,
@@ -236,6 +237,25 @@ def raider_view(
                     "_sort": (str(first.report_date or ""), first.start_time_ms or 0, start_ms),
                 })
         mechanic_timeline.sort(key=lambda m: m["_sort"])
+
+    # Grouped per (boss, mechanic) for the tab's summary rows; boss/mechanic order as
+    # in app/mechanics.py. Each group's hits stay chronological for the drill-down.
+    mechanic_groups: list[dict] = []
+    by_group: dict[tuple, dict] = {}
+    for hit in mechanic_timeline:
+        g = by_group.get((hit["boss"], hit["key"]))
+        if g is None:
+            g = by_group[(hit["boss"], hit["key"])] = {
+                "boss": hit["boss"], "key": hit["key"], "mechanic": hit["mechanic"], "note": hit["note"],
+                "ability_id": hit["ability_id"], "hits": [],
+            }
+            mechanic_groups.append(g)
+        g["hits"].append(hit)
+    boss_rank = {b: i for i, b in enumerate(BOSS_MECHANICS)}
+    mech_rank = {(b, m.key): i for b, ms in BOSS_MECHANICS.items() for i, m in enumerate(ms)}
+    mechanic_groups.sort(key=lambda g: (boss_rank.get(g["boss"], 99), mech_rank.get((g["boss"], g["key"]), 99)))
+    for g in mechanic_groups:
+        g["damage"] = sum(h["damage"] or 0 for h in g["hits"])
 
     # --- Cast event timeline ---
     cast_timeline: list[dict] = []
@@ -347,7 +367,7 @@ def raider_view(
         "tier": current_tier,
         "boss_summary": boss_summary,
         "death_timeline": death_timeline,
-        "mechanic_timeline": mechanic_timeline,
+        "mechanic_groups": mechanic_groups,
         "cast_timeline": cast_timeline,
         "chart_labels": chart_labels,
         "chart_data": chart_data,

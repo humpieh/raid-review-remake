@@ -132,6 +132,7 @@ def test_raider_mechanics_tab_lists_hits(db):
     import re
     pane = re.search(r'id="mechanicsTab".*?<!-- Tool Usage -->', dps_html, re.S).group(0)
     assert re.findall(r'font-monospace small">([\d:]+)<', pane) == ["1:05", "1:40"]
+    assert re.findall(r'mech-count">(\d+)<', pane) == ["2"]   # summary row: total hits for "Slam"
     assert ">1.5K<" in pane and ">700<" in pane          # damage summed per hit
     assert "#fight=7&amp;start=160000&amp;end=170000" in pane
     assert "No tracked boss mechanics hit Tanky" in tank_html
