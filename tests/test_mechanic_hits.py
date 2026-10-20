@@ -14,6 +14,7 @@ FIXTURES = json.loads((Path(__file__).parent / "fixtures" / "sample_report.json"
 TEST_MECHANICS = {"Gnarlroot": [
     Mechanic("slam", "Slam", "", (("damage", 111),)),
     Mechanic("mark", "Mark", "", (("debuff", 222),)),
+    Mechanic("burst-ticks", "Burst ticks", "", (("damage", 333),), ticks_only=True),
 ]}
 
 
@@ -53,6 +54,9 @@ def test_ingestion_stores_participants_and_mechanic_events(mock_cls, db):
     wcl.fetch_all_casts.return_value = []
     wcl.fetch_damage_taken_by_ability.return_value = [
         {"fight": 1, "targetID": 3, "abilityGameID": 111, "timestamp": 5000, "amount": 900, "type": "damage"},
+        # ticks-only mechanic: the impact (no tick flag) is skipped, the tick is kept
+        {"fight": 2, "targetID": 2, "abilityGameID": 333, "timestamp": 8000, "amount": 5000, "type": "damage"},
+        {"fight": 2, "targetID": 2, "abilityGameID": 333, "timestamp": 9000, "amount": 70, "type": "damage", "tick": True},
         {"fight": 1, "targetID": 5, "abilityGameID": 111, "timestamp": 5000, "amount": 900, "type": "damage"},  # NPC
         {"fight": 2, "targetID": 1, "abilityGameID": 999, "timestamp": 6000, "amount": 1, "type": "damage"},    # untracked
     ]
@@ -64,9 +68,9 @@ def test_ingestion_stores_participants_and_mechanic_events(mock_cls, db):
 
     assert db.query(FightPlayer).count() == 3 * 4      # 3 pulls x 4 players
     events = {(e.mechanic, db.get(Raider, e.raider_id).name, e.amount) for e in db.query(MechanicEvent)}
-    assert events == {("slam", "Dpsmax", 900), ("mark", "Moredps", None)}
+    assert events == {("slam", "Dpsmax", 900), ("mark", "Moredps", None), ("burst-ticks", "Healbot", 70)}
     wcl.fetch_damage_taken_by_ability.assert_called_once()
-    assert wcl.fetch_damage_taken_by_ability.call_args.args[2] == [111]
+    assert wcl.fetch_damage_taken_by_ability.call_args.args[2] == [111, 333]
 
 
 def test_page_rows_count_hits_apply_cutoff_and_include_zero_players(db):
@@ -104,10 +108,10 @@ def test_page_rows_count_hits_apply_cutoff_and_include_zero_players(db):
 
     table = {r["raider"].name: (r["pulls"], r["counts"], r["total"]) for r in rows}
     assert table == {
-        "Alice": (2, {"slam": 3, "mark": 0}, 3),
-        "Bob": (2, {"slam": 0, "mark": 1}, 1),
-        "Carl": (2, {"slam": 0, "mark": 0}, 0),      # zero hits still listed
-    }                                                # hidden raider excluded
+        "Alice": (2, {"slam": 3, "mark": 0, "burst-ticks": 0}, 3),
+        "Bob": (2, {"slam": 0, "mark": 1, "burst-ticks": 0}, 1),
+        "Carl": (2, {"slam": 0, "mark": 0, "burst-ticks": 0}, 0),      # zero hits still listed
+    }                                                                  # hidden raider excluded
     assert [r["raider"].name for r in rows] == ["Alice", "Bob", "Carl"]
 
 

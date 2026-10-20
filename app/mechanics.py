@@ -24,6 +24,8 @@ class Mechanic:
     # Roles not counted (judged per pull). Tanks by default: they take frontals, waves and
     # axes on purpose. Pass exclude_roles=() to count a mechanic for tanks too.
     exclude_roles: tuple = ("tank",)
+    # "damage" mechanics: only count periodic ticks (WCL tick=true), not the initial hit.
+    ticks_only: bool = False
 
 
 BOSS_MECHANICS: dict[str, list[Mechanic]] = {
@@ -48,6 +50,12 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
     "Ula'tek": [
         Mechanic("caustic-waves", "Caustic Waves", "Hit by Caustic Waves",
                  (("damage", 1292403),)),
+        # Blightscale Wretch's Fester Burst: an impact on everyone, then 12 s of ticks on players
+        # more than 10 yd from the Wretch. Only the ticks count (positions confirmed: tick-takers
+        # stood ~28 yd away, everyone else ~8 yd); 12 ticks merge into one hit per burst.
+        Mechanic("fester-outside", "Outside Fester Burst",
+                 "More than 10 yd from the Blightscale Wretch when Fester Burst went off (took its ticks)",
+                 (("damage", 1310763),), ticks_only=True),
         # Egg carriers (Noxious Shell 1307612) within 3 yd of each other trigger Noxious Splash
         # 1307635 and the eggs hatch. A collision = Splash on 2+ carriers at the same instant.
         # (Eggs ending normally apply Rancid Yolk — the scheduled hatch, not a mistake.)
