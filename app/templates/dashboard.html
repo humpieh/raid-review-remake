@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Dashboard — Raid Review{% endblock %}
+{% block page_id %}dashboard{% endblock %}
 
 {% macro role_icon(role) %}
   {% if role in ('tank', 'healer', 'dps') %}
