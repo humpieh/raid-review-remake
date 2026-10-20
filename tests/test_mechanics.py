@@ -46,7 +46,11 @@ def _boss_options(html):
 
 
 def _sections(html):
-    return re.findall(r'<h2 class="rr-section-title">([^<]+)</h2>', html)
+    return re.findall(r'<h2 class="rr-section-title mb-0">([^<]+)</h2>', html)
+
+
+def _expanded(html):
+    return re.findall(r'<div class="collapse (show)?\s*" id="boss-\d+">', html)
 
 
 def test_bosses_listed_in_raid_order_with_a_section_each(client, db):
@@ -54,12 +58,14 @@ def test_bosses_listed_in_raid_order_with_a_section_each(client, db):
     html = client.get("/mechanics").text
     assert _boss_options(html) == ["First Boss", "Second Boss", "Third Boss"]   # no "Untracked Boss"
     assert _sections(html) == ["First Boss", "Second Boss", "Third Boss"]   # "All bosses"
+    assert _expanded(html) == ["", "", ""]                                 # all collapsed
 
 
 def test_selected_boss_shows_only_its_section(client, db):
     _seed(db)
     html = client.get("/mechanics?boss=Second Boss").text
     assert _sections(html) == ["Second Boss"]
+    assert _expanded(html) == ["show"]                                     # opened
     assert re.search(r'<option value="Second Boss" selected', html)
 
 

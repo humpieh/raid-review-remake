@@ -13,8 +13,20 @@
 {% endif %}
 
 {% for s in sections %}
-<section class="mb-4" data-ui="mechanics-{{ s.boss|class_slug }}">
-  <h2 class="rr-section-title">{{ s.boss }}</h2>
+{% set open = selected_boss != "" %}
+<section class="rr-card mb-3 mech-boss" data-ui="mechanics-{{ s.boss|class_slug }}">
+  <button type="button" class="mech-boss-head {% if not open %}collapsed{% endif %}"
+          data-bs-toggle="collapse" data-bs-target="#boss-{{ loop.index }}" aria-expanded="{{ 'true' if open else 'false' }}">
+    <span class="mech-caret">{{ '▾' if open else '▸' }}</span>
+    <h2 class="rr-section-title mb-0">{{ s.boss }}</h2>
+    <span class="d-flex flex-wrap gap-2 ms-auto justify-content-end">
+      {% for m in s.mechanics %}
+      <span class="rr-chip" title="{{ m.note }}">{{ m.label }} <strong>{{ "{:,}".format(s.totals[m.key]) }}</strong></span>
+      {% endfor %}
+    </span>
+  </button>
+  <div class="collapse {% if open %}show{% endif %}" id="boss-{{ loop.index }}">
+  <div class="mech-boss-body">
   {% if not s.rows %}
   <div class="rr-empty">No player data for {{ s.boss }} yet — re-import its logs (Ingest → tick an <em>Imported</em> log).</div>
   {% else %}
@@ -55,6 +67,8 @@
     </table>
   </div>
   {% endif %}
+  </div>
+  </div>
 </section>
 {% endfor %}
 
@@ -111,6 +125,13 @@
   if (clearBtn) {
     clearBtn.style.display = ((tierFilter && tierFilter.value !== defaultTier) || nightFilter.value || bossFilter.value) ? '' : 'none';
   }
+
+  // Collapsible boss cards: flip the caret.
+  document.querySelectorAll('.mech-boss .collapse').forEach(function (body) {
+    var caret = body.closest('.mech-boss').querySelector('.mech-caret');
+    body.addEventListener('show.bs.collapse', function () { caret.textContent = '▾'; });
+    body.addEventListener('hide.bs.collapse', function () { caret.textContent = '▸'; });
+  });
 
   // Column sort (per boss table)
   document.querySelectorAll('.mechanics-table').forEach(function (table) {

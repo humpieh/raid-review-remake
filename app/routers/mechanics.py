@@ -126,10 +126,14 @@ def mechanics_page(
 
     selected_boss = boss if boss in boss_names else ""
     # One section per boss: just the selected one, or every boss (raid order) for "All bosses".
-    sections = [
-        {"boss": b, "mechanics": BOSS_MECHANICS[b], "rows": _mechanic_rows(db, tier.id, b, night)}
-        for b in ([selected_boss] if selected_boss else boss_names)
-    ]
+    sections = []
+    for b in ([selected_boss] if selected_boss else boss_names):
+        rows = _mechanic_rows(db, tier.id, b, night)
+        sections.append({
+            "boss": b, "mechanics": BOSS_MECHANICS[b], "rows": rows,
+            # Per-mechanic totals for the collapsed card header.
+            "totals": {m.key: sum(r["counts"][m.key] or 0 for r in rows) for m in BOSS_MECHANICS[b]},
+        })
     return templates.TemplateResponse(request, "mechanics.html", {
         "request": request,
         "flash_messages": pop_flash(request),

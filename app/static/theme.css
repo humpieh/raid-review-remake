@@ -218,6 +218,18 @@ th.sortable:hover { color: var(--rr-text); }
 .modal-content { background: #fffaf3; border: 1px solid var(--rr-border); border-radius: 12px; }
 .modal-header, .modal-footer { border-color: var(--rr-border); }
 
+/* ---------- Collapsible boss cards (Mechanics page) ---------- */
+.mech-boss-head {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 14px 18px; background: none; border: 0; text-align: left; color: inherit;
+  border-radius: var(--rr-radius);
+}
+.mech-boss-head:hover { background: var(--rr-hover); }
+.mech-boss-head .mech-caret { color: var(--rr-muted); width: 1rem; }
+.mech-boss-body { padding: 0 14px 14px; }
+.mech-boss-body .table-responsive { box-shadow: none; }
+.mech-boss-body .rr-empty { margin: 0; }
+
 /* ---------- Bits ---------- */
 a { text-decoration: none; }
 .text-muted { color: var(--rr-muted) !important; }
