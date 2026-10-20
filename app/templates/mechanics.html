@@ -63,7 +63,8 @@
 {% if sections %}
 <div class="rr-hint">
   Hits per player{% if selected_night %} on {{ selected_night }}{% else %} this tier{% endif %}. Repeated hits within 3 s count once;
-  anything after a pull's 2nd death is ignored. Hover a column header for details, click to sort.
+  anything after a pull's 2nd death is ignored; hits taken while tanking aren't counted (— = only tanked).
+  Hover a column header for details, click to sort.
 </div>
 {% endif %}
 {% endblock %}
