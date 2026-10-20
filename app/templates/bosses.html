@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}Bosses — Raid Review{% endblock %}
+{% block page_id %}bosses{% endblock %}
+{% import "_ui.html" as ui %}
+
+{% macro pct(v) %}{{ '%.1f%%'|format(v) if v is not none else '—' }}{% endmacro %}
+
+{% block content %}
+{% call ui.page_header("Bosses", "Progression per pull and what's wiping the raid") %}
+  {{ ui.filter_bar(all_tiers, selected_tier_id, raid_nights, selected_night, boss_names, selected_boss) }}
+{% endcall %}
+
+{% if not sections %}
+<div class="rr-empty">No pulls for these filters. Use <strong>Ingest</strong> in the sidebar to import a Warcraft Logs report.</div>
+{% endif %}
+
+{% for s in sections %}
+{% set open = selected_boss != "" %}
+<section class="rr-card mb-3 mech-boss" data-ui="boss-{{ s.boss|class_slug }}">
+  <button type="button" class="mech-boss-head {% if not open %}collapsed{% endif %}"
+          data-bs-toggle="collapse" data-bs-target="#boss-{{ loop.index }}" aria-expanded="{{ 'true' if open else 'false' }}">
+    <span class="mech-caret">{{ '▾' if open else '▸' }}</span>
+    <h2 class="rr-section-title mb-0">{{ s.boss }}</h2>
+    <span class="d-flex flex-wrap gap-2 ms-auto justify-content-end">
+      <span class="rr-chip">{{ s.pulls }} pulls</span>
+      {% if s.kills %}<span class="badge bg-success">Killed{% if s.kills > 1 %} ×{{ s.kills }}{% endif %}</span>
+      {% else %}<span class="rr-chip">Best {{ pct(s.best) }}</span>
+      <span class="rr-chip" title="Furthest phase reached">{{ s.furthest }}</span>{% endif %}
+    </span>
+  </button>
+  <div class="collapse {% if open %}show{% endif %}" id="boss-{{ loop.index }}">
+  <div class="mech-boss-body">
+
+    {# --- Progression chart --- #}
+    {% set c = s.chart %}
+    <div class="rr-chart mb-3" data-ui="progression-chart">
+      <svg viewBox="0 0 {{ c.w }} {{ c.h }}" preserveAspectRatio="none" role="img"
+           aria-label="Boss % remaining per pull — lower is better">
+        {% for g in c.grid %}
+        <line x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ g.y }}" y2="{{ g.y }}" class="grid"/>
+        <text x="{{ c.left - 6 }}" y="{{ g.y + 4 }}" class="axis" text-anchor="end">{{ g.pct }}%</text>
+        {% endfor %}
+        {% for n in c.nights %}
+        <line x1="{{ n.x }}" x2="{{ n.x }}" y1="{{ c.grid[0].y }}" y2="{{ c.bottom }}" class="night"/>
+        <text x="{{ n.x + 3 }}" y="{{ c.bottom + 18 }}" class="axis">{{ n.label }}</text>
+        {% endfor %}
+        <polyline points="{{ c.best }}" class="best"/>
+        {% for p in c.points %}
+        <circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 6 if p.kill else 3.5 }}" class="{{ 'kill' if p.kill else 'pull' }}">
+          <title>{{ p.night }} pull {{ p.pull }}: {{ 'KILL' if p.kill else pct(p.pct) ~ ' left' }} · {{ p.phase }} · {{ p.duration // 60 }}:{{ '%02d'|format(p.duration % 60) }}</title>
+        </circle>
+        {% endfor %}
+      </svg>
+      <div class="rr-hint">Boss % left at the end of each pull (lower is better), in pull order; the line is the best so far.
+        {% if s.first_kill %}First kill: {{ s.first_kill }}.{% endif %} Hover a dot for details.</div>
+    </div>
+
+    <div class="row g-3">
+      {# --- Per night --- #}
+      <div class="col-lg-6">
+        <h3 class="rr-subtitle">Per raid night</h3>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle">
+            <thead><tr><th>Night</th><th class="text-center">Pulls</th><th class="text-center">Best</th>
+                       <th class="text-center">Average</th><th>Furthest</th></tr></thead>
+            <tbody>
+            {% for n in s.nights %}
+            <tr>
+              <td class="text-muted">{{ n.night }}</td>
+              <td class="text-center">{{ n.pulls }}</td>
+              <td class="text-center">{% if n.kills %}<span class="badge bg-success">Kill</span>{% else %}{{ pct(n.best) }}{% endif %}</td>
+              <td class="text-center">{{ pct(n.avg) }}</td>
+              <td class="small">{{ n.furthest }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {# --- Where wipes end / deaths per phase --- #}
+      <div class="col-lg-6">
+        <h3 class="rr-subtitle">Phases</h3>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle">
+            <thead><tr><th>Phase</th><th class="text-center" title="Wipes that ended in this phase">Wipes ended here</th>
+                       <th class="text-center" title="Deaths (first 2 per wipe) during this phase">Deaths</th></tr></thead>
+            <tbody>
+            {% for (name, ended), (_, died) in zip(s.end_phase, s.deaths_by_phase) %}
+            <tr><td class="small">{{ name }}</td><td class="text-center">{{ ended }}</td><td class="text-center">{{ died }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {# --- What kills the raid first --- #}
+      <div class="col-lg-6">
+        <h3 class="rr-subtitle">First death of each wipe — killed by</h3>
+        {% if s.first_deaths %}
+        <div class="table-responsive">
+          <table class="table table-sm align-middle">
+            <thead><tr><th>Ability</th><th class="text-center">First deaths</th><th style="width:40%">Share of wipes</th></tr></thead>
+            <tbody>
+            {% for f in s.first_deaths %}
+            <tr>
+              <td>{% if f.ability_id %}<a href="https://www.wowhead.com/spell={{ f.ability_id }}" target="_blank" rel="noopener">{{ f.ability }}</a>{% else %}{{ f.ability }}{% endif %}</td>
+              <td class="text-center">{{ f.count }}</td>
+              <td><div class="rr-bar"><span style="width:{{ (f.share * 100)|round(1) }}%"></span></div>
+                  <span class="text-muted small">{{ (f.share * 100)|round|int }}%</span></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}<div class="rr-empty">No deaths on wipes.</div>{% endif %}
+      </div>
+
+      {# --- Who dies first --- #}
+      <div class="col-lg-6">
+        <h3 class="rr-subtitle">Who dies first</h3>
+        {% if s.first_dyers %}
+        <div class="table-responsive">
+          <table class="table table-sm align-middle">
+            <thead><tr><th>Player</th><th class="text-center">First deaths</th><th class="text-center">Wipes in</th>
+                       <th class="text-center" title="Share of the wipes they were in where they died first">Rate</th></tr></thead>
+            <tbody>
+            {% for p in s.first_dyers %}
+            <tr>
+              <td>{{ ui.player(p.raider.id, p.raider.name, p.raider.class_name) }}</td>
+              <td class="text-center">{{ p.count }}</td>
+              <td class="text-center text-muted">{{ p.wipe_pulls }}</td>
+              <td class="text-center">{{ '%d%%'|format(p.rate * 100) if p.rate is not none else '—' }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}<div class="rr-empty">No deaths on wipes.</div>{% endif %}
+      </div>
+    </div>
+  </div>
+  </div>
+</section>
+{% endfor %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('page-common.js') }}" data-base="/bosses"></script>
+{% endblock %}

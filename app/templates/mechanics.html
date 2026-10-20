@@ -31,7 +31,7 @@
   <div class="rr-empty">No player data for {{ s.boss }} yet — re-import its logs (Ingest → tick an <em>Imported</em> log).</div>
   {% else %}
   <div class="table-responsive">
-    <table class="table table-hover align-middle mechanics-table">
+    <table class="table table-hover align-middle mechanics-table js-sortable">
       <thead>
         <tr>
           <th class="sortable" data-col="0">Player <span class="sort-icon">⇅</span></th>
@@ -88,77 +88,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-(function () {
-  var tierFilter = document.getElementById('tierFilter');
-  var nightFilter = document.getElementById('nightFilter');
-  var bossFilter = document.getElementById('bossFilter');
-  var clearBtn = document.getElementById('clearFiltersBtn');
-  var defaultTier = (tierFilter && tierFilter.querySelector('option[data-is-current]') || {}).value || '';
-
-  function url(tier, night, boss) {
-    var p = new URLSearchParams();
-    if (tier) p.set('tier_id', tier);
-    if (night) p.set('night', night);
-    if (boss) p.set('boss', boss);
-    return '/mechanics' + (p.toString() ? '?' + p : '');
-  }
-  function save(tier, night, boss) {
-    sessionStorage.setItem('rr_tier_id', tier || '');
-    sessionStorage.setItem('rr_night', night || '');
-    sessionStorage.setItem('rr_boss', boss || '');
-  }
-  function go(tier, night, boss) { save(tier, night, boss); window.location = url(tier, night, boss); }
-
-  if (tierFilter) tierFilter.addEventListener('change', function () { go(this.value, '', ''); });
-  if (nightFilter) nightFilter.addEventListener('change', function () { go(tierFilter.value, this.value, ''); });
-  if (bossFilter) bossFilter.addEventListener('change', function () { go(tierFilter.value, nightFilter.value, this.value); });
-  if (clearBtn) clearBtn.addEventListener('click', function () { save('', '', ''); window.location = '/mechanics'; });
-
-  // Same filter memory as the other pages: URL params win, otherwise restore the session's filters.
-  var params = new URLSearchParams(window.location.search);
-  if (params.has('tier_id') || params.has('night') || params.has('boss')) {
-    save(params.get('tier_id'), params.get('night'), params.get('boss'));
-  } else {
-    var t = sessionStorage.getItem('rr_tier_id') || '', n = sessionStorage.getItem('rr_night') || '',
-        b = sessionStorage.getItem('rr_boss') || '';
-    var known = function (sel, v) { return sel && Array.prototype.some.call(sel.options, function (o) { return o.value === v; }); };
-    if ((t && t !== tierFilter.value) || (n && known(nightFilter, n)) || (b && known(bossFilter, b))) {
-      window.location = url(t || tierFilter.value, n, b);
-      return;
-    }
-  }
-  if (clearBtn) {
-    clearBtn.style.display = ((tierFilter && tierFilter.value !== defaultTier) || nightFilter.value || bossFilter.value) ? '' : 'none';
-  }
-
-  // Collapsible boss cards: flip the caret.
-  document.querySelectorAll('.mech-boss .collapse').forEach(function (body) {
-    var caret = body.closest('.mech-boss').querySelector('.mech-caret');
-    body.addEventListener('show.bs.collapse', function () { caret.textContent = '▾'; });
-    body.addEventListener('hide.bs.collapse', function () { caret.textContent = '▸'; });
-  });
-
-  // Column sort (per boss table)
-  document.querySelectorAll('.mechanics-table').forEach(function (table) {
-    var sortCol = null, sortAsc = true;
-    table.querySelectorAll('th.sortable').forEach(function (th) {
-      th.addEventListener('click', function () {
-        var col = parseInt(th.dataset.col);
-        sortAsc = !(sortCol === col && sortAsc);
-        sortCol = col;
-        var tbody = table.tBodies[0];
-        Array.from(tbody.rows).sort(function (a, b) {
-          var va = a.cells[col].dataset.sort, vb = b.cells[col].dataset.sort;
-          var na = parseFloat(va), nb = parseFloat(vb);
-          var cmp = (!isNaN(na) && !isNaN(nb)) ? na - nb : va.localeCompare(vb);
-          return sortAsc ? cmp : -cmp;
-        }).forEach(function (r) { tbody.appendChild(r); });
-        table.querySelectorAll('.sort-icon').forEach(function (el) { el.textContent = '⇅'; });
-        th.querySelector('.sort-icon').textContent = sortAsc ? '↑' : '↓';
-      });
-    });
-  });
-})();
-</script>
+<script src="{{ asset('page-common.js') }}" data-base="/mechanics"></script>
 {% endblock %}

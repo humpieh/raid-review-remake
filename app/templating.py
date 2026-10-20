@@ -37,3 +37,4 @@ def asset(path: str) -> str:
 templates.env.filters["class_slug"] = class_slug
 templates.env.filters["short_num"] = short_num
 templates.env.globals["asset"] = asset
+templates.env.globals["zip"] = zip
