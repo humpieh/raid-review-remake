@@ -59,11 +59,13 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
     # (e.g. Sever for whoever tanked that pull).
     hits: dict[tuple, int] = {}
     avoidable: dict[int, int] = {}   # raider -> damage taken from counted mechanic hits
+    damage_by: dict[tuple, int] = {}  # (raider, mechanic) -> the same, per mechanic
     for (raider_id, mechanic, fight_id), ts in times.items():
         m = by_key.get(mechanic)
         if m and m.sources[0][0] != "death" and role_in(raider_id, fight_id) not in m.exclude_roles:
             hits[(raider_id, mechanic)] = hits.get((raider_id, mechanic), 0) + count_hits(ts)
             avoidable[raider_id] = avoidable.get(raider_id, 0) + damage[(raider_id, mechanic, fight_id)]
+            damage_by[(raider_id, mechanic)] = damage_by.get((raider_id, mechanic), 0) + damage[(raider_id, mechanic, fight_id)]
 
     # "death" mechanics: one per death whose killing blow was the ability.
     death_mechs = [(m, death_ability_ids(m)) for m in mechanics if death_ability_ids(m)]
@@ -94,6 +96,7 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
         rows.append({"raider": r, "pulls": n_pulls, "counts": counts, "total": total,
                      "per_pull": (total / n_pulls) if n_pulls else None,
                      "damage": avoidable.get(r.id, 0),
+                     "damage_by": {m.key: damage_by.get((r.id, m.key), 0) for m in mechanics},
                      "damage_per_pull": (avoidable.get(r.id, 0) / n_pulls) if n_pulls else None})
     rows.sort(key=lambda row: (-row["total"], row["raider"].name))
     return rows

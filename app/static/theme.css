@@ -332,6 +332,9 @@ a { text-decoration: none; }
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
   background: rgba(77, 64, 0, 0.08); color: var(--rr-text); font-size: 0.78rem; font-weight: 600;
 }
+.mech-chip { cursor: pointer; }
+.mech-chip:hover { background: rgba(77, 64, 0, 0.14); }
+.mech-chip.active { background: var(--rr-accent); color: #fff; }
 .rr-avatar { width: 56px; height: 56px; border-radius: 50%; border: 3px solid #fffaf3; object-fit: cover;
   box-shadow: 0 2px 6px rgba(77, 64, 0, 0.2); }
 .rr-role-icon { width: 20px; height: 20px; border-radius: 50%; vertical-align: middle; }

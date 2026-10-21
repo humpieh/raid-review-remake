@@ -21,7 +21,7 @@
     <h2 class="rr-section-title mb-0">{{ s.boss }}</h2>
     <span class="d-flex flex-wrap gap-2 ms-auto justify-content-end">
       {% for m in s.mechanics %}
-      <span class="rr-chip" title="{{ m.note }}">{{ m.label }} <strong>{{ "{:,}".format(s.totals[m.key]) }}</strong></span>
+      <span class="rr-chip mech-chip" role="button" data-mech="{{ m.key }}" title="{{ m.note }} — click to show only this mechanic">{{ m.label }} <strong>{{ "{:,}".format(s.totals[m.key]) }}</strong></span>
       {% endfor %}
     </span>
   </button>
@@ -46,23 +46,23 @@
       </thead>
       <tbody>
       {% for row in s.rows %}
-      <tr>
+      <tr data-pulls="{{ row.pulls }}">
         <td data-sort="{{ row.raider.name }}" class="text-nowrap mech-player">{{ ui.player(row.raider.id, row.raider.name, row.raider.class_name) }}</td>
         <td class="text-center" data-sort="{{ row.pulls }}">{{ row.pulls }}</td>
         {% for m in s.mechanics %}
         {% set n = row.counts[m.key] %}
         {% if n is none %}
-        <td class="text-center text-muted" data-sort="-1" title="Not counted for {{ row.raider.role }}s">—</td>
+        <td class="text-center text-muted" data-sort="-1" data-mech="{{ m.key }}" data-dmg="0" title="Not counted for {{ row.raider.role }}s">—</td>
         {% else %}
-        <td class="text-center" data-sort="{{ n }}" title="{{ '%.2f'|format(n / row.pulls) if row.pulls else '—' }} per pull">
+        <td class="text-center" data-sort="{{ n }}" data-mech="{{ m.key }}" data-dmg="{{ row.damage_by[m.key] }}" title="{{ '%.2f'|format(n / row.pulls) if row.pulls else '—' }} per pull">
           {% set badge %}<span class="badge {% if n == 0 %}bg-success{% elif n < 3 %}bg-warning{% else %}bg-danger{% endif %}">{{ n }}</span>{% endset %}
           {% if n %}<a href="/raiders/{{ row.raider.id }}?tab=mechanics&amp;mech={{ m.key|urlencode }}" title="Every {{ m.label }} hit on {{ row.raider.name }}">{{ badge }}</a>{% else %}{{ badge }}{% endif %}
         </td>
         {% endif %}
         {% endfor %}
-        <td class="text-center fw-semibold" data-sort="{{ row.total }}">{{ row.total }}</td>
-        <td class="text-center" data-sort="{{ row.per_pull or 0 }}">{{ '%.2f'|format(row.per_pull) if row.per_pull is not none else '—' }}</td>
-        <td class="text-end" data-sort="{{ row.damage }}">
+        <td class="text-center fw-semibold mech-total" data-sort="{{ row.total }}">{{ row.total }}</td>
+        <td class="text-center mech-perpull" data-sort="{{ row.per_pull or 0 }}">{{ '%.2f'|format(row.per_pull) if row.per_pull is not none else '—' }}</td>
+        <td class="text-end mech-dmg" data-sort="{{ row.damage }}">
           {% if row.damage %}{{ row.damage|short_num }} <span class="text-muted small">· {{ row.damage_per_pull|short_num }}/pull</span>{% else %}<span class="text-muted">—</span>{% endif %}
         </td>
       </tr>
@@ -100,5 +100,88 @@ document.querySelectorAll('.mechanics-table td.mech-player a').forEach(function 
     a.href = url.toString();
   });
 });
+
+// Clicking a mechanic chip in a boss header shows only that mechanic: other mechanic
+// columns hide, Total / Hits per pull / Avoidable damage count just that mechanic, and
+// rows sort by it. Click it again for all mechanics. Kept in the URL as ?mech=<key>.
+function shortNum(n) {   // same format as the server's short_num filter
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+  if (n >= 1e4) return Math.round(n / 1e3) + 'K';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return String(Math.round(n));
+}
+
+function showMechanic(section, key) {
+  var table = section.querySelector('table.mechanics-table');
+  section.querySelectorAll('.mech-chip').forEach(function (c) { c.classList.toggle('active', c.dataset.mech === key); });
+  if (!table) return;
+  table.querySelectorAll('[data-mech]').forEach(function (el) {
+    el.style.display = (!key || el.dataset.mech === key) ? '' : 'none';
+  });
+  var tbody = table.tBodies[0], rows = Array.from(tbody.rows);
+  rows.forEach(function (tr) {
+    var total = tr.querySelector('.mech-total'), perPull = tr.querySelector('.mech-perpull'), dmg = tr.querySelector('.mech-dmg');
+    [total, perPull, dmg].forEach(function (td) {   // remember the all-mechanics cells
+      if (td.dataset.allHtml === undefined) { td.dataset.allHtml = td.innerHTML; td.dataset.allSort = td.dataset.sort; }
+    });
+    if (!key) {
+      [total, perPull, dmg].forEach(function (td) { td.innerHTML = td.dataset.allHtml; td.dataset.sort = td.dataset.allSort; });
+      return;
+    }
+    var cell = tr.querySelector('td[data-mech="' + key + '"]');
+    var n = parseInt(cell.dataset.sort, 10), d = parseInt(cell.dataset.dmg, 10) || 0;
+    var pulls = parseInt(tr.dataset.pulls, 10) || 0;
+    total.textContent = n < 0 ? '—' : n;
+    total.dataset.sort = n;
+    perPull.textContent = (n >= 0 && pulls) ? (n / pulls).toFixed(2) : '—';
+    perPull.dataset.sort = (n >= 0 && pulls) ? n / pulls : -1;
+    dmg.innerHTML = d ? shortNum(d) + ' <span class="text-muted small">· ' + shortNum(pulls ? d / pulls : 0) + '/pull</span>'
+                      : '<span class="text-muted">—</span>';
+    dmg.dataset.sort = d;
+  });
+  // Most hits first (the server's default order when showing all mechanics).
+  var th = key && table.querySelector('th[data-mech="' + key + '"]');
+  var hitsOf = function (tr) { return parseFloat(tr.querySelector('.mech-total').dataset.sort); };
+  rows.sort(function (a, b) {
+    return (hitsOf(b) - hitsOf(a)) || a.cells[0].dataset.sort.localeCompare(b.cells[0].dataset.sort);
+  }).forEach(function (tr) { tbody.appendChild(tr); });
+  table.querySelectorAll('.sort-icon').forEach(function (el) { el.textContent = '⇅'; });
+  if (th) { th.querySelector('.sort-icon').textContent = '↓'; table.dataset.sortCol = th.dataset.col; }
+  else delete table.dataset.sortCol;
+}
+
+function setMechParam(key) {
+  var url = new URL(location.href);
+  if (key) url.searchParams.set('mech', key); else url.searchParams.delete('mech');
+  history.replaceState(null, '', url);
+}
+
+function openCard(section) {
+  bootstrap.Collapse.getOrCreateInstance(section.querySelector('.collapse'), { toggle: false }).show();
+}
+
+// Listened for on window in the capture phase: Bootstrap's collapse toggle is a capturing
+// listener on document, so stopping the click any later would still collapse the card.
+window.addEventListener('click', function (e) {
+  var chip = e.target.closest && e.target.closest('.mech-chip');
+  if (!chip) return;
+  e.preventDefault();
+  e.stopPropagation();
+  var section = chip.closest('.mech-boss');
+  var key = chip.classList.contains('active') ? '' : chip.dataset.mech;
+  // One mechanic filter at a time across the page.
+  document.querySelectorAll('.mech-boss').forEach(function (s) { if (s !== section) showMechanic(s, ''); });
+  showMechanic(section, key);
+  if (key) openCard(section);
+  setMechParam(key);
+}, true);
+
+(function () {
+  var key = new URLSearchParams(location.search).get('mech');
+  var chip = key && document.querySelector('.mech-chip[data-mech="' + CSS.escape(key) + '"]');
+  if (!chip) return;
+  showMechanic(chip.closest('.mech-boss'), key);
+  openCard(chip.closest('.mech-boss'));
+})();
 </script>
 {% endblock %}
