@@ -20,7 +20,7 @@
   {% if all_tiers %}
   <label class="rr-filter">
     <span class="rr-filter-label">Tier</span>
-    <select class="form-select form-select-sm" id="tierFilter">
+    <select class="form-select form-select-sm" id="tierFilter" autocomplete="off">
       {% for t in all_tiers %}
       <option value="{{ t.id }}" {% if t.id == selected_tier_id %}selected{% endif %} {% if t.is_current %}data-is-current="true"{% endif %}>
         {{ t.name }}{% if t.is_current %} ★{% endif %}
@@ -30,7 +30,7 @@
   </label>
   <label class="rr-filter">
     <span class="rr-filter-label">Raid night</span>
-    <select class="form-select form-select-sm" id="nightFilter">
+    <select class="form-select form-select-sm" id="nightFilter" autocomplete="off">
       <option value="">All raid nights</option>
       {% for n in raid_nights %}
       <option value="{{ n }}" {% if selected_night == n %}selected{% endif %}>{{ n }}</option>
@@ -39,7 +39,7 @@
   </label>
   <label class="rr-filter">
     <span class="rr-filter-label">Boss</span>
-    <select class="form-select form-select-sm" id="bossFilter">
+    <select class="form-select form-select-sm" id="bossFilter" autocomplete="off">
       <option value="">All bosses</option>
       {% for name in boss_names %}
       <option value="{{ name }}" {% if selected_boss == name %}selected{% endif %}

@@ -264,6 +264,9 @@ if (bossFilter) {
   var urlNight   = urlParams.get('night')   || '';
   var urlBoss    = urlParams.get('boss')    || '';
   if (urlTier || urlNight || urlBoss) {
+    // The table was built from the URL — make the dropdowns say the same.
+    if (nightFilter) nightFilter.value = urlNight;
+    if (bossFilter)  bossFilter.value  = urlBoss;
     sessionStorage.setItem('rr_tier_id', urlTier);
     sessionStorage.setItem('rr_night',   urlNight);
     sessionStorage.setItem('rr_boss',    urlBoss);

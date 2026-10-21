@@ -175,6 +175,11 @@ Filter values persist within the browser tab via `sessionStorage`:
 - Keys: `rr_tier_id`, `rr_night`, `rr_boss`
 - Changing tier clears night + boss in sessionStorage
 - Persists when navigating dashboard → raider → different raider → dashboard
+- `static/filters-nav.js` (every page) adds the session's filters to links to app pages when clicked (a filter the link sets itself wins), and reloads a page brought back by Back/Forward if the filters were changed elsewhere since
+- Filter dropdowns have `autocomplete="off"` so the window can't restore a stale selection that disagrees with the table
+
+### Deep links into a raider's Mechanics tab
+`/raiders/{id}?tab=mechanics&mech=<mechanic key>` opens the Mechanics tab with that mechanic expanded. On the Mechanics page, a hit-count badge links to its mechanic; a player name links to the Mechanics tab, with the sorted-by mechanic expanded when the table is sorted by one.
 
 ---
 

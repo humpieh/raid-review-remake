@@ -62,6 +62,7 @@
         var col = parseInt(th.dataset.col);
         sortAsc = !(sortCol === col && sortAsc);
         sortCol = col;
+        table.dataset.sortCol = col;
         var tbody = table.tBodies[0];
         Array.from(tbody.rows).sort(function (a, b) {
           var va = a.cells[col].dataset.sort, vb = b.cells[col].dataset.sort;

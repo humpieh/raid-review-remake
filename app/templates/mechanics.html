@@ -37,7 +37,7 @@
           <th class="sortable" data-col="0">Player <span class="sort-icon">⇅</span></th>
           <th class="sortable text-center" data-col="1">Pulls <span class="sort-icon">⇅</span></th>
           {% for m in s.mechanics %}
-          <th class="sortable text-center" data-col="{{ loop.index + 1 }}" title="{{ m.note }}">{{ m.label }} <span class="sort-icon">⇅</span></th>
+          <th class="sortable text-center" data-col="{{ loop.index + 1 }}" data-mech="{{ m.key }}" title="{{ m.note }}">{{ m.label }} <span class="sort-icon">⇅</span></th>
           {% endfor %}
           <th class="sortable text-center" data-col="{{ s.mechanics|length + 2 }}">Total <span class="sort-icon">⇅</span></th>
           <th class="sortable text-center" data-col="{{ s.mechanics|length + 3 }}" title="Total hits per pull they were in">Hits / pull <span class="sort-icon">⇅</span></th>
@@ -47,7 +47,7 @@
       <tbody>
       {% for row in s.rows %}
       <tr>
-        <td data-sort="{{ row.raider.name }}" class="text-nowrap">{{ ui.player(row.raider.id, row.raider.name, row.raider.class_name) }}</td>
+        <td data-sort="{{ row.raider.name }}" class="text-nowrap mech-player">{{ ui.player(row.raider.id, row.raider.name, row.raider.class_name) }}</td>
         <td class="text-center" data-sort="{{ row.pulls }}">{{ row.pulls }}</td>
         {% for m in s.mechanics %}
         {% set n = row.counts[m.key] %}
@@ -55,7 +55,8 @@
         <td class="text-center text-muted" data-sort="-1" title="Not counted for {{ row.raider.role }}s">—</td>
         {% else %}
         <td class="text-center" data-sort="{{ n }}" title="{{ '%.2f'|format(n / row.pulls) if row.pulls else '—' }} per pull">
-          <span class="badge {% if n == 0 %}bg-success{% elif n < 3 %}bg-warning{% else %}bg-danger{% endif %}">{{ n }}</span>
+          {% set badge %}<span class="badge {% if n == 0 %}bg-success{% elif n < 3 %}bg-warning{% else %}bg-danger{% endif %}">{{ n }}</span>{% endset %}
+          {% if n %}<a href="/raiders/{{ row.raider.id }}?tab=mechanics&amp;mech={{ m.key|urlencode }}" title="Every {{ m.label }} hit on {{ row.raider.name }}">{{ badge }}</a>{% else %}{{ badge }}{% endif %}
         </td>
         {% endif %}
         {% endfor %}
@@ -86,4 +87,18 @@
 
 {% block scripts %}
 <script src="{{ asset('page-common.js') }}" data-base="/mechanics"></script>
+<script>
+// A player's name opens their Mechanics tab; if the table is sorted by a mechanic,
+// that mechanic opens expanded.
+document.querySelectorAll('.mechanics-table td.mech-player a').forEach(function (a) {
+  a.addEventListener('click', function () {
+    var table = a.closest('table');
+    var th = table.querySelector('th[data-col="' + table.dataset.sortCol + '"][data-mech]');
+    var url = new URL(a.href);
+    url.searchParams.set('tab', 'mechanics');
+    if (th) url.searchParams.set('mech', th.dataset.mech); else url.searchParams.delete('mech');
+    a.href = url.toString();
+  });
+});
+</script>
 {% endblock %}

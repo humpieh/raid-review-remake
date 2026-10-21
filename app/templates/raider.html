@@ -202,7 +202,7 @@
               <th class="text-center">Hits</th><th class="text-end">Damage taken</th></tr>
         </thead>
         {% for g in mechanic_groups %}
-        <tbody class="mech-group" data-boss="{{ g.boss }}">
+        <tbody class="mech-group" data-boss="{{ g.boss }}" data-key="{{ g.key }}">
           <tr class="mech-head" role="button" data-bs-toggle="collapse" data-bs-target="#mech-{{ loop.index }}"
               aria-expanded="false" title="{{ g.note }} — click to list every hit">
             <td class="text-muted"><span class="mech-caret">▸</span></td>
@@ -491,7 +491,7 @@ if (nightFilter) {
     updateClearButton();
     sessionStorage.setItem('rr_night', activeNight);
     sessionStorage.setItem('rr_boss',  activeBoss);
-    history.replaceState(null, '', window.location.pathname + (activeNight ? '?night=' + encodeURIComponent(activeNight) : ''));
+    syncUrl();
   });
 }
 
@@ -501,14 +501,32 @@ if (bossFilter) {
     applyFilters();
     updateClearButton();
     sessionStorage.setItem('rr_boss', activeBoss);
+    syncUrl();
   });
+}
+
+// Mirror the session's filters in the URL (the session keeps a boss this raider never
+// pulled, so going back to another page still has it).
+function syncUrl() {
+  var p = new URLSearchParams();
+  var tier = new URLSearchParams(window.location.search).get('tier_id');
+  if (tier) p.set('tier_id', tier);
+  if (activeNight) p.set('night', activeNight);
+  var boss = sessionStorage.getItem('rr_boss') || '';
+  if (boss) p.set('boss', boss);
+  history.replaceState(null, '', window.location.pathname + (p.toString() ? '?' + p : ''));
 }
 
 // Restore filters from URL or sessionStorage
 (function() {
   var urlParams = new URLSearchParams(window.location.search);
+  if (urlParams.has('tier_id') || urlParams.has('night') || urlParams.has('boss')) {
+    sessionStorage.setItem('rr_tier_id', urlParams.get('tier_id') || '');
+    sessionStorage.setItem('rr_night',   urlParams.get('night')   || '');
+    sessionStorage.setItem('rr_boss',    urlParams.get('boss')    || '');
+  }
   var savedTier = sessionStorage.getItem('rr_tier_id') || '';
-  var night     = urlParams.get('night') || sessionStorage.getItem('rr_night') || '';
+  var night     = sessionStorage.getItem('rr_night') || '';
   var boss      = sessionStorage.getItem('rr_boss') || '';
 
   // If saved tier differs from server-rendered tier, reload with it
@@ -523,8 +541,24 @@ if (bossFilter) {
     if (valid) { bossFilter.value = boss; activeBoss = boss; }
   }
   if (activeNight || activeBoss) { updateBossDropdown(); applyFilters(); }
-  if (activeNight) history.replaceState(null, '', window.location.pathname + '?night=' + encodeURIComponent(activeNight));
+  var openTab = urlParams.get('tab'), openMech = urlParams.get('mech');
+  syncUrl();
   updateClearButton();
+  if (openTab === 'mechanics') openMechanic(openMech);
 })();
+
+// ?tab=mechanics[&mech=<key>] (links from the Mechanics page): open the Mechanics tab,
+// with that mechanic's hit list expanded and scrolled to.
+function openMechanic(key) {
+  var btn = document.querySelector('[data-bs-target="#mechanicsTab"]');
+  if (!btn) return;
+  var group = key && document.querySelector('#mechSummary .mech-group[data-key="' + CSS.escape(key) + '"]');
+  btn.addEventListener('shown.bs.tab', function() {
+    if (!group || group.style.display === 'none') return;
+    bootstrap.Collapse.getOrCreateInstance(group.querySelector('.mech-detail'), { toggle: false }).show();
+    group.scrollIntoView({ block: 'start' });
+  }, { once: true });
+  bootstrap.Tab.getOrCreateInstance(btn).show();
+}
 </script>
 {% endblock %}
