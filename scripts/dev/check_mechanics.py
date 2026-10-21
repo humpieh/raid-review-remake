@@ -28,7 +28,7 @@ for boss, ms in BOSS_MECHANICS.items():
         pane = re.search(r'id="mechanicsTab".*?<!-- Tool Usage -->', html, re.S).group(0)
         boss_html = re.escape(boss.replace("'", "&#39;"))
         tab = sum(len(re.findall(r'class="mech-hit"', g)) for g in re.findall(
-            rf'<tbody class="mech-group" data-boss="{boss_html}">.*?</tbody>\s*</table>', pane, re.S))
+            rf'<tbody class="mech-group" data-boss="{boss_html}"[^>]*>.*?</tbody>\s*</table>', pane, re.S))
         if tab != r["total"]:
             mismatch += 1
             print("  MISMATCH", r["raider"].name, tab, r["total"])
