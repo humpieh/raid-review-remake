@@ -74,6 +74,10 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
                  "Hit by Noxious Splash (your egg or a neighbour's), or hatched your egg by getting hit by Caustic Waves",
                  (("debuff", 1307635), ("damage", 1307635), ("collision", 1307635), ("carrier-hit", 1292403)),
                  carrier_debuff=1307612, skip_ticks=True),
+        # Falling Debris: avoidable rocks ~150-165 s into the pull; one player per impact
+        # (11 of 12 impacts), no ticks.
+        Mechanic("falling-debris", "Falling Debris", "Hit by Falling Debris",
+                 (("damage", 1286885),)),
     ],
 }
 
