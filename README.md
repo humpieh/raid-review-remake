@@ -211,6 +211,7 @@ These are non-obvious and will burn you if ignored.
 
 **Wipe-wipe detection**
 - 5+ player deaths **to the same ability** within **1.5 seconds** → each of those deaths is flagged `is_wipe_wipe=True` on the `Death` row and excluded from death counts (scoped per ability, so an unrelated individual death next to a mass-death mechanic isn't swept in). Deaths before the cluster still count toward the 2-death limit. Requires re-ingest to apply.
+- Deaths to a **raid-wipe mechanic** (`WIPE_ABILITY_IDS` in `ingestion.py`: Unchecked Rage 1301007, Ula'tek's enrage) are flagged `is_wipe_wipe` too: stored (and still among the first 2 of the pull), but left out of every death count.
 
 **Tiers**
 - Auto-created from WCL zone ID/name on first ingest. Every ingest sets `is_current=True` on the ingested tier — no manual step needed when a new season starts.

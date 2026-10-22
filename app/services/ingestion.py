@@ -27,6 +27,10 @@ from app.services.wcl_cache import WCLCache
 from app.config import DATA_DIR, settings
 
 SPIRIT_OF_REDEMPTION_BUFF_ID = 27827   # counted as a death — see step 7
+# Deaths to these are raid wipes, not mistakes: flagged is_wipe_wipe (left out of death counts).
+WIPE_ABILITY_IDS = {
+    1301007,   # Unchecked Rage (Ula'tek) — owner's rule, 2026-10-22
+}
 
 WCL_CODE_RE = re.compile(r"(?:warcraftlogs\.com/reports/)?([A-Za-z0-9]{16})")
 
@@ -473,6 +477,11 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 if death_row.ability_id is None and hits[-1]["id"]:
                     death_row.ability_id = hits[-1]["id"]
                     death_row.ability_name = hits[-1]["name"]
+
+    # Raid-wipe mechanics (an enrage — nobody's mistake): left out of death counts like wipe-wipes.
+    for death_row in death_rows:
+        if death_row.ability_id in WIPE_ABILITY_IDS:
+            death_row.is_wipe_wipe = True
 
     # --- 8. Cast/heal events for tracked abilities (fetched in step 5b) ---
     if tracked:

@@ -196,3 +196,20 @@ def test_update_imports_only_the_pulls_added_since(MockWCL, db):
 
     assert run_ingestion("ABCDEFGH12345678", db, update=True).new_pulls == 0   # nothing new
     assert db.query(Fight).count() == 3
+
+
+@patch("app.services.ingestion.WCLClient")
+def test_deaths_to_a_raid_wipe_mechanic_are_flagged_like_wipe_wipes(MockWCL, db):
+    """Unchecked Rage (Ula'tek's enrage) kills are stored but left out of death counts."""
+    mock = _make_wcl_mock()
+    deaths = copy.deepcopy(mock.fetch_all_deaths.return_value)
+    deaths[0]["killingAbilityGameID"] = 1301007
+    mock.fetch_all_deaths.return_value = deaths
+    MockWCL.return_value = mock
+    _seed_tracked_abilities(db)
+
+    run_ingestion("ABCDEFGH12345678", db)
+
+    flagged = db.query(Death).filter(Death.is_wipe_wipe == True).all()
+    assert [d.ability_id for d in flagged] == [1301007]
+    assert db.query(Death).count() == 4   # still stored, still takes its place among the first 2
