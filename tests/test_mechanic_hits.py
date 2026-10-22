@@ -268,9 +268,10 @@ def test_excluded_role_is_not_counted(db):
     assert rows == {"Tanky": (None, 0), "Dps": (1, 1)}
 
 
-def test_first_per_pull_counts_only_the_first_hit_of_each_pull(db):
-    """Ula'tek eggs: the first crack wipes the pull, so only it (and anyone hit at that moment) counts."""
-    mechs = {"Gnarlroot": [Mechanic("egg", "Egg", "", (("debuff", 3),), first_per_pull=True),
+def test_first_players_counts_only_the_first_n_players_per_pull(db):
+    """Ula'tek eggs: first 2 players hit by Noxious Splash, first player hatched by Caustic Waves."""
+    mechs = {"Gnarlroot": [Mechanic("egg", "Egg", "", (("debuff", 3), ("carrier-hit", 4)),
+                                    first_players=((3, 2), (4, 1))),
                            Mechanic("slam", "Slam", "", (("damage", 1),))]}
     tier = Tier(name="Zone", wcl_zone_id=1, is_current=True)
     db.add(tier)
@@ -280,21 +281,25 @@ def test_first_per_pull_counts_only_the_first_hit_of_each_pull(db):
     db.flush()
     f1 = Fight(report_id=rep.id, wcl_fight_id=1, boss_name="Gnarlroot")
     f2 = Fight(report_id=rep.id, wcl_fight_id=2, boss_name="Gnarlroot")
-    alice, bob, carl = (Raider(name=n) for n in ("Alice", "Bob", "Carl"))
-    db.add_all([f1, f2, alice, bob, carl])
+    alice, bob, carl, dave = (Raider(name=n) for n in ("Alice", "Bob", "Carl", "Dave"))
+    db.add_all([f1, f2, alice, bob, carl, dave])
     db.flush()
     for f in (f1, f2):
-        for r in (alice, bob, carl):
+        for r in (alice, bob, carl, dave):
             db.add(FightPlayer(fight_id=f.id, raider_id=r.id))
-    ev = lambda f, r, m, t: MechanicEvent(fight_id=f.id, raider_id=r.id, mechanic=m, ability_id=1, time_ms=t)
+    ev = lambda f, r, a, t: MechanicEvent(fight_id=f.id, raider_id=r.id, mechanic="slam" if a == 1 else "egg",
+                                          ability_id=a, time_ms=t)
     db.add_all([
-        ev(f1, alice, "egg", 5_000), ev(f1, bob, "egg", 6_000),     # first crack + Bob splashed at that moment
-        ev(f1, carl, "egg", 30_000), ev(f1, alice, "egg", 40_000),  # later cracks -> ignored
-        ev(f1, carl, "slam", 50_000),                               # other mechanics unaffected
-        ev(f2, carl, "egg", 1_000),                                 # pull 2: its own first crack
+        ev(f1, alice, 3, 5_000), ev(f1, bob, 3, 5_000), ev(f1, alice, 3, 5_200),  # splash: Alice + Bob collide
+        ev(f1, carl, 3, 5_000),                     # same ms, 3rd in event order -> not counted
+        ev(f1, alice, 3, 30_000),                   # Alice's later splash -> ignored
+        ev(f1, dave, 4, 60_000), ev(f1, carl, 4, 70_000),   # waves: only Dave (first) counts
+        ev(f1, carl, 1, 50_000),                    # other mechanics unaffected
+        ev(f2, carl, 3, 1_000),                     # pull 2 has its own firsts
     ])
     db.commit()
 
     with patch("app.routers.mechanics.BOSS_MECHANICS", mechs), patch("app.mechanics.BOSS_MECHANICS", mechs):
         rows = {r["raider"].name: r["counts"] for r in _mechanic_rows(db, tier.id, "Gnarlroot")}
-    assert rows == {"Alice": {"egg": 1, "slam": 0}, "Bob": {"egg": 1, "slam": 0}, "Carl": {"egg": 1, "slam": 1}}
+    assert rows == {"Alice": {"egg": 1, "slam": 0}, "Bob": {"egg": 1, "slam": 0},
+                    "Carl": {"egg": 1, "slam": 1}, "Dave": {"egg": 1, "slam": 0}}

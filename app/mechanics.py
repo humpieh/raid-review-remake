@@ -32,9 +32,10 @@ class Mechanic:
     skip_ticks: bool = False
     # "damage" mechanics: only count periodic ticks (WCL tick=true), not the initial hit.
     ticks_only: bool = False
-    # Only the pull's first hit counts (plus anyone else hit at that moment): one mistake
-    # already loses the pull, so what follows isn't on the next players.
-    first_per_pull: bool = False
+    # ((stored ability id, n), ...): per pull, only the first n players hit by that ability
+    # count, each for their first hit — one mistake already loses the pull, so what follows
+    # isn't on the next players. Players hit at the same ms keep WCL's event order.
+    first_players: tuple = ()
 
 
 BOSS_MECHANICS: dict[str, list[Mechanic]] = {
@@ -72,13 +73,14 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
         #  - Caustic Waves 1292403 hitting someone carrying an egg (Noxious Shell 1307612):
         #    verified, every such hit hatched the egg at that moment.
         # Hits within 3 s merge into one. (Eggs ending normally apply Rancid Yolk — the
-        # scheduled hatch, not a mistake.) Only the pull's first egg crack counts (owner's
-        # rule, 2026-10-22): a cracked egg wipes the pull anyway.
+        # scheduled hatch, not a mistake.) Owner's rule (2026-10-22), a cracked egg wipes the
+        # pull anyway: per pull only the first 2 players hit by Noxious Splash and the first
+        # player whose egg Caustic Waves hatched count.
         Mechanic("egg-hatched", "Noxious Splash / egg hatched",
-                 "First egg crack of the pull: hit by Noxious Splash (your egg or a neighbour's), or hatched "
-                 "your egg by getting hit by Caustic Waves. Later cracks in the same pull don't count (it's a wipe).",
+                 "Hit by Noxious Splash (your egg or a neighbour's; first 2 players per pull), or hatched your egg "
+                 "by getting hit by Caustic Waves (first player per pull). Later ones don't count (it's a wipe).",
                  (("debuff", 1307635), ("damage", 1307635), ("collision", 1307635), ("carrier-hit", 1292403)),
-                 carrier_debuff=1307612, skip_ticks=True, first_per_pull=True),
+                 carrier_debuff=1307612, skip_ticks=True, first_players=((1307635, 2), (1292403, 1))),
         # Falling Debris: avoidable rocks ~150-165 s into the pull; one player per impact
         # (11 of 12 impacts), no ticks.
         Mechanic("falling-debris", "Falling Debris", "Hit by Falling Debris",
@@ -160,19 +162,32 @@ def count_hits(times_ms: list[int]) -> int:
     return len(hit_clusters([(t,) for t in times_ms]))
 
 
-def first_hit_limits(db, fight_ids, cutoff: dict[int, int]) -> dict[tuple, int]:
-    """(fight_id, mechanic key) -> events from this time on don't count, for first_per_pull
-    mechanics: the pull's first event (anyone's, before the 2nd death) + HIT_MERGE_MS."""
+def first_players_filter(db, fight_ids, cutoff: dict[int, int]):
+    """keep(fight_id, mechanic, ability_id, raider_id, time_ms) -> bool for `first_players`
+    mechanics: only the first n players per pull hit by that ability (anyone's events before
+    the 2nd death decide who was first), each within HIT_MERGE_MS of their own first hit."""
     from app.models import MechanicEvent
-    keys = {m.key for ms in BOSS_MECHANICS.values() for m in ms if m.first_per_pull}
-    if not keys or not fight_ids:
-        return {}
-    first: dict[tuple, int] = {}
-    for fight_id, key, t in (db.query(MechanicEvent.fight_id, MechanicEvent.mechanic, MechanicEvent.time_ms)
-                             .filter(MechanicEvent.fight_id.in_(fight_ids), MechanicEvent.mechanic.in_(keys))):
-        if t <= cutoff.get(fight_id, float("inf")) and t < first.get((fight_id, key), float("inf")):
-            first[(fight_id, key)] = t
-    return {k: t + HIT_MERGE_MS for k, t in first.items()}
+    limits = {(m.key, aid): n for ms in BOSS_MECHANICS.values() for m in ms for aid, n in m.first_players}
+    allowed: dict[tuple, int] = {}   # (fight, mechanic, ability, raider) -> events before this time count
+    if limits and fight_ids:
+        firsts: dict[tuple, dict[int, int]] = {}   # (fight, mechanic, ability) -> {raider: first time}
+        for fight_id, key, aid, raider_id, t in (
+            db.query(MechanicEvent.fight_id, MechanicEvent.mechanic, MechanicEvent.ability_id,
+                     MechanicEvent.raider_id, MechanicEvent.time_ms)
+            .filter(MechanicEvent.fight_id.in_(fight_ids), MechanicEvent.mechanic.in_({k for k, _ in limits}))
+            .order_by(MechanicEvent.time_ms, MechanicEvent.id)
+        ):
+            if (key, aid) in limits and t <= cutoff.get(fight_id, float("inf")):
+                firsts.setdefault((fight_id, key, aid), {}).setdefault(raider_id, t)
+        for (fight_id, key, aid), by_raider in firsts.items():
+            for raider_id, t in list(by_raider.items())[:limits[(key, aid)]]:
+                allowed[(fight_id, key, aid, raider_id)] = t + HIT_MERGE_MS
+
+    def keep(fight_id, key, aid, raider_id, t) -> bool:
+        if (key, aid) not in limits:
+            return True
+        return t < allowed.get((fight_id, key, aid, raider_id), float("-inf"))
+    return keep
 
 
 def find_mechanic(boss_name: str, key: str):
