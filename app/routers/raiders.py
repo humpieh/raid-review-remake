@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import flash, pop_flash
-from app.mechanics import BOSS_MECHANICS, death_ability_ids, find_mechanic, hit_clusters
+from app.mechanics import BOSS_MECHANICS, death_ability_ids, find_mechanic, first_hit_limits, hit_clusters
 from app.models import CastEvent, Death, Fight, FightPlayer, MechanicEvent, Raider, RaiderNote, RaiderStatus, Report, Tier
 
 router = APIRouter()
@@ -199,12 +199,13 @@ def raider_view(
         fight_ids = {r.fight_id for r in mech_rows}
         cutoff = dict(db.query(Death.fight_id, Death.time_ms)
                       .filter(Death.fight_id.in_(fight_ids), Death.death_order == 2).all()) if fight_ids else {}
+        first_only = first_hit_limits(db, fight_ids, cutoff)
         # Role they played in each pull (falls back to their main role).
         pull_role = dict(db.query(FightPlayer.fight_id, FightPlayer.role)
                          .filter(FightPlayer.fight_id.in_(fight_ids), FightPlayer.raider_id == raider_id).all()) if fight_ids else {}
         groups: dict[tuple, list] = {}
         for r in mech_rows:
-            if r.time_ms <= cutoff.get(r.fight_id, float("inf")):
+            if r.time_ms <= cutoff.get(r.fight_id, float("inf"))                     and r.time_ms < first_only.get((r.fight_id, r.mechanic), float("inf")):
                 groups.setdefault((r.fight_id, r.mechanic), []).append(r)
         for (fight_id, key), evs in groups.items():
             first = evs[0]

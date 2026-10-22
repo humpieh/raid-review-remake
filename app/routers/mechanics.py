@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import pop_flash
-from app.mechanics import BOSS_MECHANICS, count_hits, death_ability_ids
+from app.mechanics import BOSS_MECHANICS, count_hits, death_ability_ids, first_hit_limits
 from app.models import Death, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier
 
 router = APIRouter()
@@ -26,6 +26,7 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
         return []
     cutoff = dict(db.query(Death.fight_id, Death.time_ms)
                   .filter(Death.fight_id.in_(fight_ids), Death.death_order == 2).all())
+    first_only = first_hit_limits(db, fight_ids, cutoff)
 
     # Who played which role in each pull (players swap roles between nights).
     pull_role: dict[tuple, Optional[str]] = {}
@@ -42,7 +43,7 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
                  MechanicEvent.time_ms, MechanicEvent.amount)
         .filter(MechanicEvent.fight_id.in_(fight_ids)).all()
     ):
-        if t <= cutoff.get(fight_id, float("inf")):
+        if t <= cutoff.get(fight_id, float("inf")) and t < first_only.get((fight_id, mechanic), float("inf")):
             times.setdefault((raider_id, mechanic, fight_id), []).append(t)
             damage[(raider_id, mechanic, fight_id)] = damage.get((raider_id, mechanic, fight_id), 0) + (amount or 0)
 

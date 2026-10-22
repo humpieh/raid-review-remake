@@ -32,6 +32,9 @@ class Mechanic:
     skip_ticks: bool = False
     # "damage" mechanics: only count periodic ticks (WCL tick=true), not the initial hit.
     ticks_only: bool = False
+    # Only the pull's first hit counts (plus anyone else hit at that moment): one mistake
+    # already loses the pull, so what follows isn't on the next players.
+    first_per_pull: bool = False
 
 
 BOSS_MECHANICS: dict[str, list[Mechanic]] = {
@@ -69,11 +72,13 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
         #  - Caustic Waves 1292403 hitting someone carrying an egg (Noxious Shell 1307612):
         #    verified, every such hit hatched the egg at that moment.
         # Hits within 3 s merge into one. (Eggs ending normally apply Rancid Yolk — the
-        # scheduled hatch, not a mistake.)
+        # scheduled hatch, not a mistake.) Only the pull's first egg crack counts (owner's
+        # rule, 2026-10-22): a cracked egg wipes the pull anyway.
         Mechanic("egg-hatched", "Noxious Splash / egg hatched",
-                 "Hit by Noxious Splash (your egg or a neighbour's), or hatched your egg by getting hit by Caustic Waves",
+                 "First egg crack of the pull: hit by Noxious Splash (your egg or a neighbour's), or hatched "
+                 "your egg by getting hit by Caustic Waves. Later cracks in the same pull don't count (it's a wipe).",
                  (("debuff", 1307635), ("damage", 1307635), ("collision", 1307635), ("carrier-hit", 1292403)),
-                 carrier_debuff=1307612, skip_ticks=True),
+                 carrier_debuff=1307612, skip_ticks=True, first_per_pull=True),
         # Falling Debris: avoidable rocks ~150-165 s into the pull; one player per impact
         # (11 of 12 impacts), no ticks.
         Mechanic("falling-debris", "Falling Debris", "Hit by Falling Debris",
@@ -153,6 +158,21 @@ def hit_clusters(events: list[tuple]) -> list[list[tuple]]:
 def count_hits(times_ms: list[int]) -> int:
     """Number of hits in a list of event times, merging events within HIT_MERGE_MS."""
     return len(hit_clusters([(t,) for t in times_ms]))
+
+
+def first_hit_limits(db, fight_ids, cutoff: dict[int, int]) -> dict[tuple, int]:
+    """(fight_id, mechanic key) -> events from this time on don't count, for first_per_pull
+    mechanics: the pull's first event (anyone's, before the 2nd death) + HIT_MERGE_MS."""
+    from app.models import MechanicEvent
+    keys = {m.key for ms in BOSS_MECHANICS.values() for m in ms if m.first_per_pull}
+    if not keys or not fight_ids:
+        return {}
+    first: dict[tuple, int] = {}
+    for fight_id, key, t in (db.query(MechanicEvent.fight_id, MechanicEvent.mechanic, MechanicEvent.time_ms)
+                             .filter(MechanicEvent.fight_id.in_(fight_ids), MechanicEvent.mechanic.in_(keys))):
+        if t <= cutoff.get(fight_id, float("inf")) and t < first.get((fight_id, key), float("inf")):
+            first[(fight_id, key)] = t
+    return {k: t + HIT_MERGE_MS for k, t in first.items()}
 
 
 def find_mechanic(boss_name: str, key: str):
