@@ -52,7 +52,7 @@
 </div>
 <div class="rr-hint">
   Rates are per pull the raider was in (deaths: per wipe pull, since deaths on kills don't count). Deaths/pull colour ranks the raid:
-  top 20% red, next 30% yellow, rest green; grey = under {{ min_pulls }} wipe pulls, too few to judge. Click a header to sort.
+  top 20% red, next 30% yellow, rest green; grey = under {{ min_pulls }} wipe pulls, too few to judge. Raiders who weren't in any pull of the selected tier / night / boss aren't listed. Click a header to sort.
 </div>
 <script id="initialStats" type="application/json">{{ s|tojson }}</script>
 {% endif %}
@@ -112,6 +112,7 @@ function fillStats(s) {
     };
     var pulls = get('pulls', rid) || 0, deaths = get('deaths', rid) || 0, rate = get('death_rate', rid);
     var defs = get('defs', rid) || 0, pots = get('pots', rid) || 0;
+    row.hidden = !pulls;   // not in any pull of this tier/night/boss: not shown
     set('pulls', pulls, pulls || '<span class="text-muted">—</span>');
     set('deaths', deaths, deaths || '<span class="text-muted">0</span>');
     set('death_rate', rate === undefined ? -1 : rate, rate === undefined ? '<span class="text-muted">—</span>' :
