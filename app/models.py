@@ -85,6 +85,9 @@ class Fight(Base):
     last_phase = Column(Integer, nullable=True)
     phase_starts = Column(Text, nullable=True)
     wipe_called_ms = Column(BigInteger, nullable=True)
+    # When the boss's soak cast landed (a mechanic's `soak`, e.g. Ula'tek's slam):
+    # JSON [ms since report start, ...]. Splashes around it are the soak, not a mistake.
+    soak_times = Column(Text, nullable=True)
 
     __table_args__ = (UniqueConstraint("report_id", "wcl_fight_id", name="uq_fight_report_wcl"),)
 

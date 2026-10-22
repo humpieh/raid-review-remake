@@ -36,6 +36,9 @@ class Mechanic:
     # count, each for their first hit — one mistake already loses the pull, so what follows
     # isn't on the next players. Players hit at the same ms keep WCL's event order.
     first_players: tuple = ()
+    # (enemy cast id, (stored ability ids, ...)): events of those abilities from SOAK_BEFORE_MS
+    # before to SOAK_AFTER_MS after that cast are the planned soak, not a mistake.
+    soak: tuple = ()
 
 
 BOSS_MECHANICS: dict[str, list[Mechanic]] = {
@@ -76,11 +79,17 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
         # scheduled hatch, not a mistake.) Owner's rule (2026-10-22), a cracked egg wipes the
         # pull anyway: per pull only the first 2 players hit by Noxious Splash and the first
         # player whose egg Caustic Waves hatched count.
+        # The soak: Gore Rattle's slam (logged as the Spectral Coils' cast 1299010, twice ~3.6 s
+        # apart) breaks the eggs on purpose. Splashes from 2.5 s before it to 0.5 s after are the
+        # soak, not counted (the log's cast trails the on-screen hit by up to ~2 s; the owner
+        # checked 10-18 pull 35 against the VOD).
         Mechanic("egg-hatched", "Noxious Splash / egg hatched",
                  "Hit by Noxious Splash (your egg or a neighbour's; first 2 players per pull), or hatched your egg "
-                 "by getting hit by Caustic Waves (first player per pull). Later ones don't count (it's a wipe).",
+                 "by getting hit by Caustic Waves (first player per pull). Later ones don't count (it's a wipe), "
+                 "nor do splashes at the slam (the soak).",
                  (("debuff", 1307635), ("damage", 1307635), ("collision", 1307635), ("carrier-hit", 1292403)),
-                 carrier_debuff=1307612, skip_ticks=True, first_players=((1307635, 2), (1292403, 1))),
+                 carrier_debuff=1307612, skip_ticks=True, first_players=((1307635, 2), (1292403, 1)),
+                 soak=(1299010, (1307635,))),
         # Falling Debris: avoidable rocks ~150-165 s into the pull; one player per impact
         # (11 of 12 impacts), no ticks.
         Mechanic("falling-debris", "Falling Debris", "Hit by Falling Debris",
@@ -162,11 +171,27 @@ def count_hits(times_ms: list[int]) -> int:
     return len(hit_clusters([(t,) for t in times_ms]))
 
 
-def first_players_filter(db, fight_ids, cutoff: dict[int, int]):
-    """keep(fight_id, mechanic, ability_id, raider_id, time_ms) -> bool for `first_players`
-    mechanics: only the first n players per pull hit by that ability (anyone's events before
-    the 2nd death decide who was first), each within HIT_MERGE_MS of their own first hit."""
-    from app.models import MechanicEvent
+SOAK_BEFORE_MS = 2_500
+SOAK_AFTER_MS = 500
+
+
+def pull_rules_filter(db, fight_ids, cutoff: dict[int, int]):
+    """keep(fight_id, mechanic, ability_id, raider_id, time_ms) -> bool, for the per-pull rules:
+    `soak` events (around the boss's soak cast) never count; for `first_players` only the first
+    n players per pull hit by that ability count (anyone's events before the 2nd death, soaks
+    left out, decide who was first), each within HIT_MERGE_MS of their own first hit."""
+    import json
+    from app.models import Fight, MechanicEvent
+    soak_ids = {(m.key, aid) for ms in BOSS_MECHANICS.values() for m in ms if m.soak for aid in m.soak[1]}
+    soaks: dict[int, list[int]] = {}
+    if soak_ids and fight_ids:
+        soaks = {fid: json.loads(times) for fid, times in db.query(Fight.id, Fight.soak_times)
+                 .filter(Fight.id.in_(fight_ids), Fight.soak_times.isnot(None))}
+
+    def in_soak(fight_id, key, aid, t) -> bool:
+        return (key, aid) in soak_ids and any(s - SOAK_BEFORE_MS <= t <= s + SOAK_AFTER_MS
+                                              for s in soaks.get(fight_id, ()))
+
     limits = {(m.key, aid): n for ms in BOSS_MECHANICS.values() for m in ms for aid, n in m.first_players}
     allowed: dict[tuple, int] = {}   # (fight, mechanic, ability, raider) -> events before this time count
     if limits and fight_ids:
@@ -177,13 +202,15 @@ def first_players_filter(db, fight_ids, cutoff: dict[int, int]):
             .filter(MechanicEvent.fight_id.in_(fight_ids), MechanicEvent.mechanic.in_({k for k, _ in limits}))
             .order_by(MechanicEvent.time_ms, MechanicEvent.id)
         ):
-            if (key, aid) in limits and t <= cutoff.get(fight_id, float("inf")):
+            if (key, aid) in limits and t <= cutoff.get(fight_id, float("inf")) and not in_soak(fight_id, key, aid, t):
                 firsts.setdefault((fight_id, key, aid), {}).setdefault(raider_id, t)
         for (fight_id, key, aid), by_raider in firsts.items():
             for raider_id, t in list(by_raider.items())[:limits[(key, aid)]]:
                 allowed[(fight_id, key, aid, raider_id)] = t + HIT_MERGE_MS
 
     def keep(fight_id, key, aid, raider_id, t) -> bool:
+        if in_soak(fight_id, key, aid, t):
+            return False
         if (key, aid) not in limits:
             return True
         return t < allowed.get((fight_id, key, aid, raider_id), float("-inf"))

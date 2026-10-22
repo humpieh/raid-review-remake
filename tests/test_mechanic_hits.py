@@ -303,3 +303,32 @@ def test_first_players_counts_only_the_first_n_players_per_pull(db):
         rows = {r["raider"].name: r["counts"] for r in _mechanic_rows(db, tier.id, "Gnarlroot")}
     assert rows == {"Alice": {"egg": 1, "slam": 0}, "Bob": {"egg": 1, "slam": 0},
                     "Carl": {"egg": 1, "slam": 1}, "Dave": {"egg": 1, "slam": 0}}
+
+
+def test_splashes_at_the_soak_cast_dont_count_or_take_a_first_place(db):
+    """Ula'tek: eggs broken by the slam (2.5 s before it to 0.5 s after) are the planned soak."""
+    mechs = {"Gnarlroot": [Mechanic("egg", "Egg", "", (("debuff", 3),), first_players=((3, 2),), soak=(99, (3,)))]}
+    tier = Tier(name="Zone", wcl_zone_id=1, is_current=True)
+    db.add(tier)
+    db.flush()
+    rep = Report(wcl_code="C" * 16, tier_id=tier.id, report_date=datetime(2026, 10, 1), ingested_at=datetime.utcnow())
+    db.add(rep)
+    db.flush()
+    f = Fight(report_id=rep.id, wcl_fight_id=1, boss_name="Gnarlroot", soak_times=json.dumps([40_000, 43_600]))
+    alice, bob, carl, dave = (Raider(name=n) for n in ("Alice", "Bob", "Carl", "Dave"))
+    db.add_all([f, alice, bob, carl, dave])
+    db.flush()
+    for r in (alice, bob, carl, dave):
+        db.add(FightPlayer(fight_id=f.id, raider_id=r.id))
+    ev = lambda r, t: MechanicEvent(fight_id=f.id, raider_id=r.id, mechanic="egg", ability_id=3, time_ms=t)
+    db.add_all([
+        ev(alice, 37_600),   # 2.4 s before the slam -> soak
+        ev(bob, 40_400),     # 0.4 s after -> soak
+        ev(carl, 37_000),    # 3 s before -> a real crack, counts
+        ev(dave, 50_000),    # later crack: 2nd real one (the soaks didn't take the places)
+    ])
+    db.commit()
+
+    with patch("app.routers.mechanics.BOSS_MECHANICS", mechs), patch("app.mechanics.BOSS_MECHANICS", mechs):
+        rows = {r["raider"].name: r["counts"]["egg"] for r in _mechanic_rows(db, tier.id, "Gnarlroot")}
+    assert rows == {"Alice": 0, "Bob": 0, "Carl": 1, "Dave": 1}

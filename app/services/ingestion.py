@@ -255,6 +255,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
         mechanic_jobs = []   # (kind, future)
         collision_jobs = []  # (mechanic, trigger ids, future)
         carrier_jobs = []    # (mechanic, damage future, carrier debuff future)
+        soak_jobs = []       # futures of the bosses' soak casts
         for boss, mechanics in BOSS_MECHANICS.items():
             boss_fight_ids = [fid for fid, f in fight_map.items() if f.boss_name == boss]
             if not boss_fight_ids:
@@ -263,6 +264,9 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 ids = sorted({aid for m in mechanics for k, aid in m.sources if k == kind})
                 if ids:
                     mechanic_jobs.append((kind, pool.submit(fetch, code, boss_fight_ids, ids)))
+            soak_casts = sorted({m.soak[0] for m in mechanics if m.soak})
+            if soak_casts:
+                soak_jobs.append(pool.submit(wcl.fetch_enemy_casts, code, boss_fight_ids, soak_casts))
             for m in mechanics:
                 trigger_ids = [aid for k, aid in m.sources if k == "collision"]
                 if trigger_ids:
@@ -672,6 +676,18 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                         detail="hit by " + (ability_names.get(ev["abilityGameID"]) or "damage"),
                     ))
     db.add_all(mechanic_rows)
+
+    # Soak casts (e.g. Ula'tek's slam): when they landed, per pull (see Mechanic.soak).
+    for job in soak_jobs:
+        casts = job.result()
+        if not isinstance(casts, list):   # defensive: e.g. a mocked client in tests
+            continue
+        soak_times: dict[int, list[int]] = {}
+        for ev in casts:
+            if ev.get("fight") in fight_map:
+                soak_times.setdefault(ev["fight"], []).append(ev["timestamp"])
+        for wcl_fid, ts in soak_times.items():
+            fight_map[wcl_fid].soak_times = _json.dumps(sorted(ts))
 
     db.commit()
     return report

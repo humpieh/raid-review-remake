@@ -219,6 +219,26 @@ query GetCasts($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: 
 }
 """
 
+GET_ENEMY_CASTS_QUERY = """
+query GetEnemyCasts($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: Float) {
+  reportData {
+    report(code: $code) {
+      events(
+        fightIDs: $fightIds
+        dataType: Casts
+        hostilityType: Enemies
+        filterExpression: $filter
+        limit: 10000
+        startTime: $startTime
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
 GET_DAMAGE_TAKEN_QUERY = """
 query GetDamageTaken($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: Float) {
   reportData {
@@ -519,6 +539,13 @@ class WCLClient:
         """Fetches applybuff events for the given ability IDs (used for passive procs and self-buffs)."""
         filter_expr = f"type = 'applybuff' AND ability.id IN ({', '.join(str(i) for i in ability_ids)})"
         return self._paged_events(GET_BUFFS_QUERY, {"code": code, "fightIds": fight_ids, "filter": filter_expr})
+
+    def fetch_enemy_casts(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
+        """Finished casts (type 'cast') by the boss and its adds for the given IDs, one query per fight in parallel."""
+        filter_expr = f"type = 'cast' AND ability.id IN ({', '.join(str(i) for i in ability_ids)})"
+        return self._paged_events_per_fight(GET_ENEMY_CASTS_QUERY, {
+            fid: {"code": code, "fightIds": [fid], "filter": filter_expr} for fid in fight_ids
+        })
 
     def fetch_all_casts(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """Fetches cast events for the given ability IDs, handling WCL pagination."""
