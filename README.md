@@ -300,28 +300,17 @@ Query the local DB: `SELECT ability_name, ability_id, wcl_data_type, spec_filter
 
 ## Adding a tracked ability
 
-1. Insert into the local DB (`uv run python`):
-
-```python
-from app.database import SessionLocal
-from app.models import TrackedAbility
-db = SessionLocal()
-db.add(TrackedAbility(
-    ability_id=12345,
-    ability_name="Name",
-    category="defensive_cd",   # or "hp_pot"
-    wcl_data_type="cast",      # or "heal" or "buff"
-    spec_filter=None           # or "Fury,Arms" etc.
-))
-db.commit()
-```
-
-2. Also add to `_DEFAULT_ABILITIES` in `app/main.py` so a fresh database gets it:
+1. Add it to `_DEFAULT_ABILITIES` in `app/main.py` — on startup the app adds any listed ability the
+   database doesn't track yet:
    - 3-tuple `(id, name, category)` — standard cast defensives
-   - 4-tuple `(id, name, category, spec_filter)` — spec-filtered
+   - 4-tuple `(id, name, category, spec_filter)` — only counted for those specs (comma-separated),
+     judged by the spec played **in that pull** (e.g. Bear Form 5487: Balance, Feral, Restoration —
+     not when someone tanks as Guardian)
    - 5-tuple `(id, name, category, spec_filter, wcl_data_type)` — buff/heal types
 
-3. Existing ingested reports will NOT pick up new abilities — must re-ingest.
+2. Restart the app (adds it), then close it and re-ingest (`reimport_all.py`).
+
+Existing ingested reports only pick up new abilities on re-ingest.
 
 ---
 

@@ -483,6 +483,11 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
         if death_row.ability_id in WIPE_ABILITY_IDS:
             death_row.is_wipe_wipe = True
 
+    # Role/spec each player played in each pull (used by spec filters below and step 9).
+    roles_by_fight = roles_job.result()
+    if not isinstance(roles_by_fight, dict):   # defensive: e.g. a mocked client in tests
+        roles_by_fight = {}
+
     # --- 8. Cast/heal events for tracked abilities (fetched in step 5b) ---
     if tracked:
         category_map: dict[int, str] = {t.ability_id: t.category for t in tracked}
@@ -505,7 +510,9 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 return None
             ability_id = ev.get("abilityGameID")
             required_spec = spec_filter_map.get(ability_id)
-            if required_spec and raider.spec_name not in [s.strip() for s in required_spec.split(",")]:
+            # The spec they played in this pull (players swap — a Balance druid can tank as Guardian).
+            spec = roles_by_fight.get(fid, {}).get(ev.get("sourceID"), (None, None))[1] or raider.spec_name
+            if required_spec and spec not in [s.strip() for s in required_spec.split(",")]:
                 return None
             return CastEvent(
                 fight_id=fight_map[fid].id,
@@ -575,9 +582,6 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
         db.add_all(event_rows)
 
     # --- 9. Participants per pull, with the role/spec they played in that pull ---
-    roles_by_fight = roles_job.result()
-    if not isinstance(roles_by_fight, dict):   # defensive: e.g. a mocked client in tests
-        roles_by_fight = {}
     for f in mythic_fights:
         seen: set[int] = set()
         roles = roles_by_fight.get(f["id"], {})

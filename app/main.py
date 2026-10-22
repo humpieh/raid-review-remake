@@ -24,6 +24,7 @@ _DEFAULT_ABILITIES: list[tuple] = [
     (49039,  "Lichborne", "defensive_cd"),
     (22812, "Barkskin", "defensive_cd"),
     (61336, "Survival Instincts", "defensive_cd"),
+    (5487,  "Bear Form",          "defensive_cd", "Balance,Feral,Restoration"),   # Guardians live in it
     (363916, "Rewind", "defensive_cd"),
     (342245, "Alter Time", "defensive_cd"),
     (45438,  "Ice Block",  "defensive_cd"),
@@ -81,10 +82,12 @@ _HP_POT_CATEGORIES = {"hp_pot"}
 
 
 def _seed_tracked_abilities(db) -> None:
-    if db.query(TrackedAbility).count() > 0:
-        return
+    """Adds any ability from the list that isn't tracked yet (so new entries reach an existing DB)."""
+    tracked = {aid for (aid,) in db.query(TrackedAbility.ability_id).all()}
     for entry in _DEFAULT_ABILITIES:
         ability_id, ability_name, category = entry[0], entry[1], entry[2]
+        if ability_id in tracked:
+            continue
         spec_filter = entry[3] if len(entry) > 3 else None
         if len(entry) > 4:
             wcl_data_type = entry[4]
