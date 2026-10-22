@@ -122,14 +122,14 @@ def wcl_reports(refresh: bool = False, db: Session = Depends(get_db)):
 
 
 class ImportRequest(BaseModel):
-    logs: list[dict]   # [{"code": ..., "title": ..., "force": bool}]
+    logs: list[dict]   # [{"code": ..., "title": ..., "force": bool, "update": bool}]
 
 
 @router.post("/wcl/import")
 def wcl_import(body: ImportRequest):
     """Queue one or more logs for background import (see app/services/import_queue.py)."""
     for log in body.logs:
-        import_queue.enqueue(log["code"], log.get("title", ""), bool(log.get("force")))
+        import_queue.enqueue(log["code"], log.get("title", ""), bool(log.get("force")), bool(log.get("update")))
     return {"jobs": import_queue.jobs()}
 
 
@@ -164,9 +164,13 @@ def wcl_import_finish(request: Request):
     finished = import_queue.clear_finished()
     done = [j for j in finished if j["status"] == "done"]
     failed = [j for j in finished if j["status"] == "failed"]
-    if done:
-        names = ", ".join(f"“{j['title']}”" for j in done)
-        flash(request, f"Imported {len(done)} log{'s' if len(done) != 1 else ''}: {names}.", "success")
+    imported = [j for j in done if not j["update"]]
+    if imported:
+        names = ", ".join(f"“{j['title']}”" for j in imported)
+        flash(request, f"Imported {len(imported)} log{'s' if len(imported) != 1 else ''}: {names}.", "success")
+    for j in done:
+        if j["update"]:
+            flash(request, f"Updated “{j['title']}”: {j['message']}.", "success")
     for j in failed:
         flash(request, f"Import of “{j['title']}” failed: {j['message']}", "danger")
     return {"done": len(done), "failed": len(failed)}

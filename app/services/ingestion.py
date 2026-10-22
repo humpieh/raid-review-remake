@@ -104,7 +104,7 @@ def _delete_report(code: str, db: Session) -> None:
     db.flush()
 
 
-def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
+def run_ingestion(report_url: str, db: Session, force: bool = False, update: bool = False) -> Report:
     """
     Full ingestion pipeline for a single WCL report.
 
@@ -116,13 +116,18 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
     WCL event queries that don't depend on each other run concurrently, and raw
     responses are cached locally (unless the report changed since), so a re-ingest
     usually only re-downloads the report metadata.
+
+    `update=True` on an imported report (a log still being written to): keeps everything
+    stored and imports only the Mythic pulls added since — WCL data is fetched for those
+    pulls alone. `report.new_pulls` says how many were added.
     """
     code = _extract_code(report_url)
 
     existing = db.query(Report).filter(Report.wcl_code == code).first()
-    if existing:
+    if existing and not update:
         if force:
             _delete_report(code, db)
+            existing = None
         else:
             raise ValueError(f"Report {code} has already been ingested.")
 
@@ -141,15 +146,21 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
     zone = rpt["zone"]
     tier = _get_or_create_tier(db, zone["id"], zone["name"])
 
-    report = Report(
-        wcl_code=code,
-        tier_id=tier.id,
-        title=rpt.get("title"),
-        report_date=datetime.fromtimestamp(rpt["startTime"] / 1000),
-        ingested_at=datetime.utcnow(),
-    )
-    db.add(report)
-    db.flush()
+    if existing:   # update: add to the stored report
+        report = existing
+        report.ingested_at = datetime.utcnow()
+        stored = {wcl_id for (wcl_id,) in db.query(Fight.wcl_fight_id).filter(Fight.report_id == report.id)}
+    else:
+        report = Report(
+            wcl_code=code,
+            tier_id=tier.id,
+            title=rpt.get("title"),
+            report_date=datetime.fromtimestamp(rpt["startTime"] / 1000),
+            ingested_at=datetime.utcnow(),
+        )
+        db.add(report)
+        db.flush()
+        stored = set()
 
     # --- 2. Build in-memory lookup dicts ---
     actors: dict[int, dict] = {a["id"]: a for a in rpt["masterData"]["actors"]}
@@ -168,9 +179,17 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
             "Make sure the log contains Mythic difficulty encounters."
         )
 
+    # Pull numbers below come from every pull in the log, so new ones continue the count.
+    all_mythic_fights = mythic_fights
+    mythic_fights = [f for f in all_mythic_fights if f["id"] not in stored]
+    report.new_pulls = len(mythic_fights)
+    if not mythic_fights:   # update with nothing new
+        db.commit()
+        return report
+
     # --- 4. Sequential pull numbers per boss within this report ---
     boss_sequence: dict[str, list[int]] = {}
-    for fight in sorted(mythic_fights, key=lambda x: x["id"]):
+    for fight in sorted(all_mythic_fights, key=lambda x: x["id"]):
         boss_sequence.setdefault(fight["name"], []).append(fight["id"])
     fight_pull_number: dict[int, int] = {}
     for boss, fids in boss_sequence.items():
@@ -658,9 +677,9 @@ def run_ingestion(report_url: str, db: Session, force: bool = False) -> Report:
     return report
 
 
-def ingest_report(report_url: str, db: Session, force: bool = False) -> Report:
-    """Ingest a report and make its tier the current one."""
-    report = run_ingestion(report_url, db, force=force)
+def ingest_report(report_url: str, db: Session, force: bool = False, update: bool = False) -> Report:
+    """Ingest a report (or, with update, only its new pulls) and make its tier the current one."""
+    report = run_ingestion(report_url, db, force=force, update=update)
     db.query(Tier).update({"is_current": False})
     db.query(Tier).filter(Tier.id == report.tier_id).update({"is_current": True})
     db.commit()

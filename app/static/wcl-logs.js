@@ -2,7 +2,8 @@
 // Tick one or more and press "Import selected" — they're queued and imported in the
 // background (app/services/import_queue.py). Progress shows per log and on the
 // Ingest tab itself, also after closing the dropdown or changing page; when the
-// queue is done the page reloads with a summary.
+// queue is done the page reloads with a summary. "Update" on an imported log imports only
+// the pulls added since (a log still being written to during the raid).
 (function () {
   const toggle = document.getElementById('wclLogsToggle');
   if (!toggle) return;
@@ -36,10 +37,13 @@
     if (job) {
       if (job.status === 'queued') return '<span class="badge text-bg-secondary">Queued</span>';
       if (job.status === 'running') return '<span class="spinner-border spinner-border-sm text-primary" title="Importing…"></span>';
-      if (job.status === 'done') return '<span class="badge text-bg-success">Imported ✓</span>';
+      if (job.status === 'done') return `<span class="badge text-bg-success" title="${esc(job.message)}">${job.update ? 'Updated ✓' : 'Imported ✓'}</span>`;
       if (job.status === 'failed') return `<span class="badge text-bg-danger" title="${esc(job.message)}">Failed</span>`;
     }
-    return imported ? '<span class="badge text-bg-success">Imported</span>' : '';
+    return imported
+      ? '<button type="button" class="btn btn-link btn-sm p-0 me-2 align-baseline wcl-update" title="Import the pulls added since">Update</button>' +
+        '<span class="badge text-bg-success">Imported</span>'
+      : '';
   }
 
   function renderReports(data) {
@@ -101,8 +105,11 @@
     const reimports = items.filter((i) => i.dataset.imported === '1').length;
     if (reimports && !confirm(`${reimports} of the selected logs ${reimports === 1 ? 'is' : 'are'} already imported. ` +
                               'Re-import (replaces their existing data)?')) return;
-    const logs = items.map((i) => ({ code: i.dataset.code, title: i.dataset.title, force: i.dataset.imported === '1' }));
     importBtn.disabled = true;
+    await queue(items.map((i) => ({ code: i.dataset.code, title: i.dataset.title, force: i.dataset.imported === '1' })));
+  }
+
+  async function queue(logs) {
     try {
       const resp = await fetch('/wcl/import', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ logs }),
@@ -192,6 +199,13 @@
     renderSignedOut();
   });
   body.addEventListener('change', updateImportButton);
+  body.addEventListener('click', (e) => {
+    const btn = e.target.closest('.wcl-update');
+    if (!btn) return;
+    e.preventDefault();   // it sits inside the row's label: don't tick the box
+    const item = btn.closest('label');
+    queue([{ code: item.dataset.code, title: item.dataset.title, update: true }]);
+  });
   importBtn.addEventListener('click', importSelected);
   selectNewBtn.addEventListener('click', () => {
     checkboxes().forEach((c) => {

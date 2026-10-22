@@ -22,12 +22,14 @@ class ImportJob:
     code: str
     title: str
     force: bool
+    update: bool = False            # only the pulls added since it was imported
     status: str = "queued"          # queued | running | done | failed
     message: str = ""
     queued_at: datetime = field(default_factory=datetime.now)
 
     def to_dict(self) -> dict:
-        return {"code": self.code, "title": self.title, "status": self.status, "message": self.message}
+        return {"code": self.code, "title": self.title, "status": self.status, "message": self.message,
+                "update": self.update}
 
 
 class ImportQueue:
@@ -39,7 +41,7 @@ class ImportQueue:
         self._wake = threading.Event()
         self._worker: Optional[threading.Thread] = None
 
-    def enqueue(self, code: str, title: str = "", force: bool = False) -> ImportJob:
+    def enqueue(self, code: str, title: str = "", force: bool = False, update: bool = False) -> ImportJob:
         """Queue a log. A log already queued or running isn't queued twice; a finished
         one is replaced by the new request."""
         with self._lock:
@@ -47,7 +49,7 @@ class ImportQueue:
             if job and job.status in ("queued", "running"):
                 return job
             self._jobs.pop(code, None)
-            job = self._jobs[code] = ImportJob(code=code, title=title or code, force=force)
+            job = self._jobs[code] = ImportJob(code=code, title=title or code, force=force, update=update)
             if not self._worker or not self._worker.is_alive():
                 self._worker = threading.Thread(target=self._run, name="import-queue", daemon=True)
                 self._worker.start()
@@ -90,8 +92,12 @@ class ImportQueue:
                 continue
             db = self._session_factory()
             try:
-                report = self._ingest(job.code, db, force=job.force)
-                job.message = f"{len(report.fights)} mythic pulls"
+                if job.update:
+                    report = self._ingest(job.code, db, force=False, update=True)
+                    job.message = f"{report.new_pulls} new pull{'s' if report.new_pulls != 1 else ''}"
+                else:
+                    report = self._ingest(job.code, db, force=job.force)
+                    job.message = f"{len(report.fights)} mythic pulls"
                 job.title = report.title or job.title
                 job.status = "done"
             except Exception as exc:

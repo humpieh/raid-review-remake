@@ -88,14 +88,17 @@ def test_import_endpoints_queue_and_summarise(client):
         resp = client.post("/wcl/import", json={"logs": [
             {"code": "A" * 16, "title": "Night A", "force": False},
             {"code": "B" * 16, "title": "Night B", "force": True},
+            {"code": "C" * 16, "title": "Night C", "update": True},
         ]})
-        assert [j["status"] for j in resp.json()["jobs"]] == ["queued", "queued"]
-        assert enq.call_args_list[1].args == ("B" * 16, "Night B", True)
+        assert [j["status"] for j in resp.json()["jobs"]] == ["queued", "queued", "queued"]
+        assert enq.call_args_list[1].args == ("B" * 16, "Night B", True, False)
+        assert enq.call_args_list[2].args == ("C" * 16, "Night C", False, True)
         assert client.get("/wcl/import/status").json()["active"] is True
 
         queue._jobs["A" * 16].status = "done"
         queue._jobs["B" * 16].status, queue._jobs["B" * 16].message = "failed", "boom"
-        assert client.post("/wcl/import/finish").json() == {"done": 1, "failed": 1}
+        queue._jobs["C" * 16].status, queue._jobs["C" * 16].message = "done", "4 new pulls"
+        assert client.post("/wcl/import/finish").json() == {"done": 2, "failed": 1}
         assert client.get("/wcl/import/status").json() == {"active": False, "jobs": []}
 
 

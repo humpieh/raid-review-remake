@@ -1,3 +1,4 @@
+import copy
 """Step 4-5 tests: ingestion logic, death capping, and cast event filtering."""
 import json
 from pathlib import Path
@@ -163,3 +164,35 @@ def test_pull_numbers_sequential_per_boss(MockWCL, db):
     fights = db.query(Fight).order_by(Fight.wcl_fight_id).all()
     pull_numbers = [f.pull_number for f in fights]
     assert pull_numbers == [1, 2, 3]
+
+
+@patch("app.services.ingestion.WCLClient")
+def test_update_imports_only_the_pulls_added_since(MockWCL, db):
+    """A log still being written to: Update adds the new pulls and leaves the stored ones alone."""
+    full = FIXTURES["report_metadata"]
+    first_two = copy.deepcopy(full)
+    rpt = first_two["reportData"]["report"]
+    mythic = sorted(f["id"] for f in rpt["fights"] if f.get("difficulty") == 5 and f.get("kill") is not None)
+    rpt["fights"] = [f for f in rpt["fights"] if f["id"] != mythic[-1]]
+    mock = _make_wcl_mock()
+    MockWCL.return_value = mock
+    _seed_tracked_abilities(db)
+
+    mock.fetch_report.return_value = first_two
+    run_ingestion("ABCDEFGH12345678", db)
+    assert db.query(Fight).count() == 2
+    deaths_before = db.query(Death).count()
+
+    mock.fetch_report.return_value = full
+    mock.fetch_all_deaths.reset_mock()
+    report = run_ingestion("ABCDEFGH12345678", db, update=True)
+    assert report.new_pulls == 1
+    assert mock.fetch_all_deaths.call_args.args[1] == [mythic[-1]]      # WCL asked about the new pull only
+    fights = db.query(Fight).order_by(Fight.wcl_fight_id).all()
+    assert [f.pull_number for f in fights] == [1, 2, 3]                 # numbering continues
+    assert db.query(Report).count() == 1
+    # Deaths of the stored pulls aren't duplicated (the mock returns every fight's deaths; only the new pull's are kept).
+    assert db.query(Death).filter(Death.fight_id != fights[-1].id).count() == deaths_before
+
+    assert run_ingestion("ABCDEFGH12345678", db, update=True).new_pulls == 0   # nothing new
+    assert db.query(Fight).count() == 3
