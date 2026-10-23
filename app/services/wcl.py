@@ -156,7 +156,7 @@ GET_RANKINGS_QUERY = """
 query GetRankings($code: String!, $fightIds: [Int]!, $metric: ReportRankingMetricType) {
   reportData {
     report(code: $code) {
-      rankings(fightIDs: $fightIds, playerMetric: $metric)
+      rankings(fightIDs: $fightIds, playerMetric: $metric, timeframe: Historical)
     }
   }
 }
@@ -528,6 +528,8 @@ class WCLClient:
     def fetch_rankings(self, code: str, fight_ids: List[int]) -> dict:
         """{fight_id: {player name: {metric, parse, ilvl_parse, amount, spec}}} for kills: WCL's
         parse % per player — DPS rankings for damage dealers, HPS for healers, none for tanks.
+        Historical = the percentile at the time of the kill, as the WCL character page shows it
+        (WCL's default, Today, ranks against today's logs and keeps dropping as the tier goes on).
         Not cached: WCL ranks a kill a few minutes after it's uploaded, and an empty answer
         must not stick (the next import asks again for kills that have no parses yet)."""
         out: dict[int, dict[str, dict]] = {}

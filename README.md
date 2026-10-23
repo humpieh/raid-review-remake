@@ -133,7 +133,9 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 - **Parses:** their Warcraft Logs parse % on every Mythic kill (report rankings: DPS, healers on HPS, tanks not
   ranked), per boss: best, median, kills and every kill oldest first (coloured boxes, hover for DPS/HPS, spec and
   item-level parse; click opens the kill). Average row = mean of the bosses' best / median. Follows the night/boss
-  filters. Stored in `kill_parses` at import — as WCL ranked it then; a running tier keeps being re-ranked. Kills
+  filters. Stored in `kill_parses` at import, **Historical** (the percentile at the time of the kill, fixed — what
+  the WCL character page shows; WCL's default "Today" keeps dropping as everyone gears up). Note: WCL's own zone
+  average on the character page leaves out bosses with no All-Star points this tier (Vashnik, Nymrissa). Kills
   without parses (WCL ranks a few minutes after upload) are asked again on the next import/Update of that report.
   Only on the raider page — not on the dashboard (owner's call, 2026-10-23).
 - **Death Timeline:** deaths with last 3 hits in "Killed by" column (chronological, killing blow last and bold); all Wowhead-linked; survival abilities within 30s of death shown.

@@ -114,6 +114,7 @@ def test_rankings_dps_for_damage_dealers_hps_for_healers_none_for_tanks():
 
     def fake_query(gql, variables, cache_report=None):
         assert cache_report is None     # never cached: WCL ranks a kill minutes after upload
+        assert "timeframe: Historical" in gql   # the percentile at the kill, like the WCL character page
         hps = variables["metric"] == "hps"
         roles = {
             "tanks": {"characters": [{"name": "Tank", "rankPercent": 50}]},
