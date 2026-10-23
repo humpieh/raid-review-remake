@@ -30,6 +30,7 @@
         <th class="sortable text-center" data-col="5" title="Deaths per wipe pull they were in — colour is relative to the raid">Deaths / pull <span class="sort-icon">⇅</span></th>
         <th class="sortable text-center" data-col="6" title="Total, and per pull">Def. CDs <span class="sort-icon">⇅</span></th>
         <th class="sortable text-center" data-col="7" title="Total, and per pull">HP Pots <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="8" title="Damage taken from boss mechanics (the Mechanics page's counted hits: nothing after a pull's 2nd death, excluded roles left out) — total, and per pull">Avoidable dmg <span class="sort-icon">⇅</span></th>
       </tr>
     </thead>
     <tbody>
@@ -45,13 +46,15 @@
       <td class="text-center" data-stat="death_rate"></td>
       <td class="text-center" data-stat="defs"></td>
       <td class="text-center" data-stat="pots"></td>
+      <td class="text-center" data-stat="avoidable"></td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
 <div class="rr-hint">
-  Rates are per pull the raider was in (deaths: per wipe pull, since deaths on kills don't count). Deaths/pull colour ranks the raid:
+  Rates are per pull the raider was in (deaths: per wipe pull, since deaths on kills don't count). Avoidable damage
+  is the Mechanics page's count, summed over the bosses shown. Deaths/pull colour ranks the raid:
   top 20% red, next 30% yellow, rest green; grey = under {{ min_pulls }} wipe pulls, too few to judge. Raiders who weren't in any pull of the selected tier / night / boss aren't listed. Click a header to sort.
 </div>
 <script id="initialStats" type="application/json">{{ s|tojson }}</script>
@@ -93,6 +96,13 @@
 <script>
 // Fill the stat cells from a stats object ({deaths: {raiderId: n}, pulls: ..., death_rate: ...}).
 // Used for the first render and after every night/boss filter change.
+// 1234567 -> '1.2M', 45300 -> '45K', 1500 -> '1.5K' (same as the short_num filter).
+function shortNum(n) {
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+  if (n >= 1e4) return Math.round(n / 1e3) + 'K';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return String(Math.round(n));
+}
 function fillStats(s) {
   var get = function(key, rid) { return (s[key] || {})[rid]; };
   var withRate = function(total, rate) {
@@ -119,6 +129,9 @@ function fillStats(s) {
         '<span class="badge ' + (get('death_colors', rid) || 'bg-secondary') + '">' + rate.toFixed(2) + '</span>');
     set('defs', get('def_rate', rid) || 0, withRate(defs, get('def_rate', rid)));
     set('pots', get('pot_rate', rid) || 0, withRate(pots, get('pot_rate', rid)));
+    var dmg = get('avoidable', rid) || 0, dmgRate = get('avoidable_rate', rid) || 0;
+    set('avoidable', dmgRate, dmg ? shortNum(dmg) + '<span class="rr-sub">' + shortNum(dmgRate) + ' / pull</span>'
+                                  : '<span class="text-muted">—</span>');
   });
 }
 fillStats(JSON.parse(document.getElementById('initialStats').textContent));

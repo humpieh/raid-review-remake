@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import flash, pop_flash
+from app.mechanics import BOSS_MECHANICS
 from app.models import CastEvent, Death, Fight, FightPlayer, Raider, Report, Tier
+from app.routers.mechanics import _mechanic_rows
 
 router = APIRouter()
 
@@ -60,6 +62,15 @@ def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[
 
     per_pull = lambda counts: {rid: counts.get(rid, 0) / n for rid, n in pulls.items() if n}
 
+    # Avoidable damage taken: the Mechanics page's own count (counted hits only: nothing after a pull's
+    # 2nd death, excluded roles left out), summed over the bosses in scope. Per pull = over all their pulls
+    # in scope, like the raider page's per-night trend.
+    avoidable: dict[int, int] = {}
+    for b in ([boss] if boss else BOSS_MECHANICS):
+        for row in _mechanic_rows(db, tier.id, b, night):
+            if row["damage"]:
+                avoidable[row["raider"].id] = avoidable.get(row["raider"].id, 0) + row["damage"]
+
     # Headline numbers for the tiles above the table.
     fights = scoped(db.query(Fight.id, Fight.boss_name, Fight.is_kill, func.date(Report.report_date)).join(Report)).all()
     bosses = {b for _, b, _, _ in fights}
@@ -73,6 +84,7 @@ def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[
     }
     return {"deaths": deaths, "defs": defs, "pots": pots, "pulls": pulls, "wipe_pulls": wipe_pulls,
             "death_rate": death_rate, "def_rate": per_pull(defs), "pot_rate": per_pull(pots),
+            "avoidable": avoidable, "avoidable_rate": per_pull(avoidable),
             "death_colors": colors, "summary": summary}
 
 

@@ -150,6 +150,10 @@ Officer notes, the dashboard Status/Last Review columns and the Guide page were 
 - Deaths count wipe pulls only (`is_kill=False`), first 2 deaths per pull, wipe-wipe excluded.
 - **Deaths / pull** = deaths ÷ wipe pulls the raider was in. Badge colour ranks that rate across active raiders: top 20% red, next 30% yellow, rest green; **grey** under 10 wipe pulls (too little data). Hidden raiders are excluded.
 - Headline tiles above the table (raid nights, pulls, bosses killed, raid deaths per pull) follow the filters.
+- **Avoidable dmg** = damage taken from boss mechanics, exactly the Mechanics page's count (counted hits only: nothing
+  after a pull's 2nd death, excluded roles such as tanks left out, soak/first-player rules applied), summed over the
+  bosses in the filter; per pull = over all their pulls in the filter (bosses without mechanics included, like the
+  raider page's per-night trend). Added on request 2026-10-23. Parses are **not** on the dashboard (raider page only).
 
 ### Survival abilities window
 Defensive casts within **30 seconds before death** in the same fight are shown on the Death Timeline tab.
