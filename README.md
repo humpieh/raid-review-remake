@@ -208,7 +208,7 @@ These are non-obvious and will burn you if ignored.
 **Ability data types**
 - Defensive CDs: `dataType: Casts`
 - HP pots / healthstones: `dataType: Healing` (not Casts — they register as heal events)
-- Passive procs (Cheat Death, Cauterize, Protective Light): `dataType: Buffs`, filter `type = 'applybuff'`
+- Passive procs (Cauterize, Protective Light): `dataType: Buffs`, filter `type = 'applybuff'`
 
 **Wipe-wipe detection**
 - 5+ player deaths **to the same ability** within **1.5 seconds** → each of those deaths is flagged `is_wipe_wipe=True` on the `Death` row and excluded from death counts (scoped per ability, so an unrelated individual death next to a mass-death mechanic isn't swept in). Deaths before the cluster still count toward the 2-death limit. Requires re-ingest to apply.
@@ -279,7 +279,6 @@ Query the local DB: `SELECT ability_name, ability_id, wcl_data_type, spec_filter
 | ID | Name |
 |---|---|
 | 87023 | Cauterize |
-| 45182 | Cheat Death |
 | 193065 | Protective Light |
 
 ### HP Pots (`wcl_data_type=heal`)
@@ -297,6 +296,7 @@ Query the local DB: `SELECT ability_name, ability_id, wcl_data_type, spec_filter
 - **51052 Anti-Magic Zone** — raid external, not personal defensive
 - **207684 Darkness** — raid external, not personal defensive
 - **2061 Flash Heal** — replaced by Protective Light buff tracking
+- **45182 Cheat Death** — passive rogue proc; the owner doesn't count it as a defensive (removed by migration 008)
 
 ---
 

@@ -74,7 +74,6 @@ _DEFAULT_ABILITIES: list[tuple] = [
     (404840,  "Stinky Bright Potion",     "hp_pot"),
     # Passive procs and self-buffs — tracked via WCL Buffs dataType (applybuff events)
     (193065, "Protective Light", "defensive_cd", "Shadow", "buff"),
-    (45182,  "Cheat Death",      "defensive_cd", None,     "buff"),
     (87023,  "Cauterize",        "defensive_cd", None,     "buff"),
 ]
 
