@@ -24,6 +24,16 @@ def short_num(n) -> str:
     return str(int(n))
 
 
+def parse_tier(p) -> str:
+    """Warcraft Logs' colour band for a parse %: 100 gold, 99 pink, 95 orange, 75 purple, 50 blue, 25 green."""
+    if p is None:
+        return "grey"
+    for floor, name in ((100, "gold"), (99, "pink"), (95, "orange"), (75, "purple"), (50, "blue"), (25, "green")):
+        if p >= floor:
+            return name
+    return "grey"
+
+
 def asset(path: str) -> str:
     """URL for a static file with its modification time appended, so the desktop
     window's persistent cache can never serve an outdated JS/CSS file."""
@@ -36,5 +46,6 @@ def asset(path: str) -> str:
 
 templates.env.filters["class_slug"] = class_slug
 templates.env.filters["short_num"] = short_num
+templates.env.filters["parse_tier"] = parse_tier
 templates.env.globals["asset"] = asset
 templates.env.globals["zip"] = zip

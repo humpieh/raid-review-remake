@@ -10,7 +10,7 @@ from app.database import get_db
 from app.templating import templates
 from app.dependencies import flash, pop_flash
 from app.mechanics import BOSS_MECHANICS, death_ability_ids, find_mechanic, pull_rules_filter, hit_clusters
-from app.models import CastEvent, Death, Fight, FightPlayer, MechanicEvent, Raider, RaiderNote, RaiderStatus, Report, Tier
+from app.models import CastEvent, Death, Fight, FightPlayer, KillParse, MechanicEvent, Raider, RaiderNote, RaiderStatus, Report, Tier
 
 router = APIRouter()
 
@@ -124,6 +124,25 @@ def raider_view(
                 "night_deaths": deaths_by_boss_night.get(bn, {}),
                 "nights": sorted(pulls_by_boss_night[bn], reverse=True),
             })
+
+    # --- Parses tab: their Warcraft Logs parse on each Mythic kill, per boss, oldest first ---
+    parse_rows: list[dict] = []
+    if current_tier:
+        by_boss: dict[str, list[dict]] = {}
+        for kp, boss, night, code, wcl_fid in (
+            db.query(KillParse, Fight.boss_name, func.date(Report.report_date), Report.wcl_code, Fight.wcl_fight_id)
+            .join(Fight, KillParse.fight_id == Fight.id).join(Report, Fight.report_id == Report.id)
+            .filter(Report.tier_id == current_tier.id, KillParse.raider_id == raider_id)
+            .order_by(Report.report_date, Fight.start_time_ms).all()
+        ):
+            by_boss.setdefault(boss, []).append({
+                "parse": kp.parse_pct, "ilvl_parse": kp.ilvl_parse_pct, "amount": kp.amount, "metric": kp.metric,
+                "spec": kp.spec, "night": str(night),
+                "link": f"https://www.warcraftlogs.com/reports/{code}#fight={wcl_fid}&type={'healing' if kp.metric == 'hps' else 'damage-done'}",
+            })
+        if by_boss:     # every boss they pulled; one without a kill shows "no kill"
+            parse_rows = [{"boss_name": b["boss_name"], "nights": b["nights"], "kills": by_boss.get(b["boss_name"], [])}
+                          for b in boss_summary]
 
     # --- Death timeline ---
     death_timeline: list[dict] = []
@@ -451,6 +470,7 @@ def raider_view(
         "raider": raider,
         "tier": current_tier,
         "boss_summary": boss_summary,
+        "parse_rows": parse_rows,
         "death_timeline": death_timeline,
         "mechanic_groups": mechanic_groups,
         "night_trend": night_trend,

@@ -51,6 +51,9 @@
     <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#bossTab">Overview</button>
   </li>
   <li class="nav-item">
+    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#parsesTab">Parses</button>
+  </li>
+  <li class="nav-item">
     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#timelineTab">Death Timeline</button>
   </li>
   <li class="nav-item">
@@ -130,6 +133,47 @@
       </table>
     </div>
     <div class="rr-hint mt-2">All bosses that night. Deaths per wipe pull; mechanic hits and avoidable damage follow the Mechanics rules.</div>
+    {% endif %}
+  </div>
+
+  <!-- Parses: Warcraft Logs parse % on each Mythic kill (best / median / every kill per boss) -->
+  <div class="tab-pane fade" id="parsesTab">
+    {% if not parse_rows %}
+    <div class="rr-empty">No parses for {{ raider.name }} this tier{% if raider.role == 'tank' %} — tanks aren't ranked{% endif %}.</div>
+    {% else %}
+    {% set metrics = parse_rows|map(attribute='kills')|sum(start=[])|map(attribute='metric')|unique|list %}
+    <div class="rr-card p-3" data-ui="parses">
+      <div class="d-flex justify-content-between align-items-baseline gap-2 mb-2">
+        <h2 class="rr-section-title m-0">Parses <span class="rr-hint fw-normal">Mythic kills · Warcraft Logs</span></h2>
+        <span class="rr-hint">{{ metrics|map('upper')|join(' / ') }}</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 rr-parses" id="parseTable">
+          <thead><tr><th>Boss</th><th class="text-end">Best</th><th class="text-end">Median</th>
+                     <th class="text-end">Kills</th><th>Every kill <span class="rr-hint fw-normal">oldest first</span></th></tr></thead>
+          <tbody>
+          {% for b in parse_rows %}
+          <tr data-boss="{{ b.boss_name }}" data-nights="{{ b.nights|join(',') }}">
+            <td class="fw-semibold">{{ b.boss_name }}</td>
+            <td class="text-end parse-best"></td><td class="text-end parse-median"></td><td class="text-end parse-kills"></td>
+            <td class="parse-each">
+              {% for k in b.kills %}
+              <a class="rr-parse-chip pc-{{ k.parse|parse_tier }}" href="{{ k.link }}" target="_blank" rel="noopener"
+                 data-night="{{ k.night }}" data-p="{{ k.parse }}"
+                 title="{{ k.night }} · {{ '{:,.0f}'.format(k.amount or 0)|replace(',', ' ') }} {{ k.metric|upper }} · {{ k.spec or '' }}{% if k.ilvl_parse is not none %} · item-level parse {{ '%.0f'|format(k.ilvl_parse) }}{% endif %}">{{ '%.0f'|format(k.parse) }}</a>
+              {% endfor %}
+              <span class="text-muted small parse-none"{% if b.kills %} hidden{% endif %}>no kill</span>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+          <tfoot><tr id="parseAvg"><td>Average</td><td class="text-end parse-best"></td><td class="text-end parse-median"></td>
+                     <td class="text-end parse-kills"></td><td></td></tr></tfoot>
+        </table>
+      </div>
+      <div class="rr-hint mt-2">Parse % from Warcraft Logs as at import (healers on HPS; tanks aren't ranked). A running tier keeps
+        being re-ranked as more guilds log. Hover a kill for DPS/HPS, spec and item-level parse; click it to open the kill.</div>
+    </div>
     {% endif %}
   </div>
 
@@ -374,6 +418,7 @@ function applyFilters() {
     row.style.display = (nightOk && bossOk) ? '' : 'none';
     renderBossRow(row);
   });
+  renderParses();
 }
 
 // Pulls / deaths / deaths-per-wipe-pull for one Overview row, for the active night (or all).
@@ -403,6 +448,46 @@ function renderBossRow(row) {
                    rate.toFixed(2) + '</span> <span class="text-muted small">avg ' + raidRate.toFixed(2) + '</span>';
 }
 document.querySelectorAll('#bossTable tbody tr').forEach(renderBossRow);
+
+// Parses tab: per boss, best / median / kills over the kills of the active night (or all),
+// and an Average row over the bosses shown (like Warcraft Logs' best / median performance average).
+function parseTier(p) {
+  return p >= 100 ? 'gold' : p >= 99 ? 'pink' : p >= 95 ? 'orange' : p >= 75 ? 'purple' : p >= 50 ? 'blue' : p >= 25 ? 'green' : 'grey';
+}
+function parseCell(cell, p) {
+  cell.innerHTML = p == null ? '<span class="text-muted">–</span>'
+                             : '<span class="rr-parse pc-' + parseTier(p) + '">' + Math.round(p) + '</span>';
+}
+function renderParses() {
+  var table = document.getElementById('parseTable');
+  if (!table) return;
+  var bests = [], medians = [], total = 0;
+  table.querySelectorAll('tbody tr').forEach(function(row) {
+    var nights = (row.dataset.nights || '').split(',').filter(Boolean);
+    var shown = (!activeNight || nights.includes(activeNight)) && (!activeBoss || row.dataset.boss === activeBoss);
+    row.style.display = shown ? '' : 'none';
+    var ps = [];
+    row.querySelectorAll('.rr-parse-chip').forEach(function(chip) {
+      var ok = !activeNight || chip.dataset.night === activeNight;
+      chip.hidden = !ok;
+      if (ok) ps.push(parseFloat(chip.dataset.p));
+    });
+    row.querySelector('.parse-none').hidden = ps.length > 0;
+    var sorted = ps.slice().sort(function(a, b) { return a - b; });
+    var best = ps.length ? sorted[sorted.length - 1] : null;
+    var median = ps.length ? (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.ceil((sorted.length - 1) / 2)]) / 2 : null;
+    parseCell(row.querySelector('.parse-best'), best);
+    parseCell(row.querySelector('.parse-median'), median);
+    row.querySelector('.parse-kills').textContent = ps.length;
+    if (shown && ps.length) { bests.push(best); medians.push(median); total += ps.length; }
+  });
+  var avg = function(xs) { return xs.length ? xs.reduce(function(a, b) { return a + b; }, 0) / xs.length : null; };
+  var foot = document.getElementById('parseAvg');
+  parseCell(foot.querySelector('.parse-best'), avg(bests));
+  parseCell(foot.querySelector('.parse-median'), avg(medians));
+  foot.querySelector('.parse-kills').textContent = total;
+}
+renderParses();
 
 // Mechanics tab: hide other bosses' mechanics, keep only hits from the selected night,
 // and recount each mechanic's hits/damage from what's left.

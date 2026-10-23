@@ -107,3 +107,28 @@ def test_failed_fight_query_fails_the_whole_fetch():
 
     with patch.object(client, "query", side_effect=fake_query), pytest.raises(ValueError):
         client.fetch_all_deaths("CODE", [1, 2, 3, 4])
+
+
+def test_rankings_dps_for_damage_dealers_hps_for_healers_none_for_tanks():
+    client = WCLClient("id", "secret", user_token="tok")
+
+    def fake_query(gql, variables, cache_report=None):
+        assert cache_report is None     # never cached: WCL ranks a kill minutes after upload
+        hps = variables["metric"] == "hps"
+        roles = {
+            "tanks": {"characters": [{"name": "Tank", "rankPercent": 50}]},
+            "healers": {"characters": [{"name": "Heals", "rankPercent": 88 if hps else 3, "bracketPercent": 90,
+                                        "amount": 50000, "spec": "Holy"}]},
+            "dps": {"characters": [{"name": "Dps", "rankPercent": 1 if hps else 71, "bracketPercent": 65,
+                                    "amount": 90000, "spec": "Arms"},
+                                   {"name": "Unranked", "rankPercent": None}]},
+        }
+        return {"reportData": {"report": {"rankings": {"data": [{"fightID": 7, "roles": roles}]}}}}
+
+    with patch.object(client, "query", side_effect=fake_query):
+        got = client.fetch_rankings("CODE", [7])
+
+    assert got == {7: {
+        "Dps": {"metric": "dps", "parse": 71, "ilvl_parse": 65, "amount": 90000, "spec": "Arms"},
+        "Heals": {"metric": "hps", "parse": 88, "ilvl_parse": 90, "amount": 50000, "spec": "Holy"},
+    }}

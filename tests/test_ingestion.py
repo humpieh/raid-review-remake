@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app.models import CastEvent, Death, Fight, Raider, Report, Tier, TrackedAbility
+from app.models import CastEvent, Death, Fight, KillParse, Raider, Report, Tier, TrackedAbility
 from app.services.ingestion import run_ingestion
 
 FIXTURES = json.loads((Path(__file__).parent / "fixtures" / "sample_report.json").read_text())
@@ -213,3 +213,29 @@ def test_deaths_to_a_raid_wipe_mechanic_are_flagged_like_wipe_wipes(MockWCL, db)
     flagged = db.query(Death).filter(Death.is_wipe_wipe == True).all()
     assert [d.ability_id for d in flagged] == [1301007]
     assert db.query(Death).count() == 4   # still stored, still takes its place among the first 2
+
+
+@patch("app.services.ingestion.WCLClient")
+def test_parses_stored_for_kills_and_asked_again_until_wcl_has_ranked_them(MockWCL, db):
+    mock = _make_wcl_mock()
+    MockWCL.return_value = mock
+    _seed_tracked_abilities(db)
+    mock.fetch_rankings.return_value = {}           # just uploaded: WCL hasn't ranked the kill yet
+
+    run_ingestion("ABCDEFGH12345678", db)
+    assert mock.fetch_rankings.call_args.args[1] == [3]    # the kill only, not the wipes
+    assert db.query(KillParse).count() == 0
+
+    raider = db.query(Raider).first()
+    mock.fetch_rankings.return_value = {3: {
+        raider.name: {"metric": "dps", "parse": 71.5, "ilvl_parse": 65, "amount": 90000, "spec": "Arms"},
+        "Not In This Log": {"metric": "dps", "parse": 10, "ilvl_parse": 10, "amount": 1, "spec": None},
+    }}
+    run_ingestion("ABCDEFGH12345678", db, update=True)     # nothing new, but the unranked kill is asked again
+    kp = db.query(KillParse).one()
+    assert (kp.raider_id, kp.parse_pct, kp.metric, kp.spec) == (raider.id, 71.5, "dps", "Arms")
+    assert kp.fight_id == db.query(Fight).filter(Fight.wcl_fight_id == 3).one().id
+
+    mock.fetch_rankings.reset_mock()
+    run_ingestion("ABCDEFGH12345678", db, update=True)
+    mock.fetch_rankings.assert_not_called()                # every kill has its parses

@@ -152,6 +152,16 @@ query GetPlayerDeaths($code: String!, $fightIds: [Int]!, $startTime: Float) {
 }
 """
 
+GET_RANKINGS_QUERY = """
+query GetRankings($code: String!, $fightIds: [Int]!, $metric: ReportRankingMetricType) {
+  reportData {
+    report(code: $code) {
+      rankings(fightIDs: $fightIds, playerMetric: $metric)
+    }
+  }
+}
+"""
+
 GET_PLAYER_DETAILS_QUERY = """
 query GetPlayerDetails($code: String!, $fightIds: [Int]!) {
   reportData {
@@ -514,6 +524,23 @@ class WCLClient:
 
         with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_REQUESTS) as pool:
             return dict(pool.map(one, fight_ids))
+
+    def fetch_rankings(self, code: str, fight_ids: List[int]) -> dict:
+        """{fight_id: {player name: {metric, parse, ilvl_parse, amount, spec}}} for kills: WCL's
+        parse % per player — DPS rankings for damage dealers, HPS for healers, none for tanks.
+        Not cached: WCL ranks a kill a few minutes after it's uploaded, and an empty answer
+        must not stick (the next import asks again for kills that have no parses yet)."""
+        out: dict[int, dict[str, dict]] = {}
+        for metric, group in (("dps", "dps"), ("hps", "healers")):
+            data = self.query(GET_RANKINGS_QUERY, {"code": code, "fightIds": fight_ids, "metric": metric})
+            for fight in ((data["reportData"]["report"] or {}).get("rankings") or {}).get("data") or []:
+                for ch in ((fight.get("roles") or {}).get(group) or {}).get("characters") or []:
+                    if ch.get("rankPercent") is None:
+                        continue
+                    out.setdefault(fight["fightID"], {})[ch["name"]] = {
+                        "metric": metric, "parse": ch["rankPercent"], "ilvl_parse": ch.get("bracketPercent"),
+                        "amount": ch.get("amount"), "spec": ch.get("spec")}
+        return out
 
     def fetch_damage_taken_by_ability(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """DamageTaken events for the given ability IDs (boss mechanics), one query per

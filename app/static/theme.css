@@ -257,8 +257,8 @@ h1, h2, h3, .rr-page-title, .rr-section-title, .rr-brand-name, .rr-stat-value {
 /* Links: warm, not default blue. Table links read as text and light up on hover. */
 a { color: #4752c4; }
 a:hover { color: #2f3aa8; }
-.table a:not(.rr-player) { color: var(--rr-text-strong); font-weight: 600; }
-.table a:not(.rr-player):hover { color: var(--rr-accent-hover); text-decoration: underline; }
+.table a:not(.rr-player):not(.rr-parse-chip) { color: var(--rr-text-strong); font-weight: 600; }
+.table a:not(.rr-player):not(.rr-parse-chip):hover { color: var(--rr-accent-hover); text-decoration: underline; }
 .btn-link { --bs-btn-color: #4752c4; --bs-btn-hover-color: #2f3aa8; text-decoration: none; font-weight: 600; }
 
 /* Player names: class colour + a small class-colour dot. */
@@ -332,6 +332,18 @@ a { text-decoration: none; }
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
   background: rgba(77, 64, 0, 0.08); color: var(--rr-text); font-size: 0.78rem; font-weight: 600;
 }
+/* Parses (raider page): Warcraft Logs' colour bands, darkened to read on the khaki surfaces
+   (same shades as the recruitment app). */
+.pc-gold { color: #a8801a; } .pc-pink { color: #c2407f; } .pc-orange { color: #d96a00; }
+.pc-purple { color: #8a2be2; } .pc-blue { color: #0060d0; } .pc-green { color: #1a8a1a; } .pc-grey { color: #8a8170; }
+.rr-parses .rr-parse { font-weight: 700; }
+.rr-parse-chip {
+  display: inline-block; min-width: 2.3em; margin: 1px 3px 1px 0; padding: 0 5px; border: 1px solid currentColor;
+  border-radius: 5px; background: rgba(255, 250, 242, 0.6); text-align: center; font-size: 0.78rem; font-weight: 700;
+  text-decoration: none;
+}
+.rr-parse-chip:hover { background: rgba(77, 64, 0, 0.08); }
+.rr-parses tfoot td { border-top: 2px solid var(--rr-border); font-weight: 600; }
 .mech-chip { cursor: pointer; }
 .mech-chip:hover { background: rgba(77, 64, 0, 0.14); }
 .mech-chip.active { background: var(--rr-accent); color: #fff; }

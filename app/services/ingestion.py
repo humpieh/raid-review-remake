@@ -1,4 +1,5 @@
 import json as _json
+import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -13,6 +14,7 @@ from app.models import (
     EncounterPhase,
     Fight,
     FightPlayer,
+    KillParse,
     MechanicEvent,
     UtilityEvent,
     Raider,
@@ -25,6 +27,8 @@ from app.services import wcl_auth
 from app.services.wcl import WCLClient
 from app.services.wcl_cache import WCLCache
 from app.config import DATA_DIR, settings
+
+logger = logging.getLogger(__name__)
 
 SPIRIT_OF_REDEMPTION_BUFF_ID = 27827   # counted as a death — see step 7
 # Deaths to these are raid wipes, not mistakes: flagged is_wipe_wipe (left out of death counts).
@@ -101,11 +105,36 @@ def _delete_report(code: str, db: Session) -> None:
         db.query(MechanicEvent).filter(MechanicEvent.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(UtilityEvent).filter(UtilityEvent.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(FightPlayer).filter(FightPlayer.fight_id.in_(fight_ids)).delete(synchronize_session=False)
+        db.query(KillParse).filter(KillParse.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(CastEvent).filter(CastEvent.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(Death).filter(Death.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(Fight).filter(Fight.report_id == report.id).delete(synchronize_session=False)
     db.delete(report)
     db.flush()
+
+
+def _store_kill_parses(wcl: WCLClient, code: str, db: Session, report_id: int, raiders: dict[str, Raider]) -> None:
+    """WCL parses for every kill of the report that has none yet: new kills, and kills WCL hadn't
+    ranked at the last import (it ranks a few minutes after upload). Never fails the import."""
+    have = db.query(KillParse.fight_id).distinct()
+    kills = {f.wcl_fight_id: f for f in db.query(Fight).filter(
+        Fight.report_id == report_id, Fight.is_kill == True, ~Fight.id.in_(have))}
+    if not kills:
+        return
+    try:
+        rankings = wcl.fetch_rankings(code, sorted(kills))
+    except Exception as e:
+        logger.warning("Parses for report %s failed: %s", code, e)
+        return
+    if not isinstance(rankings, dict):   # defensive: e.g. a mocked client in tests
+        return
+    for wcl_fid, players in rankings.items():
+        fight = kills.get(wcl_fid)
+        for name, p in players.items() if fight else ():
+            raider = raiders.get(name)
+            if raider:
+                db.add(KillParse(fight_id=fight.id, raider_id=raider.id, metric=p["metric"], parse_pct=p["parse"],
+                                 ilvl_parse_pct=p.get("ilvl_parse"), amount=p.get("amount"), spec=p.get("spec")))
 
 
 def run_ingestion(report_url: str, db: Session, force: bool = False, update: bool = False) -> Report:
@@ -187,7 +216,8 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     all_mythic_fights = mythic_fights
     mythic_fights = [f for f in all_mythic_fights if f["id"] not in stored]
     report.new_pulls = len(mythic_fights)
-    if not mythic_fights:   # update with nothing new
+    if not mythic_fights:   # update with nothing new (kills WCL has ranked since still get their parses)
+        _store_kill_parses(wcl, code, db, report.id, {r.name: r for r in db.query(Raider)})
         db.commit()
         return report
 
@@ -594,6 +624,10 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 seen.add(raider.id)
                 role, spec = roles.get(actor_id, (None, None))
                 db.add(FightPlayer(fight_id=fight_map[f["id"]].id, raider_id=raider.id, role=role, spec=spec))
+
+    # --- 9b. Parses on kills (WCL rankings: DPS, healers HPS, no tanks) ---
+    db.flush()
+    _store_kill_parses(wcl, code, db, report.id, raider_cache)
 
     # --- 10. Boss mechanic events (all of them; hits are counted at query time) ---
     mechanic_rows = []

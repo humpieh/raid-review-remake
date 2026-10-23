@@ -149,6 +149,23 @@ class FightPlayer(Base):
     __table_args__ = (UniqueConstraint("fight_id", "raider_id", name="uq_fight_player"),)
 
 
+class KillParse(Base):
+    """A raider's Warcraft Logs parse on one Mythic kill (report rankings, as at import):
+    DPS for damage dealers, HPS for healers; tanks get none. The raider page's Parses tab."""
+    __tablename__ = "kill_parses"
+
+    id = Column(Integer, primary_key=True)
+    fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False, index=True)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
+    metric = Column(String(3), nullable=False)          # "dps" or "hps"
+    parse_pct = Column(Float, nullable=False)           # WCL rankPercent
+    ilvl_parse_pct = Column(Float, nullable=True)       # WCL bracketPercent (vs same item level)
+    amount = Column(Float, nullable=True)               # DPS / HPS on that kill
+    spec = Column(String(50), nullable=True)
+
+    __table_args__ = (UniqueConstraint("fight_id", "raider_id", name="uq_kill_parse"),)
+
+
 class MechanicEvent(Base):
     """Raw WCL events for boss mechanics configured in app/mechanics.py (every event,
     every tick — hits are counted from these at query time, so the counting rule can

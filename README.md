@@ -53,7 +53,7 @@ Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_r
 | Bosses | Per boss: progression chart (boss % left per pull, best-so-far line, night markers), per-night best/average/furthest phase, wipes ended and deaths per phase (WCL phase names), first death of each wipe by killing ability, who dies first (first **two** deaths of each wipe, per wipe played) |
 | Defensives | Defensive CDs / HP pots per raider; **Interrupts & dispels** view (what they interrupted/dispelled most) |
 | Mechanics | Per boss: hits per mechanic, hits per pull, **avoidable damage** (total and per pull) |
-| Raider | Overview (per boss: pulls, deaths, deaths/pull vs raid average; **per-night trend**), Death Timeline, Mechanics (per hit), Defensives & Pots |
+| Raider | Overview (per boss: pulls, deaths, deaths/pull vs raid average; **per-night trend**), Parses (WCL parse % per kill), Death Timeline, Mechanics (per hit), Defensives & Pots |
 
 **Auto-import** (switch in the Ingest dropdown, stored in `settings.json` in the data folder): every 10 minutes, queues guild logs that ended more than 30 minutes ago and aren't imported yet (`app/services/auto_import.py`). It doesn't revisit a log once imported.
 
@@ -130,6 +130,12 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 ### Raider page
 - **Header card:** role badge, class/spec, stat tiles (pulls, deaths per wipe pull vs the raid, mechanic hits per pull, defensive CDs per pull).
 - **Overview:** per boss: pulls they were in, deaths, deaths per wipe pull vs the raid average (boss names link to the Bosses page); per-raid-night trend table below.
+- **Parses:** their Warcraft Logs parse % on every Mythic kill (report rankings: DPS, healers on HPS, tanks not
+  ranked), per boss: best, median, kills and every kill oldest first (coloured boxes, hover for DPS/HPS, spec and
+  item-level parse; click opens the kill). Average row = mean of the bosses' best / median. Follows the night/boss
+  filters. Stored in `kill_parses` at import — as WCL ranked it then; a running tier keeps being re-ranked. Kills
+  without parses (WCL ranks a few minutes after upload) are asked again on the next import/Update of that report.
+  Only on the raider page — not on the dashboard (owner's call, 2026-10-23).
 - **Death Timeline:** deaths with last 3 hits in "Killed by" column (chronological, killing blow last and bold); all Wowhead-linked; survival abilities within 30s of death shown.
 - **Mechanics:** one row per mechanic with total hits and damage; click to list every hit (time in pull, damage, ticks, detail such as "collided with X", WCL link).
 - **Defensives & Pots:** cast/heal events per pull, grouped by ability.
