@@ -7,7 +7,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.mechanics import BOSS_MECHANICS, carrier_hits, collisions, mechanic_for
+from app.mechanics import BOSS_MECHANICS, IGNORED_BOSSES, carrier_hits, collisions, mechanic_for
 from app.models import (
     CastEvent,
     Death,
@@ -202,9 +202,10 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     }
 
     # --- 3. Filter to mythic boss fights ---
+    # Ignored bosses (not prog bosses, owner's call) aren't imported at all, so no page or total sees them.
     mythic_fights = [
         f for f in rpt["fights"]
-        if f.get("difficulty") == 5 and f.get("kill") is not None
+        if f.get("difficulty") == 5 and f.get("kill") is not None and f.get("name") not in IGNORED_BOSSES
     ]
     if not mythic_fights:
         raise ValueError(

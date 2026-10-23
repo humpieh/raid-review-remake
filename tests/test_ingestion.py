@@ -239,3 +239,20 @@ def test_parses_stored_for_kills_and_asked_again_until_wcl_has_ranked_them(MockW
     mock.fetch_rankings.reset_mock()
     run_ingestion("ABCDEFGH12345678", db, update=True)
     mock.fetch_rankings.assert_not_called()                # every kill has its parses
+
+
+@patch("app.services.ingestion.WCLClient")
+def test_ignored_bosses_are_not_imported(MockWCL, db):
+    """Nymrissa / Kith'ix aren't prog bosses (owner): their pulls aren't stored at all."""
+    mock = _make_wcl_mock()
+    meta = copy.deepcopy(FIXTURES["report_metadata"])
+    fights = meta["reportData"]["report"]["fights"]
+    next(f for f in fights if f["id"] == 1)["name"] = "Nymrissa Wavecaller"
+    mock.fetch_report.return_value = meta
+    MockWCL.return_value = mock
+    _seed_tracked_abilities(db)
+
+    run_ingestion("ABCDEFGH12345678", db)
+
+    assert sorted(f.wcl_fight_id for f in db.query(Fight)) == [2, 3]
+    assert db.query(Death).join(Fight).filter(Fight.wcl_fight_id == 1).count() == 0

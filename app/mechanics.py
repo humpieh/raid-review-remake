@@ -154,9 +154,13 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
 
 
 # Raid order of the current tier (owner, 2026-10-23): every page lists bosses in this order.
-# Bosses not listed (Nymrissa, Kith'ix: not prog bosses) go last, by name.
+# Bosses not listed go last, by name.
 BOSS_ORDER = ("Nek'zali the Soulcoiler", "Entombed Sentinels", "The Lost Explorers", "Vashnik the Malignant",
               "Sszorak", "The Twin Fangs", "The Coiled Altar", "Ula'tek")
+
+
+# Not imported at all (owner, 2026-10-23: not proper prog bosses) — no pulls, deaths or parses stored.
+IGNORED_BOSSES = frozenset({"Nymrissa Wavecaller", "Kith'ix"})
 
 
 def boss_order_key(name: str) -> tuple:
