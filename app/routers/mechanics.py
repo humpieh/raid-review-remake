@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import pop_flash
-from app.mechanics import BOSS_MECHANICS, count_hits, death_ability_ids, pull_rules_filter
+from app.mechanics import BOSS_MECHANICS, boss_order_key, count_hits, death_ability_ids, pull_rules_filter
 from app.models import Death, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier
 
 router = APIRouter()
@@ -124,7 +124,6 @@ def mechanics_page(
             db.query(func.date(Report.report_date)).filter(Report.tier_id == tier.id)
             .distinct().order_by(func.date(Report.report_date).desc()).all()
         )]
-        # Raid order ≈ the order bosses were first pulled this tier.
         first_pull = (
             db.query(Fight.boss_name, func.min(Report.report_date), func.min(Fight.start_time_ms))
             .join(Report)
@@ -135,7 +134,7 @@ def mechanics_page(
         first_pull = (first_pull.group_by(Fight.boss_name)
                       .order_by(func.min(Report.report_date), func.min(Fight.start_time_ms)).all())
         # Only bosses with mechanics defined in app/mechanics.py.
-        boss_names = [name for name, _, _ in first_pull if BOSS_MECHANICS.get(name)]
+        boss_names = sorted((name for name, _, _ in first_pull if BOSS_MECHANICS.get(name)), key=boss_order_key)
 
     selected_boss = boss if boss in boss_names else ""
     # One section per boss: just the selected one, or every boss (raid order) for "All bosses".

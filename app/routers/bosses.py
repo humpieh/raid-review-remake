@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import pop_flash
+from app.mechanics import boss_order_key
 from app.models import Death, EncounterPhase, Fight, FightPlayer, Raider, Report, Tier
 from app.templating import templates
 
@@ -141,8 +142,7 @@ def bosses_page(
             .join(Report).filter(Report.tier_id == tier.id)
         if night:
             bq = bq.filter(func.date(Report.report_date) == night)
-        boss_names = [b for b, _, _ in bq.group_by(Fight.boss_name)
-                      .order_by(func.min(Report.report_date), func.min(Fight.start_time_ms)).all()]
+        boss_names = sorted((b for b, _, _ in bq.group_by(Fight.boss_name).all()), key=boss_order_key)
     selected_boss = boss if boss in boss_names else ""
     sections = [boss_report(db, tier.id, b, night) for b in ([selected_boss] if selected_boss else boss_names)]
     return templates.TemplateResponse(request, "bosses.html", {

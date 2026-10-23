@@ -153,6 +153,16 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
 }
 
 
+# Raid order of the current tier (owner, 2026-10-23): every page lists bosses in this order.
+# Bosses not listed (Nymrissa, Kith'ix: not prog bosses) go last, by name.
+BOSS_ORDER = ("Nek'zali the Soulcoiler", "Entombed Sentinels", "The Lost Explorers", "Vashnik the Malignant",
+              "Sszorak", "The Twin Fangs", "The Coiled Altar", "Ula'tek")
+
+
+def boss_order_key(name: str) -> tuple:
+    return (BOSS_ORDER.index(name) if name in BOSS_ORDER else len(BOSS_ORDER), name)
+
+
 def death_ability_ids(mechanic: "Mechanic") -> list[int]:
     return [aid for kind, aid in mechanic.sources if kind == "death"]
 

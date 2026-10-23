@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import pop_flash
+from app.mechanics import boss_order_key
 from app.models import CastEvent, Fight, FightPlayer, Raider, Report, Tier, UtilityEvent
 
 router = APIRouter()
@@ -82,7 +83,7 @@ def tools_page(
         )
         if night:
             boss_q = boss_q.filter(func.date(Report.report_date) == night)
-        boss_names = [r[0] for r in boss_q.distinct().order_by(Fight.boss_name).all()]
+        boss_names = sorted((r[0] for r in boss_q.distinct().all()), key=boss_order_key)
 
         # "utility" (interrupts & dispels) has its own rows, built below.
         event_types = {"defensives": ["defensive_cd"], "hp_pots": ["hp_pot"]}.get(filter, [])

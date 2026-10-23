@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import flash, pop_flash
-from app.mechanics import BOSS_MECHANICS, death_ability_ids, find_mechanic, pull_rules_filter, hit_clusters
+from app.mechanics import BOSS_MECHANICS, boss_order_key, death_ability_ids, find_mechanic, pull_rules_filter, hit_clusters
 from app.models import CastEvent, Death, Fight, FightPlayer, KillParse, MechanicEvent, Raider, RaiderNote, RaiderStatus, Report, Tier
 
 router = APIRouter()
@@ -112,7 +112,7 @@ def raider_view(
             .group_by(Fight.boss_name).all())
 
         # Only bosses they pulled; nights = the nights they were in it.
-        for bn in sorted(pulls_by_boss):
+        for bn in sorted(pulls_by_boss, key=boss_order_key):
             boss_summary.append({
                 "boss_name": bn,
                 "pulls": pulls_by_boss[bn],
@@ -293,9 +293,8 @@ def raider_view(
             }
             mechanic_groups.append(g)
         g["hits"].append(hit)
-    boss_rank = {b: i for i, b in enumerate(BOSS_MECHANICS)}
     mech_rank = {(b, m.key): i for b, ms in BOSS_MECHANICS.items() for i, m in enumerate(ms)}
-    mechanic_groups.sort(key=lambda g: (boss_rank.get(g["boss"], 99), mech_rank.get((g["boss"], g["key"]), 99)))
+    mechanic_groups.sort(key=lambda g: (boss_order_key(g["boss"]), mech_rank.get((g["boss"], g["key"]), 99)))
     for g in mechanic_groups:
         g["damage"] = sum(h["damage"] or 0 for h in g["hits"])
 

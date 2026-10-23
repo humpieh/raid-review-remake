@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import flash, pop_flash
-from app.mechanics import BOSS_MECHANICS
+from app.mechanics import BOSS_MECHANICS, boss_order_key
 from app.models import CastEvent, Death, Fight, FightPlayer, Raider, Report, Tier
 from app.routers.mechanics import _mechanic_rows
 
@@ -131,7 +131,7 @@ def dashboard(
         )
         if night:
             boss_q = boss_q.filter(func.date(Report.report_date) == night)
-        boss_names = [r[0] for r in boss_q.distinct().order_by(Fight.boss_name).all()]
+        boss_names = sorted((r[0] for r in boss_q.distinct().all()), key=boss_order_key)
         stats = _roster_stats(db, tier, night, boss)
 
     raiders = (
@@ -184,7 +184,7 @@ def dashboard_stats(
     boss_q = db.query(Fight.boss_name).join(Report).filter(Report.tier_id == tier.id)
     if night:
         boss_q = boss_q.filter(func.date(Report.report_date) == night)
-    boss_names = [r[0] for r in boss_q.distinct().order_by(Fight.boss_name).all()]
+    boss_names = sorted((r[0] for r in boss_q.distinct().all()), key=boss_order_key)
 
     stats = _roster_stats(db, tier, night, boss)
     return JSONResponse({
