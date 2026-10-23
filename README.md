@@ -198,6 +198,7 @@ These are non-obvious and will burn you if ignored.
 - **Spirit of Redemption** (Holy Priest, buff 27827) counts as a death at the moment it procs; WCL logs no death for it (or only when the angel ends, which is then dropped).
 - Deaths on **kill pulls** are stored (raider Death Timeline shows them with a "Kill" badge) but not counted in death totals.
 - Only the **first 2 unique raiders** per pull are stored. Everything after the 2nd death (defensives, pots, further deaths) is discarded — the 2-death cutoff is calculated from raw WCL events, not the stored deaths.
+  - **Known difference (kept on purpose):** the defensives/pots cutoff is the 2nd death *event* in WCL's Deaths data, not the 2nd *different* player. If someone dies, is battle-rezzed and dies again before anyone else, the cutoff lands on their second death — earlier than the stored deaths and the Mechanics cutoff (which use the 2nd different player). Defensives pressed in that window aren't counted. Seen on 2026-10-23: 1–2 Frenzied Regeneration presses per druid over the tier.
 - A raider can only appear once per pull in the deaths table (e.g. after a battle-rez, only their first death is stored).
 - `Death.last_hits` stores a JSON array of up to 3 `DamageTaken` events (amount > 0) before the killing blow, in chronological order. Last entry is the killing blow. Fetched with `target.type = 'Player'` — do NOT add `amount > 0` to the WCL filter, that is invalid syntax and silently returns 0 events.
 
