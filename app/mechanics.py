@@ -54,11 +54,30 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
                  (("debuff", 1310744),)),
         Mechanic("sever-p3", "Sever (P3)", "P3 — hit by the frontal Blighted Sever",
                  (("damage", 1307292),)),
+        # Added 2026-10-23 (owner picked from the tier review). Noxious Ground: Fangs' poison puddles,
+        # only ticks, 1-2 players at a time (ticks merge into one hit per stand-in). Soul Sever:
+        # Malacrass's P2 frontal, 320 of 356 hits were only the tank; its DoT 1312630 isn't counted.
+        Mechanic("noxious-ground", "Noxious Ground", "Stood in a poison puddle (Noxious Ground)",
+                 (("damage", 1283290),)),
+        Mechanic("soul-sever", "Soul Sever", "P2 onwards — hit by the frontal Soul Sever",
+                 (("damage", 1286620),)),
     ],
     "Sszorak": [
-        # Counted by the debuff landing (1 per hit), not its ~5 s of damage ticks.
+        # The debuff landing + the tornado's direct hit (not its ~5 s of damage ticks, so a 2nd tornado
+        # during the DoT is its own hit). Since 2026-10-23 counted like every other damage mechanic
+        # (owner's call): a 2nd tornado on someone already debuffed (WCL logs a stack, not a new
+        # debuff) and immune/shielded 0-damage hits count too — 856 vs 785 debuff-only.
         Mechanic("tempest", "Tempest", "Hit by Tempest (one per hit — the damage-over-time ticks don't add up)",
-                 (("debuff", 1287083),)),
+                 (("debuff", 1287083), ("damage", 1287083)), skip_ticks=True),
+        # Added 2026-10-23. Caustic Claws: venom landing on circles, 182 of 259 hits on 1 player.
+        # Caustic Residue: the puddles it leaves, ticks merge per stand-in. Ravage: tank frontal
+        # (516 of 534 hits only the tank) — counts anyone else in the cone.
+        Mechanic("caustic-claws", "Caustic Claws", "Hit by venom landing (Caustic Claws circles)",
+                 (("damage", 1305998),)),
+        Mechanic("caustic-residue", "Caustic Residue", "Stood in a venom puddle (Caustic Residue)",
+                 (("damage", 1296667),)),
+        Mechanic("ravage", "Ravage", "Hit by the tank frontal Ravage",
+                 (("damage", 1277101),)),
     ],
     "Ula'tek": [
         Mechanic("caustic-waves", "Caustic Waves", "Hit by Caustic Waves",
@@ -94,6 +113,42 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
         # (11 of 12 impacts), no ticks.
         Mechanic("falling-debris", "Falling Debris", "Hit by Falling Debris",
                  (("damage", 1286885),)),
+        # Added 2026-10-23: P2 swirlies, 31 of 39 hits on 1 player.
+        Mechanic("virulent-spit", "Virulent Spit", "P2 — hit by a Virulent Spit swirly",
+                 (("damage", 1302982),)),
+    ],
+    # Bosses below added 2026-10-23 from the tier review (guides + own logs: each ability hits
+    # 1-2 players at a time, i.e. someone stood in it — not raid damage). Nymrissa/Kith'ix skipped
+    # (owner: not proper prog bosses).
+    "The Twin Fangs": [
+        Mechanic("sanguine-storm", "Sanguine Storm", "Hit by a Sanguine Storm swirly (Ithraz's dive)",
+                 (("damage", 1306876),)),
+        Mechanic("vile-flood", "Vile Flood", "Hit by the spinning beam Vile Flood",
+                 (("damage", 1294605),)),
+    ],
+    "Vashnik the Malignant": [
+        Mechanic("plague-wave", "Plague Wave", "Hit by a Plague Froth wave",
+                 (("damage", 1295798),)),
+        Mechanic("stygian-burst", "Stygian Burst", "Hit by a swirly around a Stygian-infected player",
+                 (("damage", 1302489),)),
+        Mechanic("umbral-ejection", "Umbral Ejection", "Hit by a swirly from a dying Shrouded Venom add",
+                 (("damage", 1286737),)),
+    ],
+    "The Lost Explorers": [
+        Mechanic("evil-eyes", "Evil Eyes", "Hit by an Evil Eyes swirly",
+                 (("damage", 1292764),)),
+        Mechanic("throw-junk", "Throw Junk", "Hit by a thrown box",
+                 (("damage", 1291935), ("damage", 1306127))),
+        Mechanic("blast-wave", "Blast Wave", "Hit by the Explosive Surprise shockwave",
+                 (("damage", 1305844),)),
+    ],
+    "Entombed Sentinels": [
+        Mechanic("living-venom", "Living Venom", "Hit by venom flying back to the Breath",
+                 (("damage", 1284209),)),
+    ],
+    "Nek'zali the Soulcoiler": [
+        Mechanic("soul-transfer", "Soul Transfer", "Intermission — hit by the Soul Transfer line",
+                 (("damage", 1295085),)),
     ],
 }
 
