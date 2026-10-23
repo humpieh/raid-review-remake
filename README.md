@@ -253,6 +253,7 @@ Query the local DB: `SELECT ability_name, ability_id, wcl_data_type, spec_filter
 | 586 | Fade |
 | 1966 | Feint |
 | 243435 | Fortifying Brew |
+| 22842 | Frenzied Regeneration (Balance, Feral, Restoration only; casts only — the automatic low-HP trigger is a buff with no cast and isn't counted) |
 | 48792 | Icebound Fortitude |
 | 11426 | Ice Barrier |
 | 45438 | Ice Block |

@@ -25,6 +25,7 @@ _DEFAULT_ABILITIES: list[tuple] = [
     (22812, "Barkskin", "defensive_cd"),
     (61336, "Survival Instincts", "defensive_cd"),
     (5487,  "Bear Form",          "defensive_cd", "Balance,Feral,Restoration"),   # Guardians live in it
+    (22842, "Frenzied Regeneration", "defensive_cd", "Balance,Feral,Restoration"),  # casts only: the low-HP auto-trigger has no cast event
     (363916, "Rewind", "defensive_cd"),
     (342245, "Alter Time", "defensive_cd"),
     (45438,  "Ice Block",  "defensive_cd"),
