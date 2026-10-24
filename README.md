@@ -184,6 +184,13 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
     verdict for gaps under 2 points (%) / 5% — top players can be very consistent (Rupture 96–98%). Abilities sharing a name
     count once per press (one Mutilate logs a cast per weapon). Verified on 2 pulls against WCL's tables: casts per ability,
     buff uptime and DoT uptime on Ula'tek identical.
+  - *Cooldown windows* (owner, 2026-10-24): a window = while a major cooldown's aura is up (same id, else same name; its
+    debuff on a boss or their own buff), else the 10 s after the cast. Over the whole pull vs the same first N s of the top
+    players' kills: time inside a window, casts per minute per ability inside vs outside (flagged when either side is outside
+    the top players' middle half, and which), energy when each cooldown is pressed (pooling), casts made energy-capped inside,
+    and which cooldowns they stack (pairs most top players stack). From the events M2 already fetched — no new points.
+  - *Interrupted runs:* closing the app kills the background job; at startup any analysis left queued/running is marked
+    "Interrupted" (Try again resumes from the cache).
   - *WCL quirks found here:* Buffs with `sourceID` returns every buff **on** the player (Ebon Might, Time Warp) — keep
     `sourceID == targetID == player`; enemy debuffs need `filterExpression: source.name = "…"` (`sourceID` and `targetID` both
     silently match nothing); the per-player Casts table's ability list is cut short (use cast events).

@@ -218,3 +218,15 @@ def test_tab_reads_state_without_starting_anything(db):
     assert st["status"] == "done" and st["new_pulls"] == 1
     assert "Most top players take Sprint (10 of 10); you don&#39;t." in st["html"] and "1 new pull since" in st["html"]
     assert 'id="improveTab"' in page and 'id="improveBoss"' in page
+
+
+def test_analyses_cut_off_by_closing_the_app_are_marked_interrupted(db):
+    from app.services.improve import interrupted_improve_analyses
+    raider, _ = _raider_with_pull(db)
+    db.add_all([ImproveAnalysis(raider_id=raider.id, boss_name=b, status=s, updated_at=datetime.utcnow())
+                for b, s in (("Ula'tek", "running"), ("Sszorak", "queued"), ("Coiled", "done"))])
+    db.commit()
+    assert interrupted_improve_analyses(db) == 2
+    got = {a.boss_name: (a.status, a.message) for a in db.query(ImproveAnalysis)}
+    assert got["Ula'tek"][0] == got["Sszorak"][0] == "failed" and "Interrupted" in got["Ula'tek"][1]
+    assert got["Coiled"][0] == "done"

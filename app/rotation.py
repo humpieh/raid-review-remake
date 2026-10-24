@@ -239,3 +239,142 @@ def compare_rotation(mine: list[dict], refs: list[dict], names: dict, skip: set 
     findings = [r for sec in rows.values() for r in sec if r["verdict"] in ("worse", "different")]
     findings.sort(key=lambda r: (r["verdict"] != "worse", -abs(r["gap"])))
     return {"pulls": len(mine), "refs": n, "rows": rows, "findings": findings}
+
+
+# --- Cooldown windows (owner, 2026-10-24): what they press while their major cooldowns are up vs outside ---
+
+CD_FALLBACK_MS = 10_000       # a cooldown that leaves no aura: the 10 s after the cast
+
+
+def aura_spans(events: list[dict], keep=lambda e: True) -> dict[int, list[tuple]]:
+    """{aura id: [(start, end), ...]} from apply/remove events (united over targets; open at the end:
+    up to the last event seen + nothing — callers clip to their window)."""
+    open_, spans = {}, {}
+    for e in sorted(events, key=lambda e: e["timestamp"]):
+        if not keep(e):
+            continue
+        key = (e.get("abilityGameID"), e.get("targetID"), e.get("targetInstance", 0))
+        if e["type"] in ("applybuff", "applydebuff"):
+            open_.setdefault(key, e["timestamp"])
+        elif e["type"] in ("removebuff", "removedebuff") and key in open_:
+            spans.setdefault(key[0], []).append((open_.pop(key), e["timestamp"]))
+    for key, t in open_.items():
+        spans.setdefault(key[0], []).append((t, float("inf")))
+    return spans
+
+
+def _unite(spans, start, end) -> list[tuple]:
+    out = []
+    for s, t in sorted((max(s, start), min(t, end)) for s, t in spans):
+        if t <= s:
+            continue
+        if out and s <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], t))
+        else:
+            out.append((s, t))
+    return out
+
+
+def _inside(t, spans) -> bool:
+    return any(s <= t <= e for s, e in spans)
+
+
+def cd_window_stats(casts: list[dict], auras: dict[int, list[tuple]], cooldowns: dict[int, int], names: dict,
+                    window: tuple) -> dict:
+    """One pull (or the same stretch of a top player's kill): each major cooldown's windows — while the
+    aura it applies is up (same id, else same name: on them or on a boss), else CD_FALLBACK_MS after the
+    cast — and, inside any window vs outside: ms, casts per ability, casts made energy-capped; energy when
+    each cooldown is pressed (pooling); for each cooldown press, which other cooldowns were already up."""
+    start, end = window
+    casts = [c for c in casts if start <= c["timestamp"] <= end]
+    by_name = {}
+    for aid in auras:
+        by_name.setdefault(names.get(aid), []).append(aid)
+    per_cd = {}
+    for aid in cooldowns:
+        ids = [aid] if aid in auras else [a for a in by_name.get(names.get(aid), []) if names.get(aid)]
+        spans = [x for a in ids for x in auras.get(a, [])]
+        if not spans:
+            spans = [(c["timestamp"], c["timestamp"] + CD_FALLBACK_MS) for c in casts if c["abilityGameID"] == aid]
+        per_cd[aid] = _unite(spans, start, end)
+    inside = _unite([x for sp in per_cd.values() for x in sp], start, end)
+    in_ms = sum(e - s for s, e in inside)
+    energy = lambda c: next(((r["amount"], r["max"]) for r in (c.get("classResources") or []) if r.get("type") == 3 and r.get("max")), None)
+    in_casts, out_casts, capped, n_in = {}, {}, 0, 0
+    for c in casts:
+        side = in_casts if _inside(c["timestamp"], inside) else out_casts
+        side[c["abilityGameID"]] = side.get(c["abilityGameID"], 0) + 1
+        if side is in_casts:
+            n_in += 1
+            en = energy(c)
+            capped += bool(en and en[0] >= CAPPED_AT * en[1])
+    pool, stacked = {}, {}
+    for c in casts:
+        aid = c["abilityGameID"]
+        if aid not in cooldowns:
+            continue
+        en = energy(c)
+        if en:
+            pool.setdefault(aid, []).append(en[0])
+        up = [o for o in cooldowns if o != aid and _inside(c["timestamp"], per_cd[o])]
+        st = stacked.setdefault(aid, {"presses": 0})
+        st["presses"] += 1
+        for o in up:
+            st[o] = st.get(o, 0) + 1
+    return {"ms": end - start, "in_ms": in_ms, "in_casts": in_casts, "out_casts": out_casts,
+            "capped_in": capped / n_in if n_in else None, "pool": pool, "stacked": stacked}
+
+
+def cd_window_compare(mine: list[dict], refs: list[dict], cooldowns: dict[int, int], names: dict) -> dict:
+    """Their pulls vs the top players: share of time inside a cooldown window; per ability, casts per
+    minute inside and outside the windows (different = outside the top players' middle half inside the
+    windows); energy when each cooldown is pressed (different — pooling has no fixed right amount);
+    casts made energy-capped inside windows (worse if higher); and which cooldowns they stack."""
+    mine = [m for m in mine if m["ms"] >= MIN_WINDOW_MS]
+    refs = [r for r in refs if r["ms"] >= MIN_WINDOW_MS]
+    if len(mine) < MIN_PULLS or len(refs) < 4:
+        return {}
+    # Same-name abilities once per press (one Mutilate logs a cast per weapon) — as merge_by_name.
+    merged = merge_by_name([{**w, "casts": w["in_casts"], "buffs": w["out_casts"], "dots": {}} for w in mine + refs], names)
+    both = [{**w, "in_casts": m["casts"], "out_casts": m["buffs"]} for w, m in zip(mine + refs, merged)]
+    mine, refs = both[:len(mine)], both[len(mine):]
+    med = lambda f, ws: median(v for v in (f(w) for w in ws) if v is not None) if any(f(w) is not None for w in ws) else None
+    rate = lambda counts, aid, ms: 60000 * counts.get(aid, 0) / ms if ms > 0 else None
+    out = {"share": _row("Time inside a cooldown window", "share", med(lambda w: 100 * w["in_ms"] / w["ms"], mine),
+                         [100 * w["in_ms"] / w["ms"] for w in refs], 0, "%"),
+           "capped": _row("Casts made energy-capped inside windows", "capped_in", med(lambda w: None if w["capped_in"] is None else 100 * w["capped_in"], mine),
+                          [100 * w["capped_in"] for w in refs if w["capped_in"] is not None], -1, "%"),
+           "abilities": [], "pool": [], "stacked": []}
+    n = len(refs)
+    used = {a for w in refs for a in w["in_casts"]} | {a for w in mine for a in w["in_casts"]}
+    for aid in used - set(cooldowns):
+        if sum(1 for w in refs if w["in_casts"].get(aid)) < TOP_SHARE * n and not any(w["in_casts"].get(aid) for w in mine):
+            continue
+        inside = _row(names.get(aid, f"#{aid}"), "in", med(lambda w: rate(w["in_casts"], aid, w["in_ms"]), mine),
+                      [v for v in (rate(w["in_casts"], aid, w["in_ms"]) for w in refs) if v is not None], 0, "/min", "{:.1f}")
+        outside = _row(names.get(aid, f"#{aid}"), "out", med(lambda w: rate(w["out_casts"], aid, w["ms"] - w["in_ms"]), mine),
+                       [v for v in (rate(w["out_casts"], aid, w["ms"] - w["in_ms"]) for w in refs) if v is not None], 0, "/min", "{:.1f}")
+        if inside and outside:
+            # Flag the row when either side is outside the top players' middle half, and say which.
+            side = next((x for x in (inside, outside) if x["verdict"] == "different"), None)
+            out["abilities"].append({"label": inside["label"], "ability": aid, "inside": inside, "outside": outside,
+                                     "verdict": "different" if side else inside["verdict"],
+                                     "where": side["kind"] if side else None, "gap": (side or inside)["gap"]})
+    out["abilities"].sort(key=lambda r: (r["verdict"] != "different", -abs(r["gap"])))
+    for aid in cooldowns:
+        p = _row(names.get(aid, f"#{aid}"), "pool", med(lambda w: median(w["pool"][aid]) if w["pool"].get(aid) else None, mine),
+                 [median(w["pool"][aid]) for w in refs if w["pool"].get(aid)], 0, "")
+        if p:
+            out["pool"].append({**p, "ability": aid})
+        for other in cooldowns:
+            if other == aid:
+                continue
+            share = lambda w: 100 * w["stacked"][aid].get(other, 0) / w["stacked"][aid]["presses"] if (w["stacked"].get(aid) or {}).get("presses") else None
+            vals = [v for v in (share(w) for w in refs) if v is not None]
+            if not vals or median(vals) < 30:
+                continue             # top players don't usually stack these two
+            r = _row(f"{names.get(aid, f'#{aid}')} pressed while {names.get(other, f'#{other}')} is up", "stack",
+                     med(share, mine), vals, 0, "%")
+            if r:
+                out["stacked"].append({**r, "ability": aid, "with": other})
+    return out

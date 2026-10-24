@@ -85,3 +85,31 @@ def test_phase_windows_and_json_round_trip():
     assert phase_windows([], 100, 700) == [(1, 100, 700)]
     w = window_from_json(json.loads(json.dumps(window(casts={7: 2}, dots={11: 5}))))
     assert w["casts"] == {7: 2} and w["dots"] == {11: 5}
+
+
+def cast(t, aid, energy=None):
+    return {"timestamp": t, "abilityGameID": aid, "classResources": [{"type": 3, "amount": energy, "max": 100}] if energy is not None else []}
+
+
+def test_cooldown_windows_use_the_aura_else_ten_seconds_after_the_cast():
+    from app.rotation import cd_window_stats
+    # Deathmark (1) leaves its debuff 10-30 s; Kingsbane (2) leaves none -> 15-25 s; pressed with Deathmark up.
+    casts = [cast(10_000, 1, energy=90), cast(15_000, 2, energy=40), cast(12_000, 5), cast(20_000, 5), cast(40_000, 5, energy=100)]
+    st = cd_window_stats(casts, {1: [(10_000, 30_000)]}, {1: 120_000, 2: 60_000}, {}, (0, 60_000))
+    assert st["in_ms"] == 20_000                                    # 10-30 s (Kingsbane's 15-25 s is inside it)
+    assert st["in_casts"] == {1: 1, 2: 1, 5: 2} and st["out_casts"] == {5: 1}
+    assert st["pool"] == {1: [90], 2: [40]}
+    assert st["stacked"][2] == {"presses": 1, 1: 1} and st["stacked"][1] == {"presses": 1}
+
+
+def test_cooldown_window_comparison_shows_inside_and_outside_rates_and_stacking():
+    from app.rotation import cd_window_compare
+    ref = {"ms": 120_000, "in_ms": 30_000, "in_casts": {5: 10, 2: 1}, "out_casts": {5: 10}, "capped_in": 0.0,
+           "pool": {1: [90]}, "stacked": {2: {"presses": 1, 1: 1}, 1: {"presses": 1}}}
+    me = {**ref, "in_casts": {5: 3, 2: 1}, "pool": {1: [40]}, "stacked": {2: {"presses": 1}, 1: {"presses": 1}}}
+    got = cd_window_compare([me] * 3, [dict(ref, in_ms=30_000 + i * 100) for i in range(8)], {1: 120_000, 2: 60_000},
+                            {1: "Deathmark", 2: "Kingsbane", 5: "Envenom"})
+    env = got["abilities"][0]
+    assert env["label"] == "Envenom" and round(env["inside"]["mine"]) == 6 and env["verdict"] == "different"
+    assert got["pool"][0]["label"] == "Deathmark" and got["pool"][0]["verdict"] == "different"
+    assert got["stacked"][0]["label"] == "Kingsbane pressed while Deathmark is up" and got["stacked"][0]["mine"] == 0

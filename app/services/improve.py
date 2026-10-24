@@ -22,8 +22,9 @@ from app.database import SessionLocal
 from app.improve import DROP_AT_FLAGS, TRINKET_SLOTS, bracket_for, clean_play_flags, compare_build
 from app.mechanics import avoidable_hits, avoidable_mechanics
 from app.models import EncounterPhase
-from app.rotation import compare_rotation, cooldown_rows, infer_cooldowns, phase_horizon, window_from_json
-from app.services.improve_rotation import english_names, names_from_casts, raider_windows, reference_windows
+from app.rotation import cd_window_compare, compare_rotation, cooldown_rows, infer_cooldowns, phase_horizon, window_from_json
+from app.services.improve_rotation import (english_names, names_from_casts, raider_cd_windows, raider_windows,
+                                           reference_cd_windows, reference_windows)
 from app.models import Fight, FightPlayer, ImproveAnalysis, ImproveReference, Raider, Report
 from app.services import game_data, wcl_auth
 from app.services.wcl import WCLClient
@@ -304,8 +305,31 @@ def _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress) -
     for r in [r for p in out for sec in p["rows"].values() for r in sec] + cds + [f for p in out for f in p["findings"]]:
         if r.get("ability") in extra:
             r["label"] = extra[r["ability"]]
-    return {"phases": out, "cooldowns": cds, "pulls": len(pulls),
+    # Cooldown windows: what they press while their cooldowns are up vs outside (cached events, no new points).
+    windows = None
+    if cooldowns and pulls:
+        progress("Comparing cooldown windows")
+        horizon = int(median(p["ms"] for p in pulls.values()))
+        mine_cd = raider_cd_windows(db, wcl, raider, set(pulls), cooldowns, names)
+        refs_cd = [w for w in (reference_cd_windows(wcl, r, horizon, cooldowns, names) for r in kept) if w]
+        windows = cd_window_compare(mine_cd, refs_cd, cooldowns, names) or None
+    for r in ([] if not windows else [windows["share"], windows["capped"]] + windows["pool"] + windows["stacked"]
+              + [x for a in windows["abilities"] for x in (a, a["inside"], a["outside"])]):
+        if r and r.get("ability") in extra:
+            r["label"] = extra[r["ability"]]
+    return {"phases": out, "cooldowns": cds, "windows": windows, "pulls": len(pulls),
             "horizon_s": round(median(p["ms"] for p in pulls.values()) / 1000) if pulls else None}
+
+
+def interrupted_improve_analyses(db) -> int:
+    """At startup: analyses still "queued"/"running" were cut off when the app closed (their thread is
+    gone), so the tab would wait forever. Mark them failed with a message; what they had fetched is in
+    the WCL cache, so Try again resumes cheaply."""
+    n = (db.query(ImproveAnalysis).filter(ImproveAnalysis.status.in_(("queued", "running")))
+         .update({"status": "failed", "message": "Interrupted — the app was closed while this ran.",
+                  "updated_at": datetime.utcnow()}, synchronize_session=False))
+    db.commit()
+    return n
 
 
 class ImproveQueue:

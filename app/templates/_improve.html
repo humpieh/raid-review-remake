@@ -67,6 +67,49 @@
                   "Cooldown length = the shortest gap between casts in the top players' own logs. Possible uses: available at the pull, then every cooldown.") }}
 </div>
 {% endif %}
+{% set cw = r.rotation.windows %}
+{% if cw %}
+<div class="rr-card p-3 mb-3" data-ui="improve-cd-windows">
+  <div class="fw-semibold mb-1">Cooldown windows — what you press while your cooldowns are up</div>
+  <div class="rr-hint mb-2">A window = while a major cooldown's aura is up (its debuff on the boss or buff on you; no aura: the 10 s after the cast),
+    over your whole pull vs the same first {{ r.rotation.horizon_s }} s of the top players' kills.</div>
+  <div class="row g-3">
+    <div class="col-lg-6">
+      {{ metric_table("Windows", [cw.share, cw.capped]|select|list, "improve-cdw-overall") }}
+      {{ metric_table("Energy when you press the cooldown (pooling)", cw.pool, "improve-cdw-pool", False,
+                      "No right amount on its own — compare with how much the top players pool before it.") }}
+    </div>
+    <div class="col-lg-6">
+      {{ metric_table("Cooldowns you stack", cw.stacked, "improve-cdw-stack", False,
+                      "Share of that cooldown's presses made while the other was already up. Only pairs most top players stack.") }}
+    </div>
+    <div class="col-12">
+      {% if cw.abilities %}
+      <h4 class="rr-subtitle mt-1">Casts per minute — inside vs outside the windows</h4>
+      <div class="table-responsive" data-ui="improve-cdw-casts">
+        <table class="table table-sm align-middle mb-0">
+          <thead><tr><th></th><th class="text-end">You inside</th><th class="text-end">Top inside</th>
+                     <th class="text-end">You outside</th><th class="text-end">Top outside</th><th class="text-center" style="width:6rem"></th></tr></thead>
+          <tbody>
+          {% for a in cw.abilities[:14] %}
+          <tr>
+            <td><a href="https://www.wowhead.com/spell={{ a.ability }}" target="_blank" rel="noopener">{{ a.label }}</a></td>
+            <td class="text-end">{{ '%.1f'|format(a.inside.mine) }}</td>
+            <td class="text-end text-muted">{{ '%.1f'|format(a.inside.low) }}–{{ '%.1f'|format(a.inside.high) }}</td>
+            <td class="text-end">{{ '%.1f'|format(a.outside.mine) }}</td>
+            <td class="text-end text-muted">{{ '%.1f'|format(a.outside.low) }}–{{ '%.1f'|format(a.outside.high) }}</td>
+            <td class="text-center">{{ verdict(a) }}{% if a.where %}<div class="text-muted small">{{ 'inside' if a.where == 'in' else 'outside' }}</div>{% endif %}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="rr-hint mt-1">"different": your rate inside or outside the windows is outside the top players' middle half (which side is shown).</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
 {% for p in r.rotation.phases %}
 <div class="rr-card p-3 mb-3" data-ui="improve-rotation-{{ p.phase }}">
   <div class="fw-semibold mb-1">{{ p.name }}</div>
