@@ -156,10 +156,22 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
   picked the other way is one finding. Their build = their latest pull on that boss.
   - *Runs only on request:* picking a boss with no saved analysis, or Update. Never on a timer or from imports. One at a time
     (`ImproveQueue`), ≤ 2 WCL requests in flight, waits while an import runs. The tab polls every 2 s only while one is running.
-  - *Cost:* a new reference group ~44 WCL points (rankings pages + each top player's details for stats), reused for 7 days by
-    every raider of that spec; a run on an existing group is ~2 points. Stored: one row per reference group (~40 KB) and one per
+  - *Cost:* a new reference group ~225 WCL points (rankings pages, each candidate's details and clean-play check), reused for
+    7 days by every raider of that spec; a run on an existing group is ~2 points. Stored: one row per reference group (~40 KB) and one per
     raider + boss (`improve_references`, `improve_analyses`) — summaries only, no raw events.
   - Talent names and hero trees: Raidbots' talents.json (WCL gives only entry ids); re-downloaded when a log has an unknown id.
+  - *Clean-play check on the top players* (owner, 2026-10-24: a high parse can come from playing for the log — ignoring
+    mechanics for uptime, padding on adds, being fed — so no single signal decides). The best **40** recent parses are
+    candidates; each one's kill is checked in one batched request: died, avoidable hits (`avoidable_mechanics`: plain damage
+    mechanics only, not soaks / first-player / carrier duty, since those depend on strategy), share of damage off the boss
+    (DPS), external buffs received, their raid's other deaths, interrupts + dispels. A signal counts only when **clearly
+    worse than the other candidates** (`clean_play_flags`: e.g. hits ≥ 2× the median and in the worst quarter; off-boss share
+    10 points above the upper quarter). **Left out at 2+ signals**; the best 20 of the rest are the references; the tab lists
+    who was left out and why, and any single signal on the ones kept. WCL quirk: for DamageTaken / Interrupts / Dispels the
+    player is `sourceID` (`targetID` silently matches nothing). Cost: ~225 points per reference group (checked on Assassination,
+    Ula'tek: 2 of 40 left out — verified against the raw logs).
+  - *Cost to the raid* (our raider, local data only): their median parse on that boss next to deaths per wipe pull,
+    avoidable hits per pull and wipes caused per wipe pull vs the raid average — highlighted at 1.5× the average.
 
 Officer notes, the dashboard Status/Last Review columns and the Guide page were removed (2026-10-20). The `raider_notes` / `raider_status` tables still exist but nothing in the UI reads or writes them.
 

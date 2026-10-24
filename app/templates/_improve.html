@@ -9,6 +9,25 @@
   <button type="button" class="btn btn-sm btn-outline-secondary ms-2 js-improve-update">Update</button>
 </div>
 
+{% if cost and cost.lines %}
+<h3 class="rr-subtitle">Cost to the raid on {{ cost.boss }}</h3>
+<div class="table-responsive mb-4" data-ui="improve-cost">
+  <table class="table table-sm align-middle mb-0">
+    <thead><tr><th></th><th class="text-center">Them</th><th class="text-center">Raid average</th><th class="text-muted small fw-normal">What counts</th></tr></thead>
+    <tbody>
+    <tr><td>Parse</td><td class="text-center">{% if cost.parse is not none %}{{ cost.parse|round|int }} <span class="text-muted small">(median of {{ cost.kills }} kill{{ 's' if cost.kills != 1 }})</span>{% else %}<span class="text-muted">no kill yet</span>{% endif %}</td><td></td><td class="text-muted small">Warcraft Logs parse on their kills</td></tr>
+    {% for l in cost.lines %}
+    <tr><td>{{ l.label }}</td>
+        <td class="text-center">{% if l.mine is none %}—{% elif l.high %}<span class="badge bg-warning">{{ ('%.' ~ l.digits ~ 'f')|format(l.mine) }}</span>{% else %}{{ ('%.' ~ l.digits ~ 'f')|format(l.mine) }}{% endif %}</td>
+        <td class="text-center">{{ ('%.' ~ l.digits ~ 'f')|format(l.avg) if l.avg is not none else '—' }}</td>
+        <td class="text-muted small">{{ l.note }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="rr-hint mb-4">Highlighted: at least 1.5× the raid's average on this boss — what a high parse may be costing the rest of the raid. {{ cost.pulls }} pulls this tier.</div>
+{% endif %}
+
 <h3 class="rr-subtitle">Top findings</h3>
 <div class="rr-card p-3 mb-4" data-ui="improve-findings">
   {% if b.findings %}
@@ -106,14 +125,32 @@
   </div>
 </div>
 
-<details class="mt-4 small" data-ui="improve-references">
+<h3 class="rr-subtitle mt-4">Clean-play check on the top players</h3>
+<div class="rr-hint mb-2" data-ui="improve-clean">
+  {% if r.pool is defined %}
+  {{ r.pool }} top parses were checked for signs of playing for the log — deaths, avoidable hits, damage off the boss,
+  external buffs, their raid's deaths, interrupts/dispels — each against the other top players.
+  {% if r.dropped %}<strong>{{ r.dropped|length }} left out</strong> (clearly worse on 2 or more):{% else %}None were clearly worse on 2 or more, so none were left out.{% endif %}
+  {% else %}This reference group was built before the clean-play check: press Update.{% endif %}
+</div>
+{% if r.dropped %}
+<ul class="small mb-3">
+  {% for x in r.dropped %}
+  <li>{{ x.name }} <span class="text-muted">({{ x.server }})</span> — {{ x.flags|join('; ') }}
+      <a href="https://www.warcraftlogs.com/reports/{{ x.report }}#fight={{ x.fight }}" target="_blank" rel="noopener">↗</a></li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<details class="mt-2 small" data-ui="improve-references">
   <summary class="text-muted">The {{ b.n_refs }} top players compared with</summary>
   <table class="table table-sm align-middle mb-0">
-    <thead><tr><th>Player</th><th>Server</th><th class="text-center">Item level</th><th class="text-end">{{ 'HPS' if r.metric == 'hps' else 'DPS' }}</th><th>Log</th></tr></thead>
+    <thead><tr><th>Player</th><th>Server</th><th class="text-center">Item level</th><th class="text-end">{{ 'HPS' if r.metric == 'hps' else 'DPS' }}</th><th>One signal (kept)</th><th>Log</th></tr></thead>
     <tbody>
     {% for x in r.references %}
     <tr><td>{{ x.name }}</td><td class="text-muted">{{ x.server }} ({{ x.region }})</td><td class="text-center">{{ x.item_level }}</td>
         <td class="text-end">{{ x.amount|short_num }}</td>
+        <td class="text-muted">{{ (x.flags or [])|join('; ') }}</td>
         <td><a href="https://www.warcraftlogs.com/reports/{{ x.report }}#fight={{ x.fight }}" target="_blank" rel="noopener">↗</a></td></tr>
     {% endfor %}
     </tbody>

@@ -21,6 +21,44 @@ MIN_STAT_REFS = 5
 TOP_FINDINGS = 6
 
 
+DROP_AT_FLAGS = 2     # owner's rule (2026-10-24): one bad signal can be a strategy difference; two is a pattern
+
+
+def _q(values: list, which: int) -> float:
+    """Quartile `which` (1 = 25th, 2 = median, 3 = 75th percentile); fewer than 2 values: the value itself."""
+    vals = sorted(values)
+    if len(vals) < 2:
+        return vals[0] if vals else 0
+    return quantiles(vals, n=4, method="inclusive")[which - 1]
+
+
+def clean_play_flags(cands: list[dict]) -> list[list[str]]:
+    """Why each top parse may not be good play, judged against the other candidates (owner, 2026-10-24:
+    "playing bad isn't only dying" — no single signal decides). Each candidate:
+      {"died": bool, "avoidable_hits": int, "off_boss_pct": float or None (healers), "external_buffs": int,
+       "raid_deaths": int (others' deaths in that kill), "utility": int (interrupts + dispels)}
+    A signal counts only when it's clearly worse than the group, not just below the top."""
+    group = lambda key: [c[key] for c in cands if c.get(key) is not None]
+    hits, off, buffs, raid, util = group("avoidable_hits"), group("off_boss_pct"), group("external_buffs"), group("raid_deaths"), group("utility")
+    out = []
+    for c in cands:
+        f = []
+        if c.get("died"):
+            f.append("died in the kill")
+        if hits and c["avoidable_hits"] > _q(hits, 3) and c["avoidable_hits"] >= max(2, 2 * _q(hits, 2)):
+            f.append(f"{c['avoidable_hits']} avoidable hits (top players' median {_q(hits, 2):.0f})")
+        if off and c.get("off_boss_pct") is not None and c["off_boss_pct"] > _q(off, 3) + 10:
+            f.append(f"{c['off_boss_pct']:.0f}% of their damage off the boss (most top players up to {_q(off, 3):.0f}%)")
+        if buffs and c["external_buffs"] > _q(buffs, 3) and c["external_buffs"] >= max(2, 2 * _q(buffs, 2)):
+            f.append(f"{c['external_buffs']} external buffs received (median {_q(buffs, 2):.0f})")
+        if raid and c["raid_deaths"] > _q(raid, 3) and c["raid_deaths"] >= max(2, 2 * _q(raid, 2)):
+            f.append(f"their raid had {c['raid_deaths']} deaths in the kill (median {_q(raid, 2):.0f})")
+        if util and _q(util, 2) >= 3 and c["utility"] <= _q(util, 2) / 3:
+            f.append(f"{c['utility']} interrupts/dispels (median {_q(util, 2):.0f})")
+        out.append(f)
+    return out
+
+
 def bracket_for(item_level: float, brackets: dict) -> int:
     """WCL item-level bracket number: zone brackets {min, bucket} — e.g. min 272, bucket 3: 332-334 is 21."""
     return max(1, int((item_level - brackets["min"]) // brackets["bucket"]) + 1)

@@ -417,5 +417,24 @@ def pull_cutoffs(db, fight_ids) -> dict[int, int]:
     return cutoff
 
 
+def avoidable_mechanics(boss_name: str) -> list:
+    """The boss's never-correct mistakes, usable on any guild's log: plain damage mechanics (standing in
+    something), not ones that depend on a strategy or an assignment (soaks, first players, carrying)."""
+    return [m for m in BOSS_MECHANICS.get(boss_name, [])
+            if not m.soak and not m.first_players and not m.carrier_debuff and all(k == "damage" for k, _ in m.sources)]
+
+
+def avoidable_hits(boss_name: str, events: list[dict]) -> int:
+    """Hits (HIT_MERGE_MS merged, the mechanic's tick rules applied) from avoidable_mechanics in one
+    player's damage-taken events."""
+    times: dict[str, list[int]] = {}
+    for m in avoidable_mechanics(boss_name):
+        ids = {aid for _, aid in m.sources}
+        for e in events:
+            if e.get("abilityGameID") in ids and not (m.ticks_only and not e.get("tick")) and not (m.skip_ticks and e.get("tick")):
+                times.setdefault(m.key, []).append(e["timestamp"])
+    return sum(count_hits(ts) for ts in times.values())
+
+
 def find_mechanic(boss_name: str, key: str):
     return next((m for m in BOSS_MECHANICS.get(boss_name, []) if m.key == key), None)

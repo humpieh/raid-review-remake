@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
-from app.improve import bracket_for, compare_build
+from app.improve import bracket_for, clean_play_flags, compare_build
 from app.models import Fight, FightPlayer, ImproveAnalysis, ImproveReference, Raider, Report, Tier
 from app.services import game_data
 from app.services.game_data import Talent
@@ -100,15 +100,34 @@ def _raider_with_pull(db, role="dps"):
     return r, f
 
 
+def _clean(**k):
+    return {"died": False, "avoidable_hits": 0, "off_boss_pct": 20.0, "external_buffs": 1, "raid_deaths": 2, "utility": 4, **k}
+
+
+def test_clean_play_signals_count_only_when_clearly_worse_than_the_group():
+    group = [_clean() for _ in range(9)]
+    flags = clean_play_flags(group + [_clean(died=True, avoidable_hits=4, off_boss_pct=45.0, external_buffs=5,
+                                             raid_deaths=9, utility=0)])
+    assert flags[:9] == [[]] * 9
+    assert flags[9] == ["died in the kill", "4 avoidable hits (top players' median 0)",
+                        "45% of their damage off the boss (most top players up to 20%)",
+                        "5 external buffs received (median 1)", "their raid had 9 deaths in the kill (median 2)",
+                        "0 interrupts/dispels (median 4)"]
+    # 1 avoidable hit isn't "clearly worse"; nor is interrupting less for a spec that barely interrupts.
+    mild = clean_play_flags([_clean(utility=1) for _ in range(9)] + [_clean(avoidable_hits=1, utility=0)])
+    assert mild[9] == []
+
+
 def test_analysis_fetches_references_once_and_reuses_them(db, monkeypatch):
     raider, _ = _raider_with_pull(db)
     monkeypatch.setattr(game_data, "talents_for", lambda *a, **k: TALENTS)
     monkeypatch.setattr(game_data, "gear_effects", lambda bonus_ids: [])
     ranking = lambda i: {"name": f"Top{i}", "server": {"name": "S", "region": "EU"}, "amount": 500_000 - i, "bracketData": 333,
                          "duration": 600_000, "startTime": 4_000_000_000_000, "report": {"code": f"R{i:015d}", "fightID": 1},
-                         "talents": [{"talentID": 1, "points": 1}, {"talentID": 4, "points": 2}], "gear": []}
+                         "talents": [{"talentID": 1, "points": 1}, {"talentID": 4, "points": 2}], "gear": [],
+                         "externalBuffs": []}
     details = lambda name: {"reportData": {"report": {"playerDetails": {"data": {"playerDetails": {"dps": [
-        {"name": name, "maxItemLevel": 333, "combatantInfo": {"stats": {"Item Level": {"min": 333}, "Crit": {"min": 900}},
+        {"name": name, "id": 5, "maxItemLevel": 333, "combatantInfo": {"stats": {"Item Level": {"min": 333}, "Crit": {"min": 900}},
                                                               "talentTree": [{"id": 4, "rank": 1}], "gear": []}}]}}}}}}
 
     def query(gql, variables=None, cache_report=None):
@@ -119,9 +138,20 @@ def test_analysis_fetches_references_once_and_reuses_them(db, monkeypatch):
         return details("Dellaris" if variables["code"] == "I" * 16 else f"Top{int(variables['code'][1:])}")
     wcl = MagicMock()
     wcl.query.side_effect = query
+    # Top3 died and stood in Caustic Waves 3 times: two signals, left out. Top5 only died: kept (one signal).
+    events = lambda q, v: (({"Top3": [{"targetID": 5}], "Top5": [{"targetID": 5}]}.get(f"Top{int(v['code'][1:])}", []))
+                           if "CleanDeaths" in q else
+                           [{"abilityGameID": 1292403, "timestamp": t} for t in (1000, 9000, 20000)]
+                           if "CleanTaken" in q and v["code"] == f"R{3:015d}" else [])
+    wcl._query_many.side_effect = lambda code, qs: [
+        {"reportData": {"report": {"table": {"data": {"entries": [{"type": "Boss", "total": 80}, {"type": "NPC", "total": 20}]}}}}}
+        if "CleanTargets" in q else {"reportData": {"report": {"events": {"data": events(q, v)}}}} for q, v in qs]
 
     got = run_analysis(db, raider.id, "Ula'tek", wcl=wcl)
-    assert len(got["references"]) == 20 and got["bracket"] == [332, 334]
+    assert len(got["references"]) == 20 and got["bracket"] == [332, 334] and got["pool"] == 25
+    assert [d["name"] for d in got["dropped"]] == ["Top3"] and got["dropped"][0]["flags"][0] == "died in the kill"
+    assert "Top3" not in [r["name"] for r in got["references"]]
+    assert next(r for r in got["references"] if r["name"] == "Top5")["flags"] == ["died in the kill"]
     texts = [f["text"] for f in got["build"]["findings"]]
     # Read back from the stored reference group (JSON): talent ids must still match the player's.
     assert texts == ["Most top players take Sprint (20 of 20); you don't.",

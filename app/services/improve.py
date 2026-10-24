@@ -18,7 +18,8 @@ from typing import Callable, Optional
 
 from app.config import DATA_DIR, settings
 from app.database import SessionLocal
-from app.improve import TRINKET_SLOTS, bracket_for, compare_build
+from app.improve import DROP_AT_FLAGS, TRINKET_SLOTS, bracket_for, clean_play_flags, compare_build
+from app.mechanics import avoidable_hits, avoidable_mechanics
 from app.models import Fight, FightPlayer, ImproveAnalysis, ImproveReference, Raider, Report
 from app.services import game_data, wcl_auth
 from app.services.wcl import WCLClient
@@ -27,6 +28,8 @@ from app.services.wcl_cache import WCLCache
 logger = logging.getLogger(__name__)
 
 REF_COUNT = 20
+REF_POOL = 40                   # candidates checked for clean play, to keep REF_COUNT
+REF_FORMAT = 2                  # stored reference groups without the clean-play check (format 1) are refetched
 REF_DAYS = 14
 REF_REUSE_DAYS = 7
 MAX_RANKING_PAGES = 5           # 100 parses a page, 1 WCL point each
@@ -53,6 +56,29 @@ query Brackets($encounter: Int!) {
 PLAYER_DETAILS_QUERY = """
 query Details($code: String!, $fightIds: [Int]!) {
   reportData { report(code: $code) { playerDetails(fightIDs: $fightIds, includeCombatantInfo: true) } }
+}
+"""
+
+# One top player's kill, for the clean-play check (each in `report(code: $code) { ... }` form, so they batch).
+# For DamageTaken / Interrupts / Dispels `sourceID` is the player themselves (targetID silently matches nothing).
+CLEAN_DEATHS_QUERY = """
+query CleanDeaths($code: String!, $fightIds: [Int]!) {
+  reportData { report(code: $code) { events(fightIDs: $fightIds, dataType: Deaths, hostilityType: Friendlies, limit: 10000) { data } } }
+}
+"""
+CLEAN_TAKEN_QUERY = """
+query CleanTaken($code: String!, $fightIds: [Int]!, $actor: Int!, $filter: String!) {
+  reportData { report(code: $code) { events(fightIDs: $fightIds, dataType: DamageTaken, sourceID: $actor, filterExpression: $filter, limit: 10000) { data } } }
+}
+"""
+CLEAN_UTILITY_QUERY = """
+query CleanUtility($code: String!, $fightIds: [Int]!, $actor: Int!, $dataType: EventDataType!) {
+  reportData { report(code: $code) { events(fightIDs: $fightIds, dataType: $dataType, sourceID: $actor, limit: 10000) { data } } }
+}
+"""
+CLEAN_TARGETS_QUERY = """
+query CleanTargets($code: String!, $fightIds: [Int]!, $actor: Int!) {
+  reportData { report(code: $code) { table(fightIDs: $fightIds, dataType: DamageDone, sourceID: $actor, viewBy: Target, translate: true) } }
 }
 """
 
@@ -85,10 +111,39 @@ def _player_details(wcl: WCLClient, code: str, fight_id: int, name: str) -> Opti
     return next((p for group in details.values() for p in group if p.get("name") == name), None)
 
 
-def fetch_reference(wcl: WCLClient, encounter_id: int, class_name: str, spec: str, metric: str, bracket: int,
-                    progress: Callable[[str], None] = lambda m: None) -> list[dict]:
-    """The reference group: the best parses from the last REF_DAYS days (WCL lists them best first),
-    each with its build. Stats need each log's player details (one light query per reference)."""
+def _checks(wcl: WCLClient, code: str, fight_id: int, actor: int, boss: str, metric: str) -> dict:
+    """The clean-play signals of one top player's kill (app.improve.clean_play_flags), all asked in one
+    batched request on their log (~5 WCL points, cached: finished logs don't change)."""
+    avoid_ids = sorted({aid for m in avoidable_mechanics(boss) for _, aid in m.sources})
+    base = {"code": code, "fightIds": [fight_id]}
+    queries = {"deaths": (CLEAN_DEATHS_QUERY, base),
+               "kicks": (CLEAN_UTILITY_QUERY, {**base, "actor": actor, "dataType": "Interrupts"}),
+               "dispels": (CLEAN_UTILITY_QUERY, {**base, "actor": actor, "dataType": "Dispels"})}
+    if avoid_ids:
+        queries["taken"] = (CLEAN_TAKEN_QUERY, {**base, "actor": actor, "filter": f"ability.id in ({', '.join(map(str, avoid_ids))})"})
+    if metric == "dps":
+        queries["targets"] = (CLEAN_TARGETS_QUERY, {**base, "actor": actor})
+    answers = dict(zip(queries, wcl._query_many(code, list(queries.values()))))
+    data = lambda k: (((answers[k]["reportData"]["report"] or {}).get("events") or {}).get("data") or []) if k in answers else []
+    deaths = data("deaths")
+    off_boss = None
+    if "targets" in answers:
+        entries = (((answers["targets"]["reportData"]["report"] or {}).get("table") or {}).get("data") or {}).get("entries") or []
+        total = sum(e.get("total", 0) for e in entries)
+        boss_dmg = sum(e.get("total", 0) for e in entries if e.get("type") == "Boss")
+        off_boss = 100 * (1 - boss_dmg / total) if total else None
+    return {"died": any(e.get("targetID") == actor for e in deaths),
+            "raid_deaths": sum(1 for e in deaths if e.get("targetID") != actor),
+            "avoidable_hits": avoidable_hits(boss, data("taken")) if avoid_ids else None,
+            "off_boss_pct": off_boss, "utility": len(data("kicks")) + len(data("dispels"))}
+
+
+def fetch_reference(wcl: WCLClient, encounter_id: int, boss: str, class_name: str, spec: str, metric: str, bracket: int,
+                    progress: Callable[[str], None] = lambda m: None) -> dict:
+    """The reference group. Candidates: the best REF_POOL parses from the last REF_DAYS days (WCL lists
+    them best first). Each one's kill is checked for signs of playing for the log (clean_play_flags);
+    those clearly worse than the others on DROP_AT_FLAGS+ signals are left out, and the best REF_COUNT
+    of the rest are kept. Returns {"format", "pool", "kept": [...], "dropped": [...]}."""
     since = (time.time() - REF_DAYS * 86400) * 1000
     picked = []
     for page in range(1, MAX_RANKING_PAGES + 1):
@@ -96,26 +151,34 @@ def fetch_reference(wcl: WCLClient, encounter_id: int, class_name: str, spec: st
                                           "specName": wcl_name(spec), "metric": metric, "bracket": bracket, "page": page})
         ranks = (data["worldData"]["encounter"] or {}).get("characterRankings") or {}
         for r in ranks.get("rankings") or []:
-            if r.get("startTime", 0) >= since and len(picked) < REF_COUNT:
+            if r.get("startTime", 0) >= since and len(picked) < REF_POOL:
                 picked.append(r)
-        if len(picked) >= REF_COUNT or not ranks.get("hasMorePages"):
+        if len(picked) >= REF_POOL or not ranks.get("hasMorePages"):
             break
-    refs = []
+    cands = []
     for i, r in enumerate(picked, 1):
-        progress(f"Reading top players' builds ({i}/{len(picked)})")
+        progress(f"Checking top players' kills ({i}/{len(picked)})")
         code, fid = r["report"]["code"], r["report"]["fightID"]
         try:
             details = _player_details(wcl, code, fid, r["name"])
-        except Exception as exc:          # a private/removed log: keep the reference without stats
-            logger.warning("Player details for %s %s#%s failed: %s", r["name"], code, fid, exc)
-            details = None
-        stats = ((details or {}).get("combatantInfo") or {}).get("stats")
-        refs.append({"name": r["name"], "server": (r.get("server") or {}).get("name"),
-                     "region": (r.get("server") or {}).get("region"), "amount": r.get("amount"),
-                     "item_level": r.get("bracketData"), "duration": r.get("duration"), "start_time": r.get("startTime"),
-                     "report": code, "fight": fid,
-                     "build": _build([(t["talentID"], t["points"]) for t in r.get("talents") or []], r.get("gear"), stats)})
-    return refs
+            signals = _checks(wcl, code, fid, details["id"], boss, metric) if details else None
+        except Exception as exc:          # a private/removed log: can't be checked, so not used
+            logger.warning("Checking %s %s#%s failed: %s", r["name"], code, fid, exc)
+            continue
+        if not signals:
+            continue
+        signals["external_buffs"] = sum(b.get("applications") or 1 for b in r.get("externalBuffs") or [])
+        stats = (details.get("combatantInfo") or {}).get("stats")
+        cands.append({"name": r["name"], "server": (r.get("server") or {}).get("name"),
+                      "region": (r.get("server") or {}).get("region"), "amount": r.get("amount"),
+                      "item_level": r.get("bracketData"), "duration": r.get("duration"), "start_time": r.get("startTime"),
+                      "report": code, "fight": fid, "signals": signals,
+                      "build": _build([(t["talentID"], t["points"]) for t in r.get("talents") or []], r.get("gear"), stats)})
+    for c, flags in zip(cands, clean_play_flags([c["signals"] for c in cands])):
+        c["flags"] = flags
+    clean = [c for c in cands if len(c["flags"]) < DROP_AT_FLAGS]
+    return {"format": REF_FORMAT, "pool": len(cands), "kept": clean[:REF_COUNT],
+            "dropped": [c for c in cands if len(c["flags"]) >= DROP_AT_FLAGS]}
 
 
 def run_analysis(db, raider_id: int, boss: str, progress: Callable[[str], None] = lambda m: None,
@@ -152,16 +215,19 @@ def run_analysis(db, raider_id: int, boss: str, progress: Callable[[str], None] 
     lo = brackets["min"] + (bracket - 1) * brackets["bucket"]
     ref_row = (db.query(ImproveReference).filter_by(encounter_id=fight.encounter_id, class_name=raider.class_name,
                                                     spec=spec, metric=metric, bracket=bracket).first())
-    if not ref_row or ref_row.fetched_at < datetime.utcnow() - timedelta(days=REF_REUSE_DAYS):
+    stored = json.loads(ref_row.refs) if ref_row else None
+    if (not ref_row or ref_row.fetched_at < datetime.utcnow() - timedelta(days=REF_REUSE_DAYS)
+            or not isinstance(stored, dict) or stored.get("format") != REF_FORMAT):
         progress("Finding the top players")
-        refs = fetch_reference(wcl, fight.encounter_id, raider.class_name, spec, metric, bracket, progress)
+        refs = fetch_reference(wcl, fight.encounter_id, boss, raider.class_name, spec, metric, bracket, progress)
         if not ref_row:
             ref_row = ImproveReference(encounter_id=fight.encounter_id, class_name=raider.class_name, spec=spec,
                                        metric=metric, bracket=bracket)
             db.add(ref_row)
         ref_row.fetched_at, ref_row.refs = datetime.utcnow(), json.dumps(refs)
         db.commit()
-    refs = [{**r, "build": _from_json(r["build"])} for r in json.loads(ref_row.refs)]
+        stored = refs
+    refs = [{**r, "build": _from_json(r["build"])} for r in stored["kept"]]
     if len(refs) < MIN_REFS:
         raise ValueError(f"Only {len(refs)} top {spec} {raider.class_name} parses on {boss} in the last {REF_DAYS} days "
                          f"at item level {lo}–{lo + brackets['bucket'] - 1}: too few to compare.")
@@ -172,8 +238,10 @@ def run_analysis(db, raider_id: int, boss: str, progress: Callable[[str], None] 
     return {"boss": boss, "class": raider.class_name, "spec": spec, "metric": metric, "item_level": item_level,
             "bracket": [lo, lo + brackets["bucket"] - 1], "ref_days": REF_DAYS, "refs_fetched": ref_row.fetched_at.isoformat(timespec="minutes"),
             "from_pull": {"night": str(report.report_date.date()) if report.report_date else "", "pull": fight.pull_number},
-            "references": [{k: r[k] for k in ("name", "server", "region", "amount", "item_level", "report", "fight", "start_time")}
+            "references": [{k: r[k] for k in ("name", "server", "region", "amount", "item_level", "report", "fight", "start_time", "flags")}
                            for r in refs],
+            "pool": stored["pool"],
+            "dropped": [{k: r[k] for k in ("name", "server", "region", "amount", "report", "fight", "flags")} for r in stored["dropped"]],
             "build": build}
 
 
