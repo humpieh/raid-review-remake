@@ -14,12 +14,16 @@ import logging
 import threading
 import time
 from datetime import datetime, timedelta
+from statistics import median
 from typing import Callable, Optional
 
 from app.config import DATA_DIR, settings
 from app.database import SessionLocal
 from app.improve import DROP_AT_FLAGS, TRINKET_SLOTS, bracket_for, clean_play_flags, compare_build
 from app.mechanics import avoidable_hits, avoidable_mechanics
+from app.models import EncounterPhase
+from app.rotation import compare_rotation, cooldown_rows, infer_cooldowns, phase_horizon, window_from_json
+from app.services.improve_rotation import english_names, names_from_casts, raider_windows, reference_windows
 from app.models import Fight, FightPlayer, ImproveAnalysis, ImproveReference, Raider, Report
 from app.services import game_data, wcl_auth
 from app.services.wcl import WCLClient
@@ -29,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 REF_COUNT = 20
 REF_POOL = 40                   # candidates checked for clean play, to keep REF_COUNT
+WINDOW_FORMAT = 2               # window stats from before DoT uptime per boss (format 1) are recomputed
 REF_FORMAT = 2                  # stored reference groups without the clean-play check (format 1) are refetched
 REF_DAYS = 14
 REF_REUSE_DAYS = 7
@@ -235,6 +240,7 @@ def run_analysis(db, raider_id: int, boss: str, progress: Callable[[str], None] 
     needed = set(player["talents"]) | {t for r in refs for t in r["build"]["talents"]}
     talents = game_data.talents_for(raider.class_name, spec, needed)
     build = compare_build(player, [r["build"] for r in refs], talents)
+    rotation = _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress) if metric == "dps" else None
     return {"boss": boss, "class": raider.class_name, "spec": spec, "metric": metric, "item_level": item_level,
             "bracket": [lo, lo + brackets["bucket"] - 1], "ref_days": REF_DAYS, "refs_fetched": ref_row.fetched_at.isoformat(timespec="minutes"),
             "from_pull": {"night": str(report.report_date.date()) if report.report_date else "", "pull": fight.pull_number},
@@ -242,7 +248,64 @@ def run_analysis(db, raider_id: int, boss: str, progress: Callable[[str], None] 
                            for r in refs],
             "pool": stored["pool"],
             "dropped": [{k: r[k] for k in ("name", "server", "region", "amount", "report", "fight", "flags")} for r in stored["dropped"]],
-            "build": build}
+            "build": build, "rotation": rotation}
+
+
+def _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress) -> dict:
+    """Milestone 2: per phase, their median pull vs the references (app/rotation.py). Their pulls are
+    stored per pull + phase; the references' windows are added to the stored reference group once."""
+    mine = [window_from_json(w) for w in raider_windows(db, wcl, raider, boss, progress)]
+    horizons = {pid: phase_horizon([w for w in mine if w["phase"] == pid]) for pid in {w["phase"] for w in mine}}
+    phases = sorted(pid for pid, h in horizons.items() if h)
+    key = lambda pid: f"{pid}@{horizons[pid] // 1000}/{WINDOW_FORMAT}"   # stored per phase, horizon (s) and stats format
+    changed = False
+    for i, r in enumerate(stored["kept"], 1):
+        rot = r.setdefault("rotation", {})
+        need = {p: horizons[p] for p in phases if key(p) not in rot or "_start" not in rot}
+        if need:
+            progress(f"Reading top players' rotations ({i}/{len(stored['kept'])})")
+            try:
+                got = reference_windows(wcl, r, need)
+            except Exception as exc:
+                logger.warning("Rotation of %s %s#%s failed: %s", r["name"], r["report"], r["fight"], exc)
+                got = {}
+            for pid in need:
+                rot[key(pid)] = got.get(pid)          # None: that kill has no such phase / couldn't be read
+            for k in ("_cast_times", "_start"):
+                if k in got:
+                    rot[k] = got[k]
+            changed = True
+    if changed:
+        ref_row.refs = json.dumps(stored)
+        db.commit()
+    kept = stored["kept"]
+    rot = lambda r: r.get("rotation") or {}
+    cooldowns = infer_cooldowns([{int(k): v for k, v in rot(r)["_cast_times"].items()} for r in kept if rot(r).get("_cast_times")])
+    names = names_from_casts(wcl, report.wcl_code)
+    phase_names = {p.phase_id: p.name for p in db.query(EncounterPhase).filter_by(encounter_id=fight.encounter_id)}
+    out = []
+    for pid in phases:
+        ref_wins = [window_from_json(rot(r)[key(pid)]) for r in kept if rot(r).get(key(pid))]
+        cmp = compare_rotation([w for w in mine if w["phase"] == pid], ref_wins, names, skip=set(cooldowns))
+        if cmp:
+            out.append({"phase": pid, "name": phase_names.get(pid, f"Phase {pid}"), "horizon_s": horizons[pid] // 1000, **cmp})
+    # Cooldowns: over the whole pull (all its phases) vs the same length of the top players' kills.
+    pulls: dict[int, dict] = {}
+    for w in mine:
+        p = pulls.setdefault(w["fight"], {"ms": w["pull_ms"], "casts": {}})
+        for aid, n in w["casts"].items():
+            p["casts"][aid] = p["casts"].get(aid, 0) + n
+    cds = cooldown_rows(list(pulls.values()), [{"start": rot(r)["_start"], "cast_times": {int(k): v for k, v in rot(r)["_cast_times"].items()}}
+                                              for r in kept if rot(r).get("_cast_times") and rot(r).get("_start")], cooldowns, names)
+    # Abilities only the top players' (Chinese) logs name: English names from WCL's game data.
+    unnamed = {r["ability"] for p in out for sec in p["rows"].values() for r in sec if r.get("ability") and r["label"].startswith("#")}
+    unnamed |= {r["ability"] for r in cds if r["label"].startswith("#")}
+    extra = english_names(wcl, unnamed)
+    for r in [r for p in out for sec in p["rows"].values() for r in sec] + cds + [f for p in out for f in p["findings"]]:
+        if r.get("ability") in extra:
+            r["label"] = extra[r["ability"]]
+    return {"phases": out, "cooldowns": cds, "pulls": len(pulls),
+            "horizon_s": round(median(p["ms"] for p in pulls.values()) / 1000) if pulls else None}
 
 
 class ImproveQueue:

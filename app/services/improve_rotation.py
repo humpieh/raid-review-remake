@@ -1,0 +1,197 @@
+"""Improve tab, milestone 2 — fetching the per-phase window stats (see app/rotation.py for the rules).
+
+Per pull or reference kill, for one player (all batched per log, and cached — finished logs don't change):
+  - their casts (includeResources: energy at each cast), their buffs, their debuffs on enemies (by
+    `source.name` — for enemy debuffs `sourceID` silently matches nothing), and the log's boss actors;
+  - per phase window: WCL's Casts table (its own active time) and DamageDone table (damage per target),
+    for that player only (`sourceID` + `viewBy: Source`; the table's ability list is cut short, so casts
+    per ability come from the events).
+Our raid's window stats are stored per raider + pull + phase (improve_pull_stats), so Update only
+fetches new pulls; the references' are stored in their reference group.
+"""
+import json
+from typing import Callable, Optional
+
+from app.mechanics import pull_cutoffs
+from app.models import Fight, FightPlayer, ImprovePullStats, Report
+from app.rotation import energy_stats, intervals_up
+from app.services.wcl import WCLClient
+
+MIN_PULL_MS = 30_000          # pulls shorter than this aren't used (owner's rule)
+
+ROT_TABLE_QUERY = """
+query RotTable($code: String!, $fightIds: [Int]!, $actor: Int!, $dataType: TableDataType!, $start: Float!, $end: Float!) {
+  reportData { report(code: $code) { table(fightIDs: $fightIds, dataType: $dataType, sourceID: $actor, viewBy: Source, startTime: $start, endTime: $end) } }
+}
+"""
+ROT_CASTS_QUERY = """
+query RotCasts($code: String!, $fightIds: [Int]!, $actor: Int!, $startTime: Float) {
+  reportData { report(code: $code) { events(fightIDs: $fightIds, dataType: Casts, sourceID: $actor, includeResources: true, limit: 10000, startTime: $startTime) { data nextPageTimestamp } } }
+}
+"""
+ROT_BUFFS_QUERY = """
+query RotBuffs($code: String!, $fightIds: [Int]!, $actor: Int!, $startTime: Float) {
+  reportData { report(code: $code) { events(fightIDs: $fightIds, dataType: Buffs, sourceID: $actor, limit: 10000, startTime: $startTime) { data nextPageTimestamp } } }
+}
+"""
+ROT_DEBUFFS_QUERY = """
+query RotDebuffs($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: Float) {
+  reportData { report(code: $code) { events(fightIDs: $fightIds, dataType: Debuffs, hostilityType: Enemies, filterExpression: $filter, limit: 10000, startTime: $startTime) { data nextPageTimestamp } } }
+}
+"""
+PLAYER_DETAILS_QUERY = """
+query RotDetails($code: String!, $fightIds: [Int]!) {
+  reportData { report(code: $code) { playerDetails(fightIDs: $fightIds) } }
+}
+"""
+BOSS_ACTORS_QUERY = """
+query BossActors($code: String!) {
+  reportData { report(code: $code) { masterData { actors(type: "NPC") { id subType } } } }
+}
+"""
+
+
+def phase_windows(phase_starts: list, start: int, end: int) -> list[tuple]:
+    """[(phase id, start, end)] for a pull or kill from start to end: each phase up to the next one."""
+    marks = sorted((s, pid) for pid, s in phase_starts or [] if s < end) or [(start, 1)]
+    if marks[0][0] > start:
+        marks.insert(0, (start, 1))
+    out = []
+    for i, (s, pid) in enumerate(marks):
+        e = min(marks[i + 1][0], end) if i + 1 < len(marks) else end
+        if e > s:
+            out.append((pid, max(s, start), e))
+    return out
+
+
+def _actor_ids(wcl: WCLClient, code: str, fids: list[int], name: str) -> dict[int, int]:
+    """{fight id: the player's actor id} (playerDetails, batched)."""
+    answers = wcl._query_many(code, [(PLAYER_DETAILS_QUERY, {"code": code, "fightIds": [fid]}) for fid in fids])
+    out = {}
+    for fid, data in zip(fids, answers):
+        details = ((data["reportData"]["report"] or {}).get("playerDetails") or {}).get("data", {}).get("playerDetails", {})
+        actor = next((p["id"] for g in details.values() for p in g if p.get("name") == name), None)
+        if actor is not None:
+            out[fid] = actor
+    return out
+
+
+def fights_stats(wcl: WCLClient, code: str, jobs: dict[int, tuple]) -> dict[int, dict]:
+    """Window stats for one player in several fights of one log, all batched: jobs = {fight id: (actor,
+    name, [(phase, start, end), ...])}. Returns {fight id: {phase: window stats, "_cast_times": {ability:
+    [ms, ...]} over the whole fight}} (app/rotation.py's window shape)."""
+    fids = list(jobs)
+    by_fight = lambda evs: {fid: [e for e in evs if e.get("fight") == fid] for fid in fids}
+    casts = by_fight(wcl._paged_events_per_fight(ROT_CASTS_QUERY, {fid: {"code": code, "fightIds": [fid], "actor": jobs[fid][0]} for fid in fids}))
+    buffs = by_fight(wcl._paged_events_per_fight(ROT_BUFFS_QUERY, {fid: {"code": code, "fightIds": [fid], "actor": jobs[fid][0]} for fid in fids}))
+    debuffs = by_fight(wcl._paged_events_per_fight(ROT_DEBUFFS_QUERY, {
+        fid: {"code": code, "fightIds": [fid], "filter": 'source.name = "{}"'.format(jobs[fid][1].replace('"', '\\"'))} for fid in fids}))
+    md = wcl.query(BOSS_ACTORS_QUERY, {"code": code}, cache_report=code)
+    bosses = {a["id"] for a in ((md["reportData"]["report"] or {}).get("masterData") or {}).get("actors") or [] if a.get("subType") == "Boss"}
+    table_jobs = [(fid, pid, kind) for fid in fids for pid, _, _ in jobs[fid][2] for kind in ("Casts", "DamageDone")]
+    window_of = {(fid, pid): (ws, we) for fid in fids for pid, ws, we in jobs[fid][2]}
+    answers = wcl._query_many(code, [(ROT_TABLE_QUERY, {"code": code, "fightIds": [fid], "actor": jobs[fid][0], "dataType": kind,
+                                                       "start": window_of[(fid, pid)][0], "end": window_of[(fid, pid)][1]})
+                                     for fid, pid, kind in table_jobs])
+    entry = lambda data: next(iter((((data["reportData"]["report"] or {}).get("table") or {}).get("data") or {}).get("entries") or []), {})
+    tables = {(fid, pid, kind): entry(a) for (fid, pid, kind), a in zip(table_jobs, answers)}
+    out = {}
+    for fid in fids:
+        actor = jobs[fid][0]
+        done = [e for e in casts[fid] if e.get("type") == "cast"]
+        res = {}
+        for pid, ws, we in jobs[fid][2]:
+            counts: dict[int, int] = {}
+            for c in done:
+                if ws <= c["timestamp"] <= we:
+                    counts[c["abilityGameID"]] = counts.get(c["abilityGameID"], 0) + 1
+            dmg = tables[(fid, pid, "DamageDone")]
+            res[pid] = {"ms": we - ws, "active_ms": tables[(fid, pid, "Casts")].get("activeTime") or 0, "casts": counts,
+                        "damage": dmg.get("total") or 0,
+                        "boss_damage": sum(t.get("total", 0) for t in dmg.get("targets") or [] if t.get("type") == "Boss"),
+                        # Their own buffs only: WCL's Buffs `sourceID` returns every buff *on* them (Ebon Might,
+                        # Time Warp, ...), which is the raid's comp, not their play.
+                        "buffs": intervals_up(buffs[fid], (ws, we), keep=lambda b: b.get("targetID") == actor and b.get("sourceID") == actor),
+                        "dots": intervals_up(debuffs[fid], (ws, we), keep=lambda d: d.get("targetID") in bosses, per_target=True),
+                        "energy": energy_stats(done, (ws, we))}
+        times: dict[int, list[int]] = {}
+        for c in done:
+            times.setdefault(c["abilityGameID"], []).append(c["timestamp"])
+        res["_cast_times"] = times
+        out[fid] = res
+    return out
+
+
+def names_from_casts(wcl: WCLClient, code: str) -> dict:
+    """Ability names (the log's masterData, in its language)."""
+    md = wcl.query("query($code: String!) { reportData { report(code: $code) { masterData { abilities { gameID name } } } } }",
+                   {"code": code}, cache_report=code)
+    return {a["gameID"]: a["name"] for a in md["reportData"]["report"]["masterData"]["abilities"]}
+
+
+def english_names(wcl: WCLClient, ids) -> dict:
+    """Names for abilities our own log doesn't name (e.g. seen only in a top player's Chinese log):
+    WCL's game data, English. One light query per id; few are needed."""
+    out = {}
+    for aid in ids:
+        try:
+            a = (wcl.query(f"{{ gameData {{ ability(id: {int(aid)}) {{ name }} }} }}", cache_report="game-data") or {}).get("gameData", {}).get("ability")
+        except Exception:
+            a = None
+        if a and a.get("name"):
+            out[aid] = a["name"]
+    return out
+
+
+def raider_windows(db, wcl: WCLClient, raider, boss: str, progress: Callable[[str], None] = lambda m: None) -> list[dict]:
+    """Our raider's window stats for every pull on the boss, each with its "fight" and "pull_ms" (stored
+    per pull + phase; only pulls not stored yet are fetched, batched per log). Pulls under MIN_PULL_MS
+    and pulls they tanked are left out; each pull is cut where it was lost (2nd death or a wipe trigger)."""
+    rows = (db.query(Fight, Report.wcl_code, FightPlayer.role).join(Report, Report.id == Fight.report_id)
+            .join(FightPlayer, FightPlayer.fight_id == Fight.id)
+            .filter(FightPlayer.raider_id == raider.id, Fight.boss_name == boss).all())
+    cutoff = pull_cutoffs(db, [f.id for f, _, _ in rows])
+    stored: dict[int, dict] = {}
+    for st in db.query(ImprovePullStats).filter_by(raider_id=raider.id):
+        stored.setdefault(st.fight_id, {})[st.phase] = json.loads(st.stats)
+    out, todo = [], {}
+    for f, code, role in rows:
+        end = min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms))
+        if role == "tank" or end - f.start_time_ms < MIN_PULL_MS:
+            continue
+        wins = phase_windows(json.loads(f.phase_starts or "[]"), f.start_time_ms, end)
+        have = stored.get(f.id, {})
+        if wins and all(pid in have and have[pid].get("end") == e for pid, _, e in wins):
+            out += [{**have[pid], "phase": pid, "fight": f.id, "pull_ms": end - f.start_time_ms} for pid, _, _ in wins]
+        else:
+            todo.setdefault(code, []).append((f, wins, end))
+    for n, (code, pulls) in enumerate(todo.items(), 1):
+        progress(f"Reading their pulls (log {n}/{len(todo)}, {len(pulls)} pulls)")
+        actors = _actor_ids(wcl, code, [f.wcl_fight_id for f, _, _ in pulls], raider.name)
+        jobs = {f.wcl_fight_id: (actors[f.wcl_fight_id], raider.name, wins) for f, wins, _ in pulls if f.wcl_fight_id in actors}
+        got = fights_stats(wcl, code, jobs) if jobs else {}
+        for f, wins, end in pulls:
+            if f.wcl_fight_id not in got:
+                continue
+            db.query(ImprovePullStats).filter_by(raider_id=raider.id, fight_id=f.id).delete()
+            for pid, _, e in wins:
+                row = {**got[f.wcl_fight_id][pid], "end": e}
+                db.add(ImprovePullStats(raider_id=raider.id, fight_id=f.id, phase=pid, stats=json.dumps(row)))
+                out.append({**row, "phase": pid, "fight": f.id, "pull_ms": end - f.start_time_ms})
+        db.commit()
+    return out
+
+
+def reference_windows(wcl: WCLClient, ref: dict, phases: dict) -> dict:
+    """A reference kill's window stats for the given phases — {phase: horizon ms}: the first `horizon` ms
+    of that phase (as long as our raider's pulls typically last in it) — plus its cast times and start."""
+    code, fid = ref["report"], ref["fight"]
+    info = wcl.query("query($code: String!, $f: [Int]!) { reportData { report(code: $code) { fights(fightIDs: $f) { startTime endTime phaseTransitions { id startTime } } } } }",
+                     {"code": code, "f": [fid]}, cache_report=code)["reportData"]["report"]["fights"][0]
+    wins = [(pid, s, min(e, s + phases[pid])) for pid, s, e in
+            phase_windows([[p["id"], p["startTime"]] for p in info.get("phaseTransitions") or []], info["startTime"], info["endTime"])
+            if pid in phases]
+    actor = _actor_ids(wcl, code, [fid], ref["name"]).get(fid)
+    if actor is None or not wins:
+        return {}
+    return {**fights_stats(wcl, code, {fid: (actor, ref["name"], wins)})[fid], "_start": info["startTime"]}

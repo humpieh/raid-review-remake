@@ -28,7 +28,92 @@
 <div class="rr-hint mb-4">Highlighted: at least 1.5× the raid's average on this boss — what a high parse may be costing the rest of the raid. {{ cost.pulls }} pulls this tier.</div>
 {% endif %}
 
-<h3 class="rr-subtitle">Top findings</h3>
+{% macro verdict(r) -%}
+{% if r.verdict == 'worse' %}<span class="badge bg-danger">worse</span>{% elif r.verdict == 'better' %}<span class="badge bg-success">better</span>{% elif r.verdict == 'different' %}<span class="badge bg-secondary">different</span>{% elif r.verdict == 'spread' %}<span class="text-muted small" title="The top players themselves are spread too wide to judge">top players vary</span>{% endif %}
+{%- endmacro %}
+{% macro metric_rows(rows, show_cd=False) -%}
+{% for x in rows %}
+<tr>
+  <td>{% if x.ability %}<a href="https://www.wowhead.com/spell={{ x.ability }}" target="_blank" rel="noopener">{{ x.label }}</a>{% else %}{{ x.label }}{% endif %}
+      {% if show_cd %}<span class="text-muted small">every {{ x.cooldown_s|round|int }} s</span>{% endif %}</td>
+  <td class="text-end">{{ x.fmt.format(x.mine) }}{{ x.unit }}</td>
+  <td class="text-end text-muted">{{ x.fmt.format(x.low) }}–{{ x.fmt.format(x.high) }}{{ x.unit }}</td>
+  <td class="text-center">{{ verdict(x) }}</td>
+</tr>
+{% endfor %}
+{%- endmacro %}
+{% macro metric_table(title, rows, ui, show_cd=False, hint=None) -%}
+{% if rows %}
+<h4 class="rr-subtitle mt-3">{{ title }}</h4>
+<div class="table-responsive" data-ui="{{ ui }}">
+  <table class="table table-sm align-middle mb-0">
+    <thead><tr><th></th><th class="text-end">You (median pull)</th><th class="text-end" title="Middle half of the top players (25th–75th percentile)">Top players</th><th class="text-center" style="width:7rem"></th></tr></thead>
+    <tbody>{{ metric_rows(rows, show_cd) }}</tbody>
+  </table>
+</div>
+{% if hint %}<div class="rr-hint mt-1">{{ hint }}</div>{% endif %}
+{% endif %}
+{%- endmacro %}
+
+{% if r.rotation is defined and r.rotation %}
+<h3 class="rr-subtitle">How you play vs top players</h3>
+{% if r.rotation.cooldowns %}
+<div class="rr-card p-3 mb-3" data-ui="improve-cooldowns">
+  <div class="fw-semibold mb-1">Cooldowns — over the whole pull</div>
+  <div class="rr-hint mb-2">Uses vs possible in your pulls (median of {{ r.rotation.pulls }}, each up to where it was lost) vs the top players
+    over the first {{ r.rotation.horizon_s }} s of their kills — the same time to use them. A cooldown used in Stage One is still
+    cooling down in Stage Two, so this isn't split by phase.</div>
+  {{ metric_table("", r.rotation.cooldowns, "improve-cooldowns-table", True,
+                  "Cooldown length = the shortest gap between casts in the top players' own logs. Possible uses: available at the pull, then every cooldown.") }}
+</div>
+{% endif %}
+{% for p in r.rotation.phases %}
+<div class="rr-card p-3 mb-3" data-ui="improve-rotation-{{ p.phase }}">
+  <div class="fw-semibold mb-1">{{ p.name }}</div>
+  <div class="rr-hint mb-2">Your median of {{ p.pulls }} pull{{ 's' if p.pulls != 1 }} that reached this phase (each up to where the pull was lost)
+    vs {{ p.refs }} top players over the first {{ p.horizon_s }} s of this phase in their kills — how long your pulls typically last in it,
+    so both face the same part of the phase.</div>
+  {% if p.findings %}
+  <ul class="mb-2 improve-findings">
+    {% for f in p.findings[:6] %}
+    <li>{{ verdict(f) }} <strong>{{ f.label }}</strong>: {{ f.fmt.format(f.mine) }}{{ f.unit }}{% if f.kind == 'cd' %} of possible uses{% elif f.kind in ('dots', 'buffs') %} uptime{% endif %}
+        — top players {{ f.fmt.format(f.low) }}–{{ f.fmt.format(f.high) }}{{ f.unit }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <div class="row g-3">
+    <div class="col-lg-6">
+      {{ metric_table("Overall", p.rows.overall, "improve-overall") }}
+      {{ metric_table("DoTs on the boss — uptime", p.rows.dots, "improve-dots") }}
+      {{ metric_table("Buffs — uptime", p.rows.buffs, "improve-buffs") }}
+    </div>
+    <div class="col-lg-6">
+      {% if p.rows.abilities %}
+      <h4 class="rr-subtitle mt-3">Casts per minute</h4>
+      <div class="table-responsive" data-ui="improve-casts">
+        <table class="table table-sm align-middle mb-0">
+          <thead><tr><th></th><th class="text-end">You</th><th class="text-end">Top players</th><th class="text-center" style="width:7rem"></th></tr></thead>
+          <tbody>{{ metric_rows(p.rows.abilities[:12]) }}</tbody>
+        </table>
+      </div>
+      {% if p.rows.abilities|length > 12 %}
+      <details class="small mt-1"><summary class="text-muted">All {{ p.rows.abilities|length }} abilities</summary>
+        <table class="table table-sm align-middle mb-0"><tbody>{{ metric_rows(p.rows.abilities[12:]) }}</tbody></table>
+      </details>
+      {% endif %}
+      <div class="rr-hint mt-1">Casts per minute have no right direction on their own — "different" means outside the top players' middle half.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endfor %}
+{% elif r.rotation is defined and r.metric == 'hps' %}
+<div class="rr-empty mb-4">Healer rotation comparison comes later (milestone 4).</div>
+{% elif r.rotation is not defined %}
+<div class="rr-empty mb-4">Press Update to compare how they play (rotation, uptime, cooldowns, energy).</div>
+{% endif %}
+
+<h3 class="rr-subtitle">Build — top findings</h3>
 <div class="rr-card p-3 mb-4" data-ui="improve-findings">
   {% if b.findings %}
   <ul class="mb-0 improve-findings">

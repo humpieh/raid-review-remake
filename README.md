@@ -171,6 +171,25 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
     who was left out and why, and any single signal on the ones kept. WCL quirk: for DamageTaken / Interrupts / Dispels the
     player is `sourceID` (`targetID` silently matches nothing). Cost: ~225 points per reference group (checked on Assassination,
     Ula'tek: 2 of 40 left out — verified against the raw logs).
+  - *How they play* (milestone 2, DPS; `app/rotation.py`, fetching in `app/services/improve_rotation.py`): per phase, their
+    **median pull** (pulls ≥ 30 s, not tanked, each cut where it was lost — `pull_cutoffs`) vs the 20 clean references over
+    **the same first stretch of that phase** (the median time our pulls last in it, rounded down to 10 s — a 2-minute wipe
+    isn't compared with a whole 3-minute phase). Rows: active time (WCL's own, Casts table), damage per second (all targets /
+    bosses, DamageDone table), average energy and casts made energy-capped (cast events with `includeResources`), casts per
+    minute per ability, their own buffs' uptime, DoT uptime on the boss (**per boss, the best one** — WCL's number for that
+    boss; united over bosses it read 99% where WCL says 84%). **Cooldowns over the whole pull** (a Stage One cooldown is still
+    cooling down in Stage Two): uses vs possible, cooldown length = the shortest gap between casts in the top players' own logs,
+    top players judged over the same first N s of their kills. Verdicts: better/worse where the direction is known, "different"
+    for casts per minute / average energy, "top players vary" when their middle half is wider than half its median, and no
+    verdict for gaps under 2 points (%) / 5% — top players can be very consistent (Rupture 96–98%). Abilities sharing a name
+    count once per press (one Mutilate logs a cast per weapon). Verified on 2 pulls against WCL's tables: casts per ability,
+    buff uptime and DoT uptime on Ula'tek identical.
+  - *WCL quirks found here:* Buffs with `sourceID` returns every buff **on** the player (Ebon Might, Time Warp) — keep
+    `sourceID == targetID == player`; enemy debuffs need `filterExpression: source.name = "…"` (`sourceID` and `targetID` both
+    silently match nothing); the per-player Casts table's ability list is cut short (use cast events).
+  - *Cost:* a raider's pulls on a boss ~1–2 points per pull the first time (batched per log, stored per pull + phase in
+    `improve_pull_stats`; Update only reads new pulls); the references' rotation data ~4 points per reference, stored in the
+    reference group. (The first unbatched run cost 1,217 points — don't fetch per pull.)
   - *Cost to the raid* (our raider, local data only): their median parse on that boss next to deaths per wipe pull,
     avoidable hits per pull and wipes caused per wipe pull vs the raid average — highlighted at 1.5× the average.
 

@@ -128,6 +128,7 @@ def test_analysis_fetches_references_once_and_reuses_them(db, monkeypatch):
     raider, _ = _raider_with_pull(db)
     monkeypatch.setattr(game_data, "talents_for", lambda *a, **k: TALENTS)
     monkeypatch.setattr(game_data, "gear_effects", lambda bonus_ids: [])
+    monkeypatch.setattr("app.services.improve._rotation", lambda *a, **k: None)    # rotation: tests/test_rotation.py
     ranking = lambda i: {"name": f"Top{i}", "server": {"name": "S", "region": "EU"}, "amount": 500_000 - i, "bracketData": 333,
                          "duration": 600_000, "startTime": 4_000_000_000_000, "report": {"code": f"R{i:015d}", "fightID": 1},
                          "talents": [{"talentID": 1, "points": 1}, {"talentID": 4, "points": 2}], "gear": [],

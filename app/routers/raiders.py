@@ -12,7 +12,7 @@ from app.dependencies import flash, pop_flash
 from app.mechanics import (BOSS_MECHANICS, boss_order_key, death_ability_ids, find_mechanic, pull_cutoffs,
                            pull_rules_filter, hit_clusters)
 from app.models import (CastEvent, Death, Fight, FightPlayer, KillParse, MechanicEvent, Raider, RaiderNote, RaiderStatus,
-                        Report, Tier, WipeBlame)
+                        Report, Tier, WipeBlame, ImproveAnalysis, ImprovePullStats)
 
 router = APIRouter()
 
@@ -545,6 +545,8 @@ def delete_raider(
     name = raider.name
     db.query(Death).filter(Death.raider_id == raider_id).delete()
     db.query(WipeBlame).filter(WipeBlame.raider_id == raider_id).delete()
+    db.query(ImprovePullStats).filter(ImprovePullStats.raider_id == raider_id).delete()
+    db.query(ImproveAnalysis).filter(ImproveAnalysis.raider_id == raider_id).delete()
     db.query(CastEvent).filter(CastEvent.raider_id == raider_id).delete()
     db.query(RaiderNote).filter(RaiderNote.raider_id == raider_id).delete()
     db.query(RaiderStatus).filter(RaiderStatus.raider_id == raider_id).delete()

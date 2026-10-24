@@ -218,6 +218,21 @@ class ImproveReference(Base):
     __table_args__ = (UniqueConstraint("encounter_id", "class_name", "spec", "metric", "bracket", name="uq_improve_reference"),)
 
 
+class ImprovePullStats(Base):
+    """Improve tab (rotation): one raider's stats for one phase of one pull — active time, casts per ability,
+    damage, buff/DoT uptime, energy (JSON, app/rotation.py's window shape). Fetched once per pull; Update
+    only fetches pulls not stored yet."""
+    __tablename__ = "improve_pull_stats"
+
+    id = Column(Integer, primary_key=True)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
+    fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False, index=True)
+    phase = Column(Integer, nullable=False)
+    stats = Column(Text, nullable=False)
+
+    __table_args__ = (UniqueConstraint("raider_id", "fight_id", "phase", name="uq_improve_pull_stats"),)
+
+
 class ImproveAnalysis(Base):
     """Improve tab: the latest analysis of one raider on one boss (run on request only, then kept until
     Update). result = JSON for the tab; last_fight_id = the newest of their pulls it covered."""

@@ -15,6 +15,7 @@ from app.models import (
     EncounterPhase,
     Fight,
     FightPlayer,
+    ImprovePullStats,
     KillParse,
     MechanicEvent,
     UtilityEvent,
@@ -113,6 +114,7 @@ def _delete_report(code: str, db: Session) -> None:
     if fight_ids:
         db.query(MechanicEvent).filter(MechanicEvent.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(WipeBlame).filter(WipeBlame.fight_id.in_(fight_ids)).delete(synchronize_session=False)
+        db.query(ImprovePullStats).filter(ImprovePullStats.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(UtilityEvent).filter(UtilityEvent.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(FightPlayer).filter(FightPlayer.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(KillParse).filter(KillParse.fight_id.in_(fight_ids)).delete(synchronize_session=False)
