@@ -14,7 +14,7 @@ from typing import Callable, Optional
 
 from app.mechanics import pull_cutoffs
 from app.models import Fight, FightPlayer, ImprovePullStats, Report
-from app.rotation import (active_counts, aura_spans, big_raid_hits, cd_window_stats, energy_stats, intervals_up, mana_stats,
+from app.rotation import (active_counts, aura_spans, big_raid_hits, cd_window_stats, dot_gaps, energy_stats, intervals_up, mana_stats,
                           ramp_stats)
 from app.services.wcl import WCLClient
 
@@ -67,7 +67,7 @@ query RotDetails($code: String!, $fightIds: [Int]!) {
 """
 BOSS_ACTORS_QUERY = """
 query BossActors($code: String!) {
-  reportData { report(code: $code) { masterData { actors(type: "NPC") { id subType } } } }
+  reportData { report(code: $code) { masterData { actors(type: "NPC") { id gameID name subType } } } }
 }
 """
 
@@ -97,7 +97,7 @@ def _actor_ids(wcl: WCLClient, code: str, fids: list[int], name: str) -> dict[in
 def fight_events(wcl: WCLClient, code: str, jobs: dict[int, tuple]) -> dict[int, dict]:
     """One player's raw events in several fights of one log, batched (and cached): jobs = {fight id:
     (actor, name, ...)}. Returns {fight id: {"casts": finished casts, "buffs", "debuffs", "bosses": boss
-    actor ids}}."""
+    actor ids, "units": {boss actor id: (game id, name)}}}."""
     fids = list(jobs)
     by_fight = lambda evs: {fid: [e for e in evs if e.get("fight") == fid] for fid in fids}
     casts = by_fight(wcl._paged_events_per_fight(ROT_CASTS_QUERY, {fid: {"code": code, "fightIds": [fid], "actor": jobs[fid][0]} for fid in fids}))
@@ -105,8 +105,10 @@ def fight_events(wcl: WCLClient, code: str, jobs: dict[int, tuple]) -> dict[int,
     debuffs = by_fight(wcl._paged_events_per_fight(ROT_DEBUFFS_QUERY, {
         fid: {"code": code, "fightIds": [fid], "filter": 'source.name = "{}"'.format(jobs[fid][1].replace('"', '\\"'))} for fid in fids}))
     md = wcl.query(BOSS_ACTORS_QUERY, {"code": code}, cache_report=code)
-    bosses = {a["id"] for a in ((md["reportData"]["report"] or {}).get("masterData") or {}).get("actors") or [] if a.get("subType") == "Boss"}
-    return {fid: {"casts": [e for e in casts[fid] if e.get("type") == "cast"], "buffs": buffs[fid], "debuffs": debuffs[fid], "bosses": bosses}
+    units = {a["id"]: (a.get("gameID"), a.get("name")) for a in ((md["reportData"]["report"] or {}).get("masterData") or {}).get("actors") or []
+             if a.get("subType") == "Boss"}
+    return {fid: {"casts": [e for e in casts[fid] if e.get("type") == "cast"], "buffs": buffs[fid], "debuffs": debuffs[fid],
+                  "bosses": set(units), "units": units}
             for fid in fids}
 
 
@@ -284,6 +286,35 @@ def reference_cd_windows(wcl: WCLClient, ref: dict, horizon: int, cooldowns: dic
         return None
     raw = fight_events(wcl, code, {fid: (actor, ref["name"])})[fid]
     return cd_window_stats(raw["casts"], _auras(raw, actor), cooldowns, names, (start, start + horizon))
+
+
+def raider_dot_gaps(db, wcl: WCLClient, raider, fight_ids: set) -> list[dict]:
+    """DoT drops on the boss units in each of our raider's pulls (up to where it was lost) — cached events, no new points."""
+    rows = (db.query(Fight, Report.wcl_code).join(Report, Report.id == Fight.report_id).filter(Fight.id.in_(fight_ids)).all())
+    cutoff = pull_cutoffs(db, [f.id for f, _ in rows])
+    by_code: dict[str, list] = {}
+    for f, code in rows:
+        by_code.setdefault(code, []).append(f)
+    out = []
+    for code, fights in by_code.items():
+        actors = _actor_ids(wcl, code, [f.wcl_fight_id for f in fights], raider.name)
+        raw = fight_events(wcl, code, {f.wcl_fight_id: (actors[f.wcl_fight_id], raider.name) for f in fights if f.wcl_fight_id in actors})
+        for f in fights:
+            if f.wcl_fight_id in raw:
+                r = raw[f.wcl_fight_id]
+                out.append(dot_gaps(r["debuffs"], r["casts"], r["units"], (f.start_time_ms, min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms)))))
+    return out
+
+
+def reference_dot_gaps(wcl: WCLClient, ref: dict, horizon: int) -> Optional[dict]:
+    """The same for a top player's kill, over its first `horizon` ms."""
+    code, fid = ref["report"], ref["fight"]
+    start = (ref.get("rotation") or {}).get("_start")
+    actor = _actor_ids(wcl, code, [fid], ref["name"]).get(fid)
+    if actor is None or start is None:
+        return None
+    raw = fight_events(wcl, code, {fid: (actor, ref["name"])})[fid]
+    return dot_gaps(raw["debuffs"], raw["casts"], raw["units"], (start, start + horizon))
 
 
 def _players(wcl: WCLClient, code: str, fids: list[int]) -> dict[int, set]:

@@ -11,6 +11,7 @@ known (active time, uptimes, cooldown use, damage, time energy-capped), "differe
 minute, average energy), hidden when the top players themselves are spread too wide.
 """
 from statistics import median, quantiles
+from typing import Optional
 
 MIN_WINDOW_MS = 20_000        # a phase shorter than this in a pull isn't judged
 MIN_CD_MS = 30_000            # a cooldown: an ability top players never cast twice within this
@@ -541,4 +542,115 @@ def ramp_compare(mine: list[dict], refs: list[list[dict]], names: dict, cooldown
         rows.sort(key=lambda x: (x["kind"] != "hots", x["verdict"] not in ("worse", "better", "different"), -abs(x["gap"])))
         out.append({"hit": aid, "label": names.get(aid, f"#{aid}"), "mine_hits": len(me), "refs": len(per_ref), "rows": rows})
     out.sort(key=lambda x: -x["mine_hits"])
+    return out
+
+
+# --- DoT drops (owner, 2026-10-24): *when* a DoT falls off the boss, vs the top players ---
+
+DOT_GAP_MS = 3_000            # owner's choice: a DoT down at least 3 s is a drop (shorter = a refresh blip)
+DOT_BIN_MS = 5_000            # the timeline is read in 5 s steps
+DOT_MORE_SHARE = 0.3          # a drop is shown where it's down in at least 30% more of their pulls than of the top kills ...
+DOT_TOP_DOWN = 0.25           # ... and in at most 25% of the top kills (owner: only where the top players keep it up)
+DOT_PRESENT_MS = 20_000       # a boss unit = DoTed in the pull's first 20 s (WCL types adds like Gore Rattle as Boss too)
+REFRESH_BEFORE_MS = 15_000    # the top players' refresh: their last cast of it in the 15 s before the drop
+
+
+def dot_gaps(debuffs: list[dict], casts: list[dict], units: dict[int, tuple], window: tuple) -> dict:
+    """One pull (or the same stretch of a top player's kill): for each DoT on each boss unit, the stretches it
+    was down at least DOT_GAP_MS after it was first applied, and the casts of the same ability — all in ms from
+    the window's start. units = {actor id: (game id, name)}: a boss is matched across logs by its game id; only
+    units they DoT in the first DOT_PRESENT_MS count (bosses there from the pull, not adds that spawn later).
+    Returns {"ms": window length, "dots": {"<aura>:<game id>": {"gaps": [(s, e)], "casts": [t]}}, "names": {game id: name}}."""
+    start, end = window
+    first = {}
+    for e in debuffs:
+        if e.get("targetID") in units and e["type"] == "applydebuff":
+            first[e["targetID"]] = min(first.get(e["targetID"], e["timestamp"]), e["timestamp"])
+    units = {tid: u for tid, u in units.items() if tid in first and first[tid] - start <= DOT_PRESENT_MS}
+    by_unit: dict = {}
+    open_ = {}
+    for e in sorted(debuffs, key=lambda e: e["timestamp"]):
+        tid = e.get("targetID")
+        if tid not in units:
+            continue
+        key = (e.get("abilityGameID"), tid, e.get("targetInstance", 0))
+        if e["type"] == "applydebuff":
+            open_.setdefault(key, e["timestamp"])
+        elif e["type"] == "removedebuff" and key in open_:
+            by_unit.setdefault((key[0], units[tid][0]), []).append((open_.pop(key), e["timestamp"]))
+    for key, t in open_.items():
+        by_unit.setdefault((key[0], units[key[1]][0]), []).append((t, end))
+    cast_at = {}
+    for c in casts:
+        if start <= c["timestamp"] <= end:
+            cast_at.setdefault(c["abilityGameID"], []).append(c["timestamp"] - start)
+    dots = {}
+    for (aid, gid), ss in by_unit.items():
+        up = _unite(ss, start, end)
+        if not up:
+            continue
+        gaps = [(a[1] - start, b[0] - start) for a, b in zip(up, up[1:]) if b[0] - a[1] >= DOT_GAP_MS]
+        if end - up[-1][1] >= DOT_GAP_MS:
+            gaps.append((up[-1][1] - start, end - start))
+        dots[f"{aid}:{gid}"] = {"gaps": gaps, "casts": cast_at.get(aid, [])}
+    return {"ms": end - start, "dots": dots, "names": {str(gid): name for gid, name in units.values()}}
+
+
+def _down_at(w: dict, key: str, t: int) -> Optional[tuple]:
+    """The drop covering moment t in this window, if any."""
+    return next((g for g in (w["dots"].get(key) or {}).get("gaps", []) if g[0] <= t < g[1]), None)
+
+
+def dot_drop_compare(mine: list[dict], refs: list[dict], names: dict, skip: set = frozenset()) -> list[dict]:
+    """Where their DoTs are down that the top players' aren't: per DoT the top players keep on a boss unit
+    (TOP_SHARE of them; `skip`: major cooldowns like Kingsbane, which drop by design), each 5 s step of the
+    timeline where it's down in at most DOT_TOP_DOWN of the kills and DOT_MORE_SHARE more of their pulls (that
+    lasted that long); neighbouring steps are one drop. Each drop: when it typically
+    falls off and comes back (medians), in how many pulls, and when the top players refresh it before then."""
+    if len(mine) < MIN_PULLS or len(refs) < 4:
+        return []
+    n = len(refs)
+    units = {gid: nm for w in mine + refs for gid, nm in (w.get("names") or {}).items()}
+    out = []
+    keys = {k for w in refs for k in w["dots"]}
+    for key in keys:
+        if int(key.split(":")[0]) in skip or sum(1 for w in refs if key in w["dots"]) < TOP_SHARE * n:
+            continue
+        horizon = max(w["ms"] for w in mine)
+        steps = []
+        for t in range(0, horizon, DOT_BIN_MS):
+            mid = t + DOT_BIN_MS // 2
+            me = [w for w in mine if w["ms"] >= t + DOT_BIN_MS and key in w["dots"]]
+            top = [w for w in refs if w["ms"] >= t + DOT_BIN_MS]
+            if len(me) < MIN_PULLS or len(top) < 4:
+                continue
+            share = lambda ws: sum(1 for w in ws if _down_at(w, key, mid)) / len(ws)
+            if share(top) <= DOT_TOP_DOWN and share(me) - share(top) >= DOT_MORE_SHARE:
+                steps.append(t)
+        drops = []
+        for t in steps:
+            if drops and t == drops[-1][1]:
+                drops[-1][1] = t + DOT_BIN_MS
+            else:
+                drops.append([t, t + DOT_BIN_MS])
+        aid, gid = (int(x) for x in key.split(":"))
+        rows = []
+        for s, e in drops:
+            hit = lambda w: next((g for g in (w["dots"].get(key) or {}).get("gaps", []) if g[0] < e and g[1] > s), None)
+            reached = lambda ws: [w for w in ws if w["ms"] >= s + DOT_BIN_MS and key in w["dots"]]
+            mine_gaps = [g for g in (hit(w) for w in reached(mine)) if g]
+            top_in = reached(refs)
+            top_gaps = [g for g in (hit(w) for w in top_in) if g]
+            if not mine_gaps:
+                continue
+            drop_at = median(g[0] for g in mine_gaps)
+            refresh = [max(c for c in w["dots"][key]["casts"] if drop_at - REFRESH_BEFORE_MS <= c <= drop_at)
+                       for w in top_in if any(drop_at - REFRESH_BEFORE_MS <= c <= drop_at for c in w["dots"][key]["casts"])]
+            rows.append({"drop_s": round(drop_at / 1000), "back_s": round(median(g[1] for g in mine_gaps) / 1000),
+                         "mine": len(mine_gaps), "of": len(reached(mine)), "top": len(top_gaps), "top_of": len(top_in),
+                         "refresh": {"low": round(min(refresh) / 1000), "high": round(max(refresh) / 1000),
+                                     "median": round(median(refresh) / 1000), "n": len(refresh)} if refresh else None})
+        if rows:
+            out.append({"ability": aid, "label": names.get(aid, f"#{aid}"), "target": units.get(str(gid), f"#{gid}"), "drops": rows})
+    out.sort(key=lambda d: -max(r["mine"] / r["of"] for r in d["drops"]))
     return out

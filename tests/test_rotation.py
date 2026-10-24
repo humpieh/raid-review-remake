@@ -154,3 +154,25 @@ def test_ramp_comparison_judges_hots_out_and_shows_ramp_casts():
     assert rows["HoTs / shields out at impact"]["verdict"] == "worse"
     assert rows["Rejuvenation cast in the 15 s before"]["verdict"] == "different"
     assert rows["Incarnation used for it"]["mine"] == 0 and rows["Incarnation used for it"]["median"] == 100
+
+
+def test_dot_drops_are_shown_where_the_top_players_keep_it_up():
+    from app.rotation import dot_drop_compare, dot_gaps
+    units = {9: (100, "Boss"), 7: (200, "Add")}
+    def pull(drop_at=None, add=False):
+        evs = [ev(1_000, "applydebuff")] + ([ev(30_000, "applydebuff", target=7)] if add else [])
+        if drop_at:
+            evs += [ev(drop_at, "removedebuff"), ev(drop_at + 15_000, "applydebuff")]
+        return dot_gaps(evs, [cast(t, 1) for t in (1_000, 25_000)], units, (0, 90_000))
+    blip = dot_gaps([ev(1_000, "applydebuff"), ev(40_000, "removedebuff"), ev(41_000, "applydebuff")], [], units, (0, 90_000))
+    assert blip["dots"]["1:100"]["gaps"] == []                     # down < 3 s: a refresh, not a drop
+    assert "1:200" not in pull(add=True)["dots"]                     # the add spawned after 20 s: not a boss unit
+    mine = [pull(35_000) for _ in range(3)] + [pull()]
+    refs = [pull() for _ in range(4)]
+    (d,) = dot_drop_compare(mine, refs, {1: "Rupture"})
+    assert (d["label"], d["target"]) == ("Rupture", "Boss")
+    (r,) = d["drops"]
+    assert (r["drop_s"], r["back_s"], r["mine"], r["of"], r["top"]) == (35, 50, 3, 4, 0)
+    assert r["refresh"]["median"] == 25
+    assert dot_drop_compare(mine, refs, {1: "Rupture"}, skip={1}) == []        # a cooldown DoT drops by design
+    assert dot_drop_compare(mine, mine, {1: "Rupture"}) == []                  # the top players drop it there too

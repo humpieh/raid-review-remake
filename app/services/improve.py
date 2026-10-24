@@ -22,10 +22,11 @@ from app.database import SessionLocal
 from app.improve import DROP_AT_FLAGS, bracket_for, clean_play_flags, compare_build
 from app.mechanics import avoidable_hits, avoidable_mechanics
 from app.models import EncounterPhase, TrackedAbility
-from app.rotation import (cd_window_compare, compare_rotation, cooldown_rows, infer_cooldowns, phase_horizon, ramp_compare,
-                          window_from_json)
-from app.services.improve_rotation import (english_names, names_from_casts, raider_cd_windows, raider_ramp, raider_windows,
-                                           reference_cd_windows, reference_ramp, reference_windows)
+from app.rotation import (cd_window_compare, compare_rotation, cooldown_rows, dot_drop_compare, infer_cooldowns, phase_horizon,
+                          ramp_compare, window_from_json)
+from app.services.improve_rotation import (english_names, names_from_casts, raider_cd_windows, raider_dot_gaps, raider_ramp,
+                                           raider_windows, reference_cd_windows, reference_dot_gaps, reference_ramp,
+                                           reference_windows)
 from app.models import Fight, FightPlayer, ImproveAnalysis, ImproveReference, Raider, Report
 from app.services import game_data, wcl_auth
 from app.services.wcl import WCLClient
@@ -326,6 +327,13 @@ def _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress, h
         for p in out:
             p["rows"]["buffs"] = [x for x in p["rows"]["buffs"] if x.get("ability") not in hot_ids]
             p["findings"] = [f for f in p["findings"] if not (f["kind"] == "buffs" and f.get("ability") in hot_ids)]
+    dots = None
+    if pulls:
+        progress("Comparing when DoTs drop")
+        horizon = int(median(p["ms"] for p in pulls.values()))
+        refs_dots = [d for d in (reference_dot_gaps(wcl, r, horizon) for r in kept) if d]
+        dots = dot_drop_compare(raider_dot_gaps(db, wcl, raider, set(pulls)), refs_dots, {**names, **extra},
+                                skip=set(cooldowns)) or None
     if cooldowns and pulls and not healer:
         progress("Comparing cooldown windows")
         horizon = int(median(p["ms"] for p in pulls.values()))
@@ -344,7 +352,11 @@ def _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress, h
             for x in h["rows"]:
                 if x.get("ability") in missing:
                     x["label"] = x["label"].replace(f"#{x['ability']}", missing[x["ability"]])
-    return {"phases": out, "cooldowns": cds, "windows": windows, "ramp": ramp, "healer": healer, "pulls": len(pulls),
+    if dots:
+        missing = english_names(wcl, {d["ability"] for d in dots if d["label"].startswith("#")})
+        for d in dots:
+            d["label"] = missing.get(d["ability"], d["label"])
+    return {"phases": out, "cooldowns": cds, "windows": windows, "ramp": ramp, "dots": dots, "healer": healer, "pulls": len(pulls),
             "horizon_s": round(median(p["ms"] for p in pulls.values()) / 1000) if pulls else None}
 
 

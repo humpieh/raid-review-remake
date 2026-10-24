@@ -49,6 +49,33 @@
                   "Cooldown length = the shortest gap between casts in the top players' own logs. Possible uses: available at the pull, then every cooldown.") }}
 </div>
 {% endif %}
+{% if r.rotation.dots %}
+<div class="rr-card p-3 mb-3" data-ui="improve-dot-drops">
+  <div class="fw-semibold mb-1">When your DoTs drop on the boss</div>
+  <div class="rr-hint mb-2">Moments a DoT is down for 3 s or more in your pulls while the top players keep it up (at most a quarter of their kills
+    down there, and at least 30% more of your pulls). Bosses only (units on from the pull, not adds); cooldown DoTs left out.</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th>DoT</th><th>On</th><th class="text-end">Drops</th><th class="text-end">Back</th><th class="text-end">Your pulls</th>
+                 <th class="text-end">Top kills</th><th>Top players refresh it</th></tr></thead>
+      <tbody>
+      {% for d in r.rotation.dots %}{% for x in d.drops %}
+      <tr>
+        <td><a href="https://www.wowhead.com/spell={{ d.ability }}" target="_blank" rel="noopener">{{ d.label }}</a></td>
+        <td>{{ d.target }}</td>
+        <td class="text-end">~{{ x.drop_s }} s</td>
+        <td class="text-end">~{{ x.back_s }} s</td>
+        <td class="text-end">{{ x.mine }}/{{ x.of }}</td>
+        <td class="text-end text-muted">{{ x.top }}/{{ x.top_of }}</td>
+        <td class="text-muted">{% if x.refresh %}at {{ x.refresh.low }}–{{ x.refresh.high }} s (median {{ x.refresh.median }}) in {{ x.refresh.n }}/{{ x.top_of }}{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="rr-hint mt-1">Times from the pull. Drops / back: medians over your pulls where it dropped. Refresh: the top players' last cast of it in the 15 s before.</div>
+</div>
+{% endif %}
 {% if r.rotation.ramp %}
 <div class="rr-card p-3 mb-3" data-ui="improve-ramp">
   <div class="fw-semibold mb-1">Ramp before the big raid hits</div>

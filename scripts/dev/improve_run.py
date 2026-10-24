@@ -1,6 +1,6 @@
 """Run the Improve analysis for one raider on one boss, as the tab would, and print a compact summary.
 
-    .venv\\Scripts\\python.exe scripts\\dev\\improve_run.py <raider> "<boss>" [--json out.json] [--section build,refs,cds,phases,windows,ramp] [-v]
+    .venv\\Scripts\\python.exe scripts\\dev\\improve_run.py <raider> "<boss>" [--json out.json] [--section build,refs,cds,phases,windows,ramp,dots] [-v]
 
 Prints WCL points spent and time taken first. Like the tab, it saves the reference group (reused for 7
 days) but not the result, so the tab still shows its last saved one. Use --json to keep the full result
@@ -21,7 +21,7 @@ from app.models import Raider
 from app.services.improve import run_analysis
 from scripts.dev.wcltool import client, points
 
-SECTIONS = ("build", "refs", "cds", "phases", "windows", "ramp")
+SECTIONS = ("build", "refs", "cds", "phases", "windows", "ramp", "dots")
 FLAGGED = ("worse", "better", "different")      # the rest ("normal", "spread") only with --json
 
 
@@ -80,6 +80,13 @@ def main():
             print(f"ramp before {h['label']} ({h['mine_hits']} hits, {h['refs']} healers):")
             for x in h["rows"][:8]:
                 print(f"  {x['label']}  {rng(x)}  {x['verdict']}")
+    if "dots" in show:
+        for d in rot.get("dots") or []:
+            print(f"DoT drops: {d['label']} on {d['target']}")
+            for x in d["drops"]:
+                ref = x["refresh"]
+                print(f"  drops ~{x['drop_s']}s back ~{x['back_s']}s  you {x['mine']}/{x['of']}  top {x['top']}/{x['top_of']}"
+                      + (f"  top refresh {ref['low']}-{ref['high']}s (med {ref['median']}, {ref['n']} kills)" if ref else ""))
 
 
 if __name__ == "__main__":
