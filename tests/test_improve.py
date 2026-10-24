@@ -224,3 +224,19 @@ def test_analyses_cut_off_by_closing_the_app_are_marked_interrupted(db):
     got = {a.boss_name: (a.status, a.message) for a in db.query(ImproveAnalysis)}
     assert got["Ula'tek"][0] == got["Sszorak"][0] == "failed" and "Interrupted" in got["Ula'tek"][1]
     assert got["Coiled"][0] == "done"
+
+
+def test_a_result_in_an_older_format_offers_update_instead_of_an_error(db):
+    from app.database import get_db
+    from app.main import app
+    raider, fight = _raider_with_pull(db)
+    old = {"boss": "Ula'tek", "build": {}, "rotation": {"phases": [], "cooldowns": {"Pillar of Frost": 45}}}   # before cooldown rows
+    db.add(ImproveAnalysis(raider_id=raider.id, boss_name="Ula'tek", status="done", updated_at=datetime.utcnow(),
+                           last_fight_id=fight.id, result=json.dumps(old)))
+    db.commit()
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        st = TestClient(app).get(f"/raiders/{raider.id}/improve", params={"boss": "Ula'tek"}).json()
+    finally:
+        app.dependency_overrides.clear()
+    assert st["status"] == "done" and "older version" in st["html"] and "js-improve-update" in st["html"]

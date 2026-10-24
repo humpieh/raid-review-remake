@@ -1,5 +1,6 @@
 """Raider page, Improve tab: start an analysis (on request only) and read its state / result."""
 import json
+import logging
 from datetime import timezone
 
 from fastapi import APIRouter, Depends, Request
@@ -15,6 +16,7 @@ from app.services.improve import improve_queue
 from app.templating import templates
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 def _kill_parse(db: Session, raider_id: int, boss: str) -> dict:
@@ -38,9 +40,15 @@ def _state(request: Request, db: Session, raider_id: int, boss: str) -> dict:
                      .filter(FightPlayer.raider_id == raider_id, Fight.boss_name == boss,
                              Fight.id > (row.last_fight_id or 0)).scalar())
         out["new_pulls"] = new_pulls
-        out["html"] = templates.get_template("_improve.html").render(
-            r=json.loads(row.result), updated_at=row.updated_at.replace(tzinfo=timezone.utc).astimezone(),   # stored UTC; shown local
-            new_pulls=new_pulls, parse=_kill_parse(db, raider_id, boss), request=request)
+        try:
+            out["html"] = templates.get_template("_improve.html").render(
+                r=json.loads(row.result), updated_at=row.updated_at.replace(tzinfo=timezone.utc).astimezone(),   # stored UTC; shown local
+                new_pulls=new_pulls, parse=_kill_parse(db, raider_id, boss), request=request)
+        except Exception:
+            # A result saved by an older version of the analysis (its shape changed since): offer Update, not an error page.
+            logger.warning("Improve result of raider %s on %s can't be shown (older format)", raider_id, boss, exc_info=True)
+            out["html"] = ('<div class="rr-empty">This result was saved by an older version of the analysis. '
+                           '<button type="button" class="btn btn-sm btn-outline-secondary ms-2 js-improve-update">Update</button></div>')
     return out
 
 
