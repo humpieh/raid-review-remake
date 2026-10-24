@@ -346,6 +346,7 @@ Query the local DB: `SELECT ability_name, ability_id, wcl_data_type, spec_filter
 | 204018 | Blessing of Spellwarding |
 | 198589 | Blur |
 | 31224 | Cloak of Shadows |
+| 185311 | Crimson Vial |
 | 108416 | Dark Pact |
 | 19236 | Desperate Prayer |
 | 118038 | Die by the Sword |

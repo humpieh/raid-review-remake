@@ -54,7 +54,8 @@ Today was 20+ points lower on early kills). Raider page *Parses* tab only — **
 
 **Improve tab** (owner, 2026-10-24) — **scope: what raises output**: DPS parse, offensive cooldowns used well, talents,
 embellishments, stats; healers ramping before big hits. **Not** mechanics (dodging, dying, avoidable hits, wipes caused):
-that's the Mechanics tab. Trinkets and the "top findings" list were removed (owner, 2026-10-24). **Runs only on request** (boss picked / Update): never on a timer or from imports;
+that's the Mechanics tab. **No defensives or potions** either: everything in the Defensives list (`TrackedAbility`)
+is left out of Improve's cooldown checks — a missing defensive goes into that list (`_DEFAULT_ABILITIES`). Trinkets and the "top findings" list were removed (owner, 2026-10-24). **Runs only on request** (boss picked / Update): never on a timer or from imports;
 one at a time, ≤ 2 WCL requests in flight, waits while an import runs. Reference = 20 best parses of the spec on the boss,
 last 14 days, same WCL item-level bracket (DPS / HPS), reused 7 days. Flag a build choice only when ≥ 60% of them agree;
 build = "different", never "worse"; tanks not analysed. Store summaries only (no raw events) — the owner doesn't want bloat.
