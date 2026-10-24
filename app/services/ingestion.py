@@ -283,8 +283,8 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
         sor_job = pool.submit(wcl.fetch_buff_applications, code, fight_ids, [SPIRIT_OF_REDEMPTION_BUFF_ID])
         utility_job = pool.submit(wcl.fetch_utility, code, fight_ids)
         casts_job = pool.submit(wcl.fetch_all_casts, code, fight_ids, cast_ids) if cast_ids else None
-        heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, heal_ids) if heal_ids else None
-        cast_heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, cast_ids) if cast_ids else None
+        # One Healing query for both (pots, and defensives that also heal); split by ability below.
+        all_heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, heal_ids + cast_ids) if heal_ids or cast_ids else None
         buffs_job = pool.submit(wcl.fetch_all_buffs, code, fight_ids, buff_ids) if buff_ids else None
         # Boss mechanics (app/mechanics.py) — only for bosses in this report that have any.
         mechanic_jobs = []   # (kind, future)
@@ -563,8 +563,13 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                     event_rows.append(row)
                     cast_meta.append((row, ev.get("fight"), ev.get("sourceID"), ev.get("abilityGameID"), ev["timestamp"]))
 
+        all_heals = all_heals_job.result() if all_heals_job else []
+        if not isinstance(all_heals, list):   # defensive: e.g. a mocked client in tests
+            all_heals = []
+        heal_id_set, cast_id_set = set(heal_ids), set(cast_ids)
+
         if heal_ids:
-            for ev in heals_job.result():
+            for ev in (e for e in all_heals if e.get("abilityGameID") in heal_id_set):
                 # Real healing only. WCL's Healing dataType mixes in `type: 'absorbed'`
                 # events (shield damage-absorption logs, e.g. from an active absorb
                 # buff) alongside genuine `type: 'heal'` events — only the latter is
@@ -584,7 +589,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
         # `type: 'absorbed'` shield-consumption events here, never `type: 'heal'`, so
         # they never pick up a heal_amount — only genuine healing does.
         if cast_meta:
-            heal_events = cast_heals_job.result()
+            heal_events = [e for e in all_heals if e.get("abilityGameID") in cast_id_set]
             heal_by_key: dict[tuple, list[tuple]] = {}
             for ev in heal_events:
                 if ev.get("type") != "heal":

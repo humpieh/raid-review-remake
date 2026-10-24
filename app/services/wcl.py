@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -26,6 +27,11 @@ RETRY_STATUS_CODES = {429, 502, 503, 504}
 # Requests in flight at once per client. Same queries as sequential fetching, so
 # the same WCL points; this only caps how bursty we are.
 MAX_CONCURRENT_REQUESTS = 6
+# Report queries packed into one request (GraphQL aliases). WCL charges at least 1 point
+# per request, and a light per-fight query (deaths, interrupts, a mechanic's events) costs
+# far less than that on its own: measured 2026-10-24, 6 fights' death queries in one
+# request cost 1.35 points instead of 6. Heavy queries cost about the same either way.
+BATCH_SIZE = 10
 
 
 class WCLTimeoutError(Exception):
@@ -340,6 +346,32 @@ query ListReports($userID: Int, $guildID: Int, $limit: Int) {
 """
 
 
+_HEADER_RE = re.compile(r"query\s+\w*\s*\((.*?)\)\s*\{", re.S)
+_REPORT_BODY_RE = re.compile(r"report\(code: \$code\)\s*\{(.*)\}\s*\}\s*\}\s*$", re.S)
+
+
+def _report_field(gql: str) -> str:
+    """The field a report query asks for: 'events', 'playerDetails', ..."""
+    return re.match(r"\s*(\w+)", _REPORT_BODY_RE.search(gql).group(1)).group(1)
+
+
+def _batch_query(queries: List[tuple]) -> tuple:
+    """(gql, variables) for one request asking several report queries [(gql, variables), ...]
+    on the same report: each one's `report(code: $code) { ... }` field under an alias q0,
+    q1, ..., its variables renamed x -> x_<n>. Each alias answers what the query alone would."""
+    decls, fields, variables = ["$code: String!"], [], {"code": queries[0][1]["code"]}
+    for n, (gql, query_vars) in enumerate(queries):
+        def rename(text, n=n):
+            return re.sub(r"\$(\w+)", lambda m: "$code" if m.group(1) == "code" else f"${m.group(1)}_{n}", text)
+        decls += [rename(d.strip()) for d in _HEADER_RE.search(gql).group(1).split(",")
+                  if not d.strip().startswith("$code:")]
+        fields.append(f"q{n}: " + rename(_REPORT_BODY_RE.search(gql).group(1).strip()))
+        variables.update({f"{k}_{n}": v for k, v in query_vars.items() if k != "code"})
+    gql = ("query Batch(" + ", ".join(decls) + ") {\n  reportData {\n    report(code: $code) {\n"
+           + "\n".join(fields) + "\n    }\n  }\n}")
+    return gql, variables
+
+
 class WCLClient:
     def __init__(self, client_id: str, client_secret: str, user_token: Optional[str] = None,
                  cache: Optional[WCLCache] = None):
@@ -377,6 +409,10 @@ class WCLClient:
             self._token_expires = datetime.utcnow() + timedelta(seconds=data["expires_in"] - 60)
             return self._token
 
+    @staticmethod
+    def _cache_key(gql: str, variables: dict) -> str:
+        return hashlib.sha256(json.dumps([gql, variables], sort_keys=True).encode()).hexdigest()
+
     def query(self, gql: str, variables: Optional[dict] = None, cache_report: Optional[str] = None) -> dict:
         """Runs a GraphQL query. `cache_report` (a report code) makes the response
         cacheable under that report — only use it for data that is fixed once the
@@ -384,7 +420,7 @@ class WCLClient:
         variables = variables or {}
         key = None
         if self.cache and cache_report:
-            key = hashlib.sha256(json.dumps([gql, variables], sort_keys=True).encode()).hexdigest()
+            key = self._cache_key(gql, variables)
             cached = self.cache.get(key)
             if cached is not None:
                 return cached
@@ -404,26 +440,60 @@ class WCLClient:
             self.cache.put(cache_report, key, data["data"])
         return data["data"]
 
-    def _paged_events(self, gql: str, variables: dict) -> List[dict]:
-        """All events for an events query, following WCL's nextPageTimestamp cursor."""
-        events: list[dict] = []
-        start_time = None
-        while True:
-            data = self.query(gql, {**variables, "startTime": start_time}, cache_report=variables["code"])
-            page = data["reportData"]["report"]["events"]
-            events.extend(page["data"])
-            next_ts = page.get("nextPageTimestamp")
-            if not next_ts:
-                break
-            start_time = next_ts
-        return events
+    def _query_many(self, code: str, queries: List[tuple]) -> List[dict]:
+        """Runs report queries [(gql, variables), ...] on one report — each exactly as
+        `query(gql, variables, cache_report=code)` would — and returns their data in order.
+        Cache misses go BATCH_SIZE to a request (see _batch_query), in parallel; each answer
+        is cached under its own query's key, as if it had been run alone."""
+        results: list = [None] * len(queries)
+        misses = []
+        for i, (gql, variables) in enumerate(queries):
+            cached = self.cache.get(self._cache_key(gql, variables)) if self.cache else None
+            if cached is not None:
+                results[i] = cached
+            else:
+                misses.append(i)
+
+        def run(chunk: list[int]) -> None:
+            if len(chunk) == 1:   # alone: the plain query
+                gql, variables = queries[chunk[0]]
+                results[chunk[0]] = self.query(gql, variables, cache_report=code)
+                return
+            gql, variables = _batch_query([queries[i] for i in chunk])
+            report = self.query(gql, variables)["reportData"]["report"]
+            for n, i in enumerate(chunk):
+                data = {"reportData": {"report": None if report is None else {
+                    _report_field(queries[i][0]): report[f"q{n}"]}}}
+                if self.cache:
+                    self.cache.put(code, self._cache_key(*queries[i]), data)
+                results[i] = data
+
+        chunks = [misses[i:i + BATCH_SIZE] for i in range(0, len(misses), BATCH_SIZE)]
+        with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_REQUESTS) as pool:
+            list(pool.map(run, chunks))   # list(): re-raises the first failure
+        return results
 
     def _paged_events_per_fight(self, gql: str, variables_by_fight: dict) -> List[dict]:
-        """Runs one paged events query per fight, in parallel, and concatenates the
-        results in the order given. Identical queries to fetching them one by one."""
-        with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_REQUESTS) as pool:
-            results = pool.map(lambda v: self._paged_events(gql, v), variables_by_fight.values())
-            return [ev for fight_events in results for ev in fight_events]
+        """Runs one paged events query per fight and concatenates the results in the order
+        given. Every page is the same query (and cache key) as fetching that fight on its
+        own, following WCL's nextPageTimestamp cursor; the pages are just requested
+        together (see _query_many)."""
+        variables_list = list(variables_by_fight.values())
+        if not variables_list:
+            return []
+        events: list[list[dict]] = [[] for _ in variables_list]
+        next_page = {i: None for i in range(len(variables_list))}   # query index -> startTime
+        while next_page:
+            todo = list(next_page)
+            pages = self._query_many(variables_list[0]["code"],
+                                     [(gql, {**variables_list[i], "startTime": next_page[i]}) for i in todo])
+            next_page = {}
+            for i, data in zip(todo, pages):
+                page = data["reportData"]["report"]["events"]
+                events[i].extend(page["data"])
+                if page.get("nextPageTimestamp"):
+                    next_page[i] = page["nextPageTimestamp"]
+        return [ev for fight_events in events for ev in fight_events]
 
     def fetch_report(self, code: str) -> dict:
         # Never cached: it's how we notice a report changed (see WCLCache.sync_report).
@@ -513,17 +583,17 @@ class WCLClient:
         per WCL playerDetails. One query per fight (a multi-fight query merges roles)."""
         _ROLES = {"tanks": "tank", "healers": "healer", "dps": "dps"}
 
-        def one(fid):
-            data = self.query(GET_PLAYER_DETAILS_QUERY, {"code": code, "fightIds": [fid]}, cache_report=code)
+        def roles(data):
             details = (data["reportData"]["report"]["playerDetails"] or {}).get("data", {}).get("playerDetails", {})
-            return fid, {
+            return {
                 p["id"]: (_ROLES[group], ((p.get("specs") or [{}])[0] or {}).get("spec"))
                 for group, players in details.items() if group in _ROLES
                 for p in players
             }
 
-        with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_REQUESTS) as pool:
-            return dict(pool.map(one, fight_ids))
+        answers = self._query_many(code, [(GET_PLAYER_DETAILS_QUERY, {"code": code, "fightIds": [fid]})
+                                          for fid in fight_ids])
+        return {fid: roles(data) for fid, data in zip(fight_ids, answers)}
 
     def fetch_rankings(self, code: str, fight_ids: List[int]) -> dict:
         """{fight_id: {player name: {metric, parse, ilvl_parse, amount, spec}}} for kills: WCL's
@@ -560,14 +630,20 @@ class WCLClient:
         })
 
     def fetch_all_heals(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
-        """Fetches healing events for the given ability IDs (used for HP pots / healthstones)."""
+        """Healing events for the given ability IDs (HP pots / healthstones and self-healing
+        defensives), one query per fight (a multi-fight events query can stop paginating at
+        the first fight boundary — see fetch_overkill_hits)."""
         filter_expr = f"ability.id IN ({', '.join(str(i) for i in ability_ids)})"
-        return self._paged_events(GET_HEALS_QUERY, {"code": code, "fightIds": fight_ids, "filter": filter_expr})
+        return self._paged_events_per_fight(GET_HEALS_QUERY, {
+            fid: {"code": code, "fightIds": [fid], "filter": filter_expr} for fid in fight_ids
+        })
 
     def fetch_all_buffs(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
-        """Fetches applybuff events for the given ability IDs (used for passive procs and self-buffs)."""
+        """applybuff events for the given ability IDs (passive procs and self-buffs), one query per fight."""
         filter_expr = f"type = 'applybuff' AND ability.id IN ({', '.join(str(i) for i in ability_ids)})"
-        return self._paged_events(GET_BUFFS_QUERY, {"code": code, "fightIds": fight_ids, "filter": filter_expr})
+        return self._paged_events_per_fight(GET_BUFFS_QUERY, {
+            fid: {"code": code, "fightIds": [fid], "filter": filter_expr} for fid in fight_ids
+        })
 
     def fetch_enemy_casts(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """Finished casts (type 'cast') by the boss and its adds for the given IDs, one query per fight in parallel."""
@@ -577,6 +653,8 @@ class WCLClient:
         })
 
     def fetch_all_casts(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
-        """Fetches cast events for the given ability IDs, handling WCL pagination."""
+        """Cast events for the given ability IDs, one query per fight."""
         filter_expr = f"ability.id IN ({', '.join(str(i) for i in ability_ids)})"
-        return self._paged_events(GET_CASTS_QUERY, {"code": code, "fightIds": fight_ids, "filter": filter_expr})
+        return self._paged_events_per_fight(GET_CASTS_QUERY, {
+            fid: {"code": code, "fightIds": [fid], "filter": filter_expr} for fid in fight_ids
+        })

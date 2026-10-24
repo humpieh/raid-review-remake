@@ -256,3 +256,29 @@ def test_ignored_bosses_are_not_imported(MockWCL, db):
 
     assert sorted(f.wcl_fight_id for f in db.query(Fight)) == [2, 3]
     assert db.query(Death).join(Fight).filter(Fight.wcl_fight_id == 1).count() == 0
+
+
+@patch("app.services.ingestion.WCLClient")
+def test_one_healing_query_feeds_pots_and_self_healing_defensives(MockWCL, db):
+    """Pots and the heal part of defensives come from a single Healing fetch, split by ability."""
+    mock = _make_wcl_mock()
+    mock.fetch_all_casts.return_value = [{"timestamp": 30000, "type": "cast", "sourceID": 3, "abilityGameID": 45438, "fight": 1}]
+    mock.fetch_all_heals.return_value = [
+        {"timestamp": 20000, "type": "heal", "sourceID": 2, "abilityGameID": 5512, "fight": 1, "amount": 900},
+        {"timestamp": 30500, "type": "heal", "sourceID": 3, "abilityGameID": 45438, "fight": 1, "amount": 1234},
+    ]
+    MockWCL.return_value = mock
+    db.add_all([
+        TrackedAbility(ability_id=45438, ability_name="Ice Block", category="defensive_cd", wcl_data_type="cast"),
+        TrackedAbility(ability_id=5512, ability_name="Healthstone", category="hp_pot", wcl_data_type="heal"),
+    ])
+    db.flush()
+
+    run_ingestion("ABCDEFGH12345678", db)
+
+    assert mock.fetch_all_heals.call_count == 1
+    assert sorted(mock.fetch_all_heals.call_args.args[2]) == [5512, 45438]
+    rows = {r.ability_id: r for r in db.query(CastEvent)}
+    assert set(rows) == {5512, 45438}
+    assert rows[5512].event_type == "hp_pot" and rows[5512].heal_amount == 900
+    assert rows[45438].event_type == "defensive_cd" and rows[45438].heal_amount == 1234

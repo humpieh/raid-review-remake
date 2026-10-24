@@ -75,9 +75,12 @@ IDs were identified from our own logs (phase timing + targets):
 
 ### Import speed
 
-- Independent WCL queries (deaths, casts, heals, buffs) run concurrently; deaths and last-hit damage are queried **one fight at a time, in parallel**. At most 6 requests are in flight (`MAX_CONCURRENT_REQUESTS`); 429/5xx responses are retried.
+- Independent WCL queries (deaths, casts, heals, buffs) run concurrently; every events query (deaths, casts, heals, buffs, mechanics, last hits, roles) is asked **one fight at a time** — a query over several fights can stop paginating at a fight boundary (it did: until 2026-10-24 the all-fights Healing query left 1,378 self-healing defensives without a heal amount). At most 6 requests are in flight (`MAX_CONCURRENT_REQUESTS`); 429/5xx responses are retried.
+- Those per-fight queries are **batched**: up to 10 go in one request as GraphQL aliases (`BATCH_SIZE`, `_batch_query` in `wcl.py`), each still exactly the single-fight query. WCL charges at least 1 point per request, so light queries get much cheaper (6 fights' deaths: 1.35 points instead of 6); heavy ones cost about the same. Each answer is cached under its own single-query key, so the cache stays per fight and per query.
+- Pots and the heal part of defensives come from **one** Healing query (both ID lists), split by ability.
 - Raw WCL responses are cached in `%LOCALAPPDATA%\RaidReviewLocal\wcl_cache.db` (disposable — delete any time). Report metadata is always fetched fresh; if the report's `endTime` changed (live logging), its cached responses are dropped.
 - Measured on a 52-pull night (2026-10-20): old sequential code 32.6 s / ~146 WCL points → 13.8 s / ~186 points first import, **0.5 s / ~3 points re-import**. Ingested rows were verified identical to the old code's.
+- Measured 2026-10-24 (all 19 reports, 523 pulls, empty cache): ~5,130 requests before batching → **797 requests, ~2,190 points**; a 16-pull night 142 requests / ~175 points → 28 requests / ~95 points. Every stored row identical to the old code's except the filled-in heal amounts above.
 
 ### Development
 
