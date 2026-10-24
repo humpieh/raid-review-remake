@@ -46,6 +46,7 @@ _DEFAULT_ABILITIES: list[tuple] = [
     (1966, "Feint", "defensive_cd"),
     (31224, "Cloak of Shadows", "defensive_cd"),
     (5277, "Evasion", "defensive_cd"),
+    (185311, "Crimson Vial", "defensive_cd"),
     (108271, "Astral Shift", "defensive_cd"),
     (104773, "Unending Resolve",  "defensive_cd"),
     (55233,  "Vampiric Blood",    "defensive_cd"),
