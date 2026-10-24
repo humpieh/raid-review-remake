@@ -1,0 +1,121 @@
+{# Improve tab result (raider page) — rendered by app/routers/improve.py from improve_analyses.result. #}
+{% set b = r.build %}
+<div class="rr-hint mb-3" data-ui="improve-scope">
+  Compared with <strong>{{ b.n_refs }}</strong> top {{ r.spec }} {{ r.class }} parses ({{ 'HPS' if r.metric == 'hps' else 'DPS' }})
+  on {{ r.boss }} — item level {{ r.bracket[0] }}–{{ r.bracket[1] }}, last {{ r.ref_days }} days.
+  Their build: {{ r.from_pull.night }} pull {{ r.from_pull.pull }} (item level {{ r.item_level }}).
+  Analysed {{ updated_at.strftime('%Y-%m-%d %H:%M') }}.
+  {% if new_pulls %}<strong>{{ new_pulls }} new pull{{ 's' if new_pulls != 1 }} since.</strong>{% endif %}
+  <button type="button" class="btn btn-sm btn-outline-secondary ms-2 js-improve-update">Update</button>
+</div>
+
+<h3 class="rr-subtitle">Top findings</h3>
+<div class="rr-card p-3 mb-4" data-ui="improve-findings">
+  {% if b.findings %}
+  <ul class="mb-0 improve-findings">
+    {% for f in b.findings %}
+    <li><span class="badge bg-secondary me-2">{{ f.area }}</span>{{ f.text }}</li>
+    {% endfor %}
+  </ul>
+  {% if b.all_findings > b.findings|length %}<div class="rr-hint mt-2">{{ b.all_findings - b.findings|length }} more below.</div>{% endif %}
+  {% else %}
+  <div class="rr-empty m-0">Their build matches what most top players run.</div>
+  {% endif %}
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <h3 class="rr-subtitle">Hero tree</h3>
+    <div class="table-responsive" data-ui="improve-hero">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Hero tree</th><th class="text-center">Top players</th><th class="text-center">Them</th></tr></thead>
+        <tbody>
+        {% for name, n in b.hero.counts %}
+        <tr><td>{{ name }}</td><td class="text-center">{{ n }} of {{ b.n_refs }}</td><td class="text-center">{{ '✓' if name == b.hero.mine }}</td></tr>
+        {% endfor %}
+        {% if b.hero.mine and b.hero.mine not in b.hero.counts|map('first')|list %}
+        <tr><td>{{ b.hero.mine }}</td><td class="text-center">0 of {{ b.n_refs }}</td><td class="text-center">✓</td></tr>
+        {% endif %}
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="rr-subtitle mt-4">Talents that differ</h3>
+    {% if b.talents %}
+    <div class="table-responsive" data-ui="improve-talents">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Talent</th><th>Tree</th><th class="text-center">Them</th><th class="text-center" title="Top players who take it (hero talents: of those on their hero tree)">Top players</th></tr></thead>
+        <tbody>
+        {% for t in b.talents %}
+        <tr>
+          <td>{% if t.spell_id %}<a href="https://www.wowhead.com/spell={{ t.spell_id }}" target="_blank" rel="noopener">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</td>
+          <td class="text-muted small">{{ t.tree }}</td>
+          <td class="text-center">{{ t.mine or '—' }}</td>
+          <td class="text-center">{{ t.takers }} of {{ t.of }}{% if t.status == 'fewer' %} <span class="text-muted small">(usually {{ t.usual_points }} pts)</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<div class="rr-empty">No talent differs from what most top players take.</div>{% endif %}
+    <div class="rr-hint mt-2">{{ b.talents_same }} other talents match most top players. A choice is flagged when at least 60% of them agree.</div>
+  </div>
+
+  <div class="col-lg-6">
+    <h3 class="rr-subtitle">Trinkets</h3>
+    <div class="table-responsive" data-ui="improve-trinkets">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Trinket</th><th class="text-center">Top players</th><th class="text-center">Them</th></tr></thead>
+        <tbody>
+        {% for t in b.trinkets[:8] %}
+        <tr><td><a href="https://www.wowhead.com/item={{ t.key }}" target="_blank" rel="noopener">{{ t.name }}</a></td>
+            <td class="text-center">{{ t.n }} of {{ b.n_refs }}</td><td class="text-center">{{ '✓' if t.mine }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="rr-subtitle mt-4">Embellishments &amp; gear effects</h3>
+    <div class="table-responsive" data-ui="improve-effects">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Effect</th><th class="text-center">Top players</th><th class="text-center">Them</th></tr></thead>
+        <tbody>
+        {% for e in b.effects[:10] %}
+        <tr><td>{{ e.key }}</td><td class="text-center">{{ e.n }} of {{ b.n_refs }}</td><td class="text-center">{{ '✓' if e.mine }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="rr-subtitle mt-4">Secondary stats</h3>
+    {% if b.stats %}
+    <div class="table-responsive" data-ui="improve-stats">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Stat</th><th class="text-center">Them</th><th class="text-center" title="Middle half of the top players (25th–75th percentile)">Top players</th></tr></thead>
+        <tbody>
+        {% for s in b.stats %}
+        <tr><td>{{ s.stat }}</td>
+            <td class="text-center">{% if s.outside %}<span class="badge bg-warning">{{ '%.0f'|format(s.mine) }}%</span>{% else %}{{ '%.0f'|format(s.mine) }}%{% endif %}</td>
+            <td class="text-center">{{ '%.0f'|format(s.low) }}–{{ '%.0f'|format(s.high) }}%</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="rr-hint mt-2">Share of crit + haste + mastery + versatility. Highlighted: outside the top players' middle half.</div>
+    {% else %}<div class="rr-empty">Not enough stat data.</div>{% endif %}
+  </div>
+</div>
+
+<details class="mt-4 small" data-ui="improve-references">
+  <summary class="text-muted">The {{ b.n_refs }} top players compared with</summary>
+  <table class="table table-sm align-middle mb-0">
+    <thead><tr><th>Player</th><th>Server</th><th class="text-center">Item level</th><th class="text-end">{{ 'HPS' if r.metric == 'hps' else 'DPS' }}</th><th>Log</th></tr></thead>
+    <tbody>
+    {% for x in r.references %}
+    <tr><td>{{ x.name }}</td><td class="text-muted">{{ x.server }} ({{ x.region }})</td><td class="text-center">{{ x.item_level }}</td>
+        <td class="text-end">{{ x.amount|short_num }}</td>
+        <td><a href="https://www.warcraftlogs.com/reports/{{ x.report }}#fight={{ x.fight }}" target="_blank" rel="noopener">↗</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</details>

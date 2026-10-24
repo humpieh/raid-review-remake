@@ -418,13 +418,14 @@ def _batch_query(queries: List[tuple]) -> tuple:
 
 class WCLClient:
     def __init__(self, client_id: str, client_secret: str, user_token: Optional[str] = None,
-                 cache: Optional[WCLCache] = None):
+                 cache: Optional[WCLCache] = None, max_in_flight: int = MAX_CONCURRENT_REQUESTS):
         """With `user_token` (from Sign in with Warcraft Logs) queries go to the user
         API and see everything the user can, including unlisted/private reports.
 
         With `cache`, report event queries are served from / saved to the local raw
         response cache (see WCLCache). Thread-safe: ingestion calls it from several
-        threads, and at most MAX_CONCURRENT_REQUESTS requests are in flight at once.
+        threads, and at most `max_in_flight` requests (default MAX_CONCURRENT_REQUESTS) are in flight
+        at once — background work that shouldn't compete with imports passes fewer.
         """
         self.client_id = client_id
         self.client_secret = client_secret
@@ -433,7 +434,7 @@ class WCLClient:
         self._token: Optional[str] = None
         self._token_expires: Optional[datetime] = None
         self._token_lock = threading.Lock()
-        self._request_slots = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
+        self._request_slots = threading.BoundedSemaphore(max_in_flight)
 
     def _get_token(self) -> str:
         if self._user_token:

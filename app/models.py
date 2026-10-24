@@ -200,6 +200,41 @@ class WipeBlame(Base):
     __table_args__ = (UniqueConstraint("fight_id", "raider_id", name="uq_wipe_blame"),)
 
 
+class ImproveReference(Base):
+    """Improve tab: the top-player reference group for one boss + class + spec + metric + item-level
+    bracket — the best recent WCL parses, with their build (JSON list). Shared by every raider of that
+    spec; replaced when it's refetched, so there's one row per group."""
+    __tablename__ = "improve_references"
+
+    id = Column(Integer, primary_key=True)
+    encounter_id = Column(Integer, nullable=False)
+    class_name = Column(String(50), nullable=False)
+    spec = Column(String(50), nullable=False)
+    metric = Column(String(3), nullable=False)          # dps | hps
+    bracket = Column(Integer, nullable=False)           # WCL item-level bracket
+    fetched_at = Column(DateTime, nullable=False)
+    refs = Column(Text, nullable=False)
+
+    __table_args__ = (UniqueConstraint("encounter_id", "class_name", "spec", "metric", "bracket", name="uq_improve_reference"),)
+
+
+class ImproveAnalysis(Base):
+    """Improve tab: the latest analysis of one raider on one boss (run on request only, then kept until
+    Update). result = JSON for the tab; last_fight_id = the newest of their pulls it covered."""
+    __tablename__ = "improve_analyses"
+
+    id = Column(Integer, primary_key=True)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
+    boss_name = Column(String(100), nullable=False)
+    status = Column(String(10), nullable=False)         # queued | running | done | failed
+    message = Column(String(300), nullable=True)        # progress / error text
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    last_fight_id = Column(Integer, nullable=True)
+    result = Column(Text, nullable=True)
+
+    __table_args__ = (UniqueConstraint("raider_id", "boss_name", name="uq_improve_analysis"),)
+
+
 class EncounterPhase(Base):
     """Phase names per encounter (WCL report.phases), e.g. 2 -> 'Stage Two: ...'."""
     __tablename__ = "encounter_phases"

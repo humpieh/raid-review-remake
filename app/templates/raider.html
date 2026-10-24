@@ -62,6 +62,9 @@
   <li class="nav-item">
     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#toolsTab">Defensives &amp; Pots</button>
   </li>
+  <li class="nav-item">
+    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#improveTab" id="improveTabBtn">Improve</button>
+  </li>
 </ul>
 
 <div class="tab-content">
@@ -350,6 +353,28 @@
     {% endif %}
   </div>
 
+
+  <!-- Improve: compare with top players of their spec (runs only when a boss is picked) -->
+  <div class="tab-pane fade" id="improveTab" data-ui="improve">
+    {% if raider.role == 'tank' %}
+    <div class="rr-empty">Tanks aren't analysed.</div>
+    {% elif not boss_summary %}
+    <div class="rr-empty">No pulls for {{ raider.name }} this tier.</div>
+    {% else %}
+    <div class="d-flex align-items-center gap-2 mb-3">
+      <label for="improveBoss" class="rr-subtitle mb-0">Boss</label>
+      <select id="improveBoss" class="form-select form-select-sm" style="max-width:20rem">
+        <option value="">Pick a boss…</option>
+        {% for b in boss_summary %}<option value="{{ b.boss_name }}">{{ b.boss_name }}</option>{% endfor %}
+      </select>
+      <span id="improveStatus" class="rr-hint"></span>
+    </div>
+    <div id="improveBody">
+      <div class="rr-empty">Pick a boss to compare {{ raider.name }} with the top players of their spec on it.
+        The first time takes a minute (it reads the top players' logs on Warcraft Logs); after that it shows straight away.</div>
+    </div>
+    {% endif %}
+  </div>
 
 </div><!-- tab-content -->
 
@@ -651,5 +676,47 @@ function openMechanic(key) {
   }, { once: true });
   bootstrap.Tab.getOrCreateInstance(btn).show();
 }
+
+// Improve tab: nothing runs until a boss is picked; while an analysis runs (and only then) the
+// tab checks its progress every 2 s.
+(function() {
+  var select = document.getElementById('improveBoss');
+  if (!select) return;
+  var body = document.getElementById('improveBody'), status = document.getElementById('improveStatus');
+  var url = '/raiders/{{ raider.id }}/improve', timer = null;
+  var esc = function(t) { var d = document.createElement('div'); d.textContent = t || ''; return d.innerHTML; };
+  function show(st) {
+    clearTimeout(timer);
+    if (st.status === 'queued' || st.status === 'running') {
+      status.textContent = (st.message || 'Working') + '…';
+      if (!st.html) body.innerHTML = '<div class="rr-empty">Comparing with the top players… ' + esc(st.message) + '</div>';
+      var tab = document.getElementById('improveTab');
+      timer = setTimeout(function() { if (tab.classList.contains('active')) load(); }, 2000);
+      return;
+    }
+    status.textContent = '';
+    if (st.status === 'failed') {
+      body.innerHTML = '<div class="rr-empty">' + esc(st.message) + ' <button type="button" class="btn btn-sm btn-outline-secondary ms-2 js-improve-update">Try again</button></div>';
+    } else if (st.html) {
+      body.innerHTML = st.html;
+    }
+  }
+  function load() {
+    var boss = select.value;
+    if (!boss) return;
+    fetch(url + '?boss=' + encodeURIComponent(boss)).then(function(r) { return r.json(); }).then(function(st) {
+      if (st.status === 'none') start(); else show(st);
+    });
+  }
+  function start() {
+    fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({boss: select.value})})
+      .then(function(r) { return r.json(); }).then(show);
+  }
+  select.addEventListener('change', load);
+  body.addEventListener('click', function(e) { if (e.target.closest('.js-improve-update')) start(); });
+  document.getElementById('improveTabBtn').addEventListener('shown.bs.tab', function() {
+    if (select.value && (status.textContent || !body.querySelector('[data-ui]'))) load();   // resume a running one
+  });
+})();
 </script>
 {% endblock %}

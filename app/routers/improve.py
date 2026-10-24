@@ -1,0 +1,48 @@
+"""Raider page, Improve tab: start an analysis (on request only) and read its state / result."""
+import json
+from datetime import timezone
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import Fight, FightPlayer, ImproveAnalysis
+from app.services.improve import improve_queue
+from app.templating import templates
+
+router = APIRouter()
+
+
+def _state(request: Request, db: Session, raider_id: int, boss: str) -> dict:
+    """What the tab shows for this raider + boss — read from the database only (no WCL calls)."""
+    row = db.query(ImproveAnalysis).filter_by(raider_id=raider_id, boss_name=boss).first()
+    if not row:
+        return {"status": "none"}
+    out = {"status": row.status, "message": row.message, "updated_at": row.updated_at.isoformat(timespec="minutes")}
+    if row.result:
+        new_pulls = (db.query(func.count(FightPlayer.id)).join(Fight, Fight.id == FightPlayer.fight_id)
+                     .filter(FightPlayer.raider_id == raider_id, Fight.boss_name == boss,
+                             Fight.id > (row.last_fight_id or 0)).scalar())
+        out["new_pulls"] = new_pulls
+        out["html"] = templates.get_template("_improve.html").render(
+            r=json.loads(row.result), updated_at=row.updated_at.replace(tzinfo=timezone.utc).astimezone(),   # stored UTC; shown local
+            new_pulls=new_pulls, request=request)
+    return out
+
+
+@router.get("/raiders/{raider_id}/improve")
+def improve_state(raider_id: int, boss: str, request: Request, db: Session = Depends(get_db)):
+    return _state(request, db, raider_id, boss)
+
+
+class StartRequest(BaseModel):
+    boss: str
+
+
+@router.post("/raiders/{raider_id}/improve")
+def improve_start(raider_id: int, body: StartRequest, request: Request, db: Session = Depends(get_db)):
+    """Start (or Update) the analysis of this raider on this boss, in the background."""
+    improve_queue.enqueue(db, raider_id, body.boss)
+    return _state(request, db, raider_id, body.boss)

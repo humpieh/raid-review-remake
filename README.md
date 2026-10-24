@@ -33,6 +33,7 @@ Launch from the Start menu, or `uv run python -m app.desktop`.
 | Database | `%LOCALAPPDATA%\RaidReviewLocal\raidreview.db` |
 | Log file | `%LOCALAPPDATA%\RaidReviewLocal\app.log` |
 | Raw WCL response cache | `%LOCALAPPDATA%\RaidReviewLocal\wcl_cache.db` |
+| Talent / item-bonus names (Raidbots) | `%LOCALAPPDATA%\RaidReviewLocal\game_data\` (talents.json, bonuses.json — downloaded on first use) |
 | WCL credentials | `.env` in the repo root (or `%LOCALAPPDATA%\RaidReviewLocal\.env`) |
 
 Set `RAIDREVIEW_DATA_DIR` to use a different data folder (e.g. a throwaway one for experiments).
@@ -125,6 +126,7 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 | `tools.py` | `GET /tools?filter=defensives\|hp_pots\|utility` — Defensives page (utility = interrupts & dispels) |
 | `mechanics.py` | `GET /mechanics` — boss mechanics |
 | `raiders.py` | `GET /raiders/{id}`, `POST /raiders/{id}/hide`, `POST /raiders/{id}/reactivate`, `POST /raiders/{id}/delete`, `POST /raiders/{id}/update` |
+| `improve.py` | `GET /raiders/{id}/improve?boss=` (state + rendered result, never calls WCL), `POST /raiders/{id}/improve` (start / Update) |
 | `wcl.py` | Sign-in: `GET /auth/wcl/login`, `GET /auth/wcl/callback`, `POST /auth/wcl/logout`. Ingest dropdown: `GET /wcl/reports` (JSON), `POST /wcl/import` (queue logs), `GET /wcl/import/status`, `POST /wcl/import/finish`, `GET/POST /wcl/auto-import` |
 
 ---
@@ -145,6 +147,19 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 - **Death Timeline:** deaths with last 3 hits in "Killed by" column (chronological, killing blow last and bold); all Wowhead-linked; survival abilities within 30s of death shown.
 - **Mechanics:** one row per mechanic with total hits and damage; click to list every hit (time in pull, damage, ticks, detail such as "collided with X", WCL link).
 - **Defensives & Pots:** cast/heal events per pull, grouped by ability.
+- **Improve** (milestone 1: the build check): pick a boss and it compares them with the **20 best parses of their spec on that
+  boss from the last 14 days, in their WCL item-level bracket** (DPS rankings for damage dealers, HPS for healers; tanks not
+  analysed). Compared: hero tree, talents (hero talents only against top players on the same hero tree), trinkets,
+  embellishments & gear effects (item bonuses that add a named effect, from Raidbots' bonus data) and the secondary-stat split
+  (share of crit/haste/mastery/vers vs the top players' middle half). A choice is flagged only when **at least 60% of the top
+  players agree** and they differ; build choices are "different", never "worse"; a split is shown, not flagged. A choice node
+  picked the other way is one finding. Their build = their latest pull on that boss.
+  - *Runs only on request:* picking a boss with no saved analysis, or Update. Never on a timer or from imports. One at a time
+    (`ImproveQueue`), ≤ 2 WCL requests in flight, waits while an import runs. The tab polls every 2 s only while one is running.
+  - *Cost:* a new reference group ~44 WCL points (rankings pages + each top player's details for stats), reused for 7 days by
+    every raider of that spec; a run on an existing group is ~2 points. Stored: one row per reference group (~40 KB) and one per
+    raider + boss (`improve_references`, `improve_analyses`) — summaries only, no raw events.
+  - Talent names and hero trees: Raidbots' talents.json (WCL gives only entry ids); re-downloaded when a log has an unknown id.
 
 Officer notes, the dashboard Status/Last Review columns and the Guide page were removed (2026-10-20). The `raider_notes` / `raider_status` tables still exist but nothing in the UI reads or writes them.
 

@@ -1,0 +1,183 @@
+"""Improve tab, milestone 1: the build check vs top players, the item-level bracket, talent data, the
+background job (on request only, waits for imports) and the tab's endpoints."""
+import json
+from datetime import datetime
+from unittest.mock import MagicMock, patch
+
+from fastapi.testclient import TestClient
+
+from app.improve import bracket_for, compare_build
+from app.models import Fight, FightPlayer, ImproveAnalysis, ImproveReference, Raider, Report, Tier
+from app.services import game_data
+from app.services.game_data import Talent
+from app.services.improve import ImproveQueue, run_analysis
+
+# A tiny spec: class talents 1-3, spec talent 4 (2 ranks), hero trees A (talents 10, 11) and B (20).
+TALENTS = {
+    1: Talent(1, "Sprint", 101, 1, "class", None), 2: Talent(2, "Shiv", 102, 2, "class", None),
+    3: Talent(3, "Blind", 103, 3, "class", None), 4: Talent(4, "Lethal Dose", 104, 4, "spec", None),
+    90: Talent(90, "Fatebound", None, 9, "subtree", "Fatebound"), 91: Talent(91, "Deathstalker", None, 9, "subtree", "Deathstalker"),
+    10: Talent(10, "Deal Fate", 110, 10, "hero", "Fatebound"), 11: Talent(11, "Tempted Fate", 111, 11, "hero", "Fatebound"),
+    20: Talent(20, "Darkest Night", 120, 20, "hero", "Deathstalker"),
+}
+
+
+def build(talents, trinkets=(500, 501), effects=(), stats=(1000, 1000, 1000, 1000)):
+    return {"talents": dict(talents), "trinkets": list(trinkets), "items": {500: "Heart", 501: "Tablet", 502: "Idol"},
+            "effects": list(effects), "stats": dict(zip(("Crit", "Haste", "Mastery", "Versatility"), stats))}
+
+
+def test_bracket_matches_wcl_numbering():
+    zone = {"min": 272, "max": 344, "bucket": 3}
+    assert bracket_for(333, zone) == 21 and bracket_for(332, zone) == 21 and bracket_for(335, zone) == 22
+    assert bracket_for(200, zone) == 1
+
+
+def test_flags_only_what_at_least_60_percent_of_top_players_agree_on():
+    fate = {1: 1, 4: 2, 90: 1, 10: 1, 11: 1}
+    refs = ([build(fate, effects=("Arcanoweave Lining",))] * 7            # 7 of 10: Fatebound, Sprint, Lethal Dose 2
+            + [build({1: 1, 2: 1, 4: 2, 91: 1, 20: 1})] * 3)               # 3 of 10: Deathstalker, + Shiv
+    me = build({3: 1, 4: 1, 91: 1, 20: 1}, trinkets=(500, 502))           # Deathstalker, Blind, Lethal Dose 1, Idol
+    got = compare_build(me, refs, TALENTS)
+    texts = [f["text"] for f in got["findings"]]
+    assert texts[0] == "Most top players play Fatebound (7 of 10); you play Deathstalker."
+    assert "Most top players take Sprint (10 of 10); you don't." in texts
+    assert "You take Blind; only 0 of 10 top players do." in texts
+    assert "Lethal Dose: you have 1 point; 10 of 10 top players have 2." in texts
+    assert "Most top players use Tablet (10 of 10); you don't." in texts
+    assert "Most top players have Arcanoweave Lining (7 of 10); you don't." in texts
+    assert not any("Shiv" in t for t in texts)                            # 3 of 10: a split, not flagged
+    # Hero talents only against top players on their own hero tree (3 Deathstalkers < 5: not judged).
+    assert not any(t["tree"] == "hero" for t in got["talents"])
+    assert got["hero"] == {"mine": "Deathstalker", "counts": [("Fatebound", 7), ("Deathstalker", 3)]}
+
+
+def test_a_choice_node_picked_the_other_way_is_one_finding():
+    choice = {**TALENTS, 30: Talent(30, "Thistle Tea", 301, 7, "class", None), 31: Talent(31, "Thistle Tea", 302, 7, "class", None),
+              32: Talent(32, "Cold Blood", 303, 8, "class", None), 33: Talent(33, "Echoing Reprimand", 304, 8, "class", None)}
+    refs = [build({30: 1, 33: 1})] * 9 + [build({31: 1, 32: 1})]
+    texts = [f["text"] for f in compare_build(build({31: 1, 32: 1}), refs, choice)["findings"]]
+    assert sorted(texts) == ["Thistle Tea: you picked the other version of this choice; 9 of 10 top players pick this one.",
+                             "You picked Cold Blood; most top players pick Echoing Reprimand instead (9 of 10)."]
+
+
+def test_stats_outside_the_middle_half_are_different_not_worse():
+    refs = [build({1: 1}, stats=(1000 + 10 * i, 1000, 1000, 1000)) for i in range(10)]
+    got = compare_build(build({1: 1}, stats=(400, 2000, 800, 800)), refs, TALENTS)
+    crit = next(s for s in got["stats"] if s["stat"] == "Crit")
+    assert crit["outside"] and round(crit["mine"]) == 10
+    assert any(f["area"] == "Stats" and f["text"].startswith("Crit is 10% of your secondary stats") for f in got["findings"])
+
+
+def test_talent_data_names_entries_and_hero_trees(tmp_path, monkeypatch):
+    data = [{"className": "Rogue", "specName": "Assassination",
+             "classNodes": [{"id": 1, "entries": [{"id": 112509, "name": "Lethal Dose", "spellId": 381640}]}],
+             "specNodes": [], "heroNodes": [{"id": 5, "subTreeId": 52, "entries": [{"id": 117000, "name": "Deal Fate", "spellId": 1}]}],
+             "subTreeNodes": [{"id": 9, "entries": [{"id": 123371, "name": "Fatebound", "traitSubTreeId": 52},
+                                                   {"id": 123375, "name": "Deathstalker", "traitSubTreeId": 53}]}]}]
+    (tmp_path / "talents.json").write_text(json.dumps(data))
+    monkeypatch.setattr(game_data, "FOLDER", tmp_path)
+    monkeypatch.setattr(game_data, "_cache", {})
+    t = game_data.talents_for("Rogue", "Assassination")
+    assert t[112509].name == "Lethal Dose" and t[112509].tree == "class"
+    assert (t[117000].tree, t[117000].hero_tree) == ("hero", "Fatebound")
+    assert (t[123375].tree, t[123375].hero_tree) == ("subtree", "Deathstalker")
+
+
+def _raider_with_pull(db, role="dps"):
+    tier = Tier(name="Zone", wcl_zone_id=1, is_current=True)
+    db.add(tier)
+    db.flush()
+    rep = Report(wcl_code="I" * 16, tier_id=tier.id, report_date=datetime(2026, 10, 22))
+    db.add(rep)
+    db.flush()
+    f = Fight(report_id=rep.id, wcl_fight_id=3, boss_name="Ula'tek", encounter_id=3492, pull_number=3, start_time_ms=0)
+    r = Raider(name="Dellaris", class_name="Rogue", spec_name="Assassination", role=role)
+    db.add_all([f, r])
+    db.flush()
+    db.add(FightPlayer(fight_id=f.id, raider_id=r.id, role=role, spec="Assassination"))
+    db.commit()
+    return r, f
+
+
+def test_analysis_fetches_references_once_and_reuses_them(db, monkeypatch):
+    raider, _ = _raider_with_pull(db)
+    monkeypatch.setattr(game_data, "talents_for", lambda *a, **k: TALENTS)
+    monkeypatch.setattr(game_data, "gear_effects", lambda bonus_ids: [])
+    ranking = lambda i: {"name": f"Top{i}", "server": {"name": "S", "region": "EU"}, "amount": 500_000 - i, "bracketData": 333,
+                         "duration": 600_000, "startTime": 4_000_000_000_000, "report": {"code": f"R{i:015d}", "fightID": 1},
+                         "talents": [{"talentID": 1, "points": 1}, {"talentID": 4, "points": 2}], "gear": []}
+    details = lambda name: {"reportData": {"report": {"playerDetails": {"data": {"playerDetails": {"dps": [
+        {"name": name, "maxItemLevel": 333, "combatantInfo": {"stats": {"Item Level": {"min": 333}, "Crit": {"min": 900}},
+                                                              "talentTree": [{"id": 4, "rank": 1}], "gear": []}}]}}}}}}
+
+    def query(gql, variables=None, cache_report=None):
+        if "characterRankings" in gql:
+            return {"worldData": {"encounter": {"characterRankings": {"rankings": [ranking(i) for i in range(25)], "hasMorePages": False}}}}
+        if "brackets" in gql:
+            return {"worldData": {"encounter": {"zone": {"brackets": {"min": 272, "max": 344, "bucket": 3}}}}}
+        return details("Dellaris" if variables["code"] == "I" * 16 else f"Top{int(variables['code'][1:])}")
+    wcl = MagicMock()
+    wcl.query.side_effect = query
+
+    got = run_analysis(db, raider.id, "Ula'tek", wcl=wcl)
+    assert len(got["references"]) == 20 and got["bracket"] == [332, 334]
+    texts = [f["text"] for f in got["build"]["findings"]]
+    # Read back from the stored reference group (JSON): talent ids must still match the player's.
+    assert texts == ["Most top players take Sprint (20 of 20); you don't.",
+                     "Lethal Dose: you have 1 point; 20 of 20 top players have 2."]
+    ranking_calls = sum(1 for c in wcl.query.call_args_list if "characterRankings" in c.args[0])
+    run_analysis(db, raider.id, "Ula'tek", wcl=wcl)                    # second raider/run: reference group reused
+    assert sum(1 for c in wcl.query.call_args_list if "characterRankings" in c.args[0]) == ranking_calls == 1
+    assert db.query(ImproveReference).count() == 1
+
+
+def test_tanks_are_not_analysed(db):
+    raider, _ = _raider_with_pull(db, role="tank")
+    try:
+        run_analysis(db, raider.id, "Ula'tek", wcl=MagicMock())
+        assert False
+    except ValueError as exc:
+        assert "Tanks" in str(exc)
+
+
+def test_job_waits_for_imports_and_stores_the_result(db):
+    raider, fight = _raider_with_pull(db)
+    fight_id = fight.id
+    busy = iter([True, False])
+    q = ImproveQueue(session_factory=lambda: db, analyse=lambda db, rid, boss, progress: {"ok": boss},
+                     import_busy=lambda: next(busy, False))
+    db.add(ImproveAnalysis(raider_id=raider.id, boss_name="Ula'tek", status="queued", updated_at=datetime.utcnow()))
+    db.commit()
+    with patch("app.services.improve.time.sleep") as sleep:
+        q.run_one(raider.id, "Ula'tek")
+    sleep.assert_called_once()                                     # waited one round for the import
+    row = db.query(ImproveAnalysis).one()
+    assert (row.status, json.loads(row.result), row.last_fight_id) == ("done", {"ok": "Ula'tek"}, fight_id)
+
+
+def test_tab_reads_state_without_starting_anything(db):
+    from app.database import get_db
+    from app.main import app
+    raider, fight = _raider_with_pull(db)
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        with patch("app.routers.improve.improve_queue") as queue:
+            assert TestClient(app).get(f"/raiders/{raider.id}/improve", params={"boss": "Ula'tek"}).json() == {"status": "none"}
+            queue.enqueue.assert_not_called()
+        refs = [build({1: 1, 4: 2})] * 10
+        result = {"boss": "Ula'tek", "class": "Rogue", "spec": "Assassination", "metric": "dps", "item_level": 333,
+                  "bracket": [332, 334], "ref_days": 14, "refs_fetched": "x", "from_pull": {"night": "2026-10-22", "pull": 3},
+                  "references": [{"name": "Top", "server": "S", "region": "EU", "amount": 5e5, "item_level": 333,
+                                  "report": "R" * 16, "fight": 1, "start_time": 0}],
+                  "build": compare_build(build({4: 2}), refs, TALENTS)}
+        db.add(ImproveAnalysis(raider_id=raider.id, boss_name="Ula'tek", status="done", updated_at=datetime.utcnow(),
+                               last_fight_id=fight.id - 1, result=json.dumps(result)))
+        db.commit()
+        st = TestClient(app).get(f"/raiders/{raider.id}/improve", params={"boss": "Ula'tek"}).json()
+        page = TestClient(app).get(f"/raiders/{raider.id}").text
+    finally:
+        app.dependency_overrides.clear()
+    assert st["status"] == "done" and st["new_pulls"] == 1
+    assert "Most top players take Sprint (10 of 10); you don&#39;t." in st["html"] and "1 new pull since" in st["html"]
+    assert 'id="improveTab"' in page and 'id="improveBoss"' in page
