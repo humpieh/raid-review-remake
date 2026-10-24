@@ -91,6 +91,20 @@ Run the server with auto-reload and use a normal browser while iterating on temp
 uv run uvicorn app.main:app --reload --port 8000
 ```
 
+Dev scripts (`scripts/dev/`, run from the repo root with `.venv\Scripts\python.exe`):
+
+| Script | Use |
+|---|---|
+| `reimport_all.py` | Back up (keep newest only), then re-import every report (after ingestion/mechanic changes). Mostly cached → ~1 min. |
+| `backup_db.py` | Back up the DB; deletes all older backups. |
+| `death_audit.py` | Stored deaths vs WCL's own death events. Must print `pulls_ok == pulls`. |
+| `boss_abilities.py "<boss>"` | Every ability that damaged/debuffed players on a boss (find IDs). |
+| `ability_patterns.py "<boss>" damage\|debuff <ids…>` | Players per instant, tick gaps, timing — tells mechanics apart. |
+| `check_mechanics.py` | Mechanics tables + raider-tab vs page consistency (app must be running). |
+| `screenshot.py <url> <out.png> [js]` | Capture a page in the real WebView2 engine. |
+| `wcltool.py points\|fights\|events` | WCL probes: points spent, a boss's latest pulls, one fight's events; importable helpers (`client`, `measure`, `events`). |
+| `improve_run.py <raider> "<boss>"` | Run the Improve analysis and print a compact summary (+ WCL points spent); `--json` keeps the full result. |
+
 ---
 
 ## Migrations

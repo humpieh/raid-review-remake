@@ -1,0 +1,69 @@
+# Established data rules
+
+Agreed with the owner. Don't change them silently: a change to a counting rule is the owner's call.
+
+**Deaths**
+- *Who/when* comes from WCL `dataType: Deaths`. Never infer deaths from `overkill > 0`
+  (35% of pulls were wrong that way). Killing ability = nearest overkill hit (±1.5 s), else last hit.
+- **Spirit of Redemption** (Holy Priest, buff 27827) **counts as a death** when it procs.
+- Only the **first 2 different players** to die per pull are stored. "A pull is lost after 2 deaths."
+- **Two cutoffs, kept on purpose (owner's call, 2026-10-23):** defensives/pots are dropped after
+  the 2nd death *event* (`cutoff_per_fight` in ingestion — a player who dies, gets battle-rezzed
+  and dies again sets it); mechanics stop at the 2nd *different* player's death (stored
+  `death_order == 2`). Explains small gaps vs WCL cast counts; documented in README — don't "fix" it.
+- Death counts exclude **kill pulls** and **wipe-wipe** mass deaths (5+ to the same ability in 1.5 s),
+  and deaths to **raid-wipe mechanics** (`WIPE_ABILITY_IDS` in ingestion: Ula'tek's Unchecked Rage),
+  flagged `is_wipe_wipe` the same way.
+- **Wipe triggers** (`WIPE_TRIGGERS` in `app/mechanics.py`, owner 2026-10-24): a pull is also lost when a trigger
+  NPC appears — Ula'tek: a viper in Stage One/Two (not intermission/Stage Three). Moment = the viper's first hit
+  (`fetch_first_hits`), compared with the 2nd death for every pull. Nothing after `fights.lost_at_ms` counts
+  (defensives at import, mechanics via `pull_cutoffs`, later deaths flagged `is_wipe_wipe`). **Blame only a verified
+  cause** (`pull_lost`: Caustic Waves on the carrier; two eggs ending together where the viper appeared → both
+  carriers, via player positions); egg ran out / Spawn alive at Toxic Incubation = cause shown, nobody blamed (owner);
+  the rest is "cause unknown" — never guess. Blames live in `wipe_blames` (several per pull).
+  Use `pull_cutoffs` (not just `death_order == 2`) for any new per-pull cutoff.
+- Deaths/pull = deaths ÷ *wipe* pulls the raider was in. Colours compare to the raid average.
+- Same-millisecond deaths keep WCL's event order.
+
+**Pulls & roles** — pulls = pulls the raider was actually in (`fight_players`). Roles are
+judged **per pull** (`fight_players.role` from WCL playerDetails) — players swap (Emberly tanked a night).
+
+**Mechanics** (`app/mechanics.py`; details and IDs in README)
+- Kinds: `damage`, `debuff`, `death` (killing blow), `collision` (debuff on 2+ players at
+  once), `carrier-hit` (damage while carrying a debuff). Options: `ticks_only`, `skip_ticks`,
+  `exclude_roles` (default **tanks not counted**), `carrier_debuff`, `first_players` (per pull only the
+  first n players hit by an ability count — Ula'tek: first 2 Noxious Splash, first Caustic Waves hatch),
+  `soak` (enemy cast id + ability ids: events from 2.5 s before to 0.5 s after that cast are the
+  planned soak; cast times stored in `fights.soak_times` — Ula'tek's slam).
+- A **hit** = events on a player < 3 s apart merged into one. **Nothing after the pull's
+  2nd death** counts. Ticks of a DoT never count as separate hits ("1 hit is 1 hit").
+- Raw events are stored; counting happens at query time — so counting-rule changes need
+  no re-import, but new/changed IDs do.
+- The Mechanics page and each raider's Mechanics tab must agree (`check_mechanics.py`).
+- Bosses without mechanics are hidden on the Mechanics page.
+
+**Bosses page** — progress % = WCL `fightPercentage` (0 on kills); chart has 100% at the top,
+0% (kill) at the bottom. "Who dies first" = the first **two** deaths of each wipe;
+"killed by" = the first death of each wipe.
+
+**Interrupts/dispels** count whole pulls (good plays, no cutoff).
+
+**Parses** — WCL report rankings per kill (`kill_parses`, `wcl.fetch_rankings`, never cached): DPS for damage
+dealers, HPS for healers, tanks none. **`timeframe: Historical`** (the % at the kill, like the WCL character page;
+Today was 20+ points lower on early kills). Raider page *Parses* tab only — **not on the dashboard** (owner, 2026-10-23).
+
+**Improve tab** (owner, 2026-10-24) — **runs only on request** (boss picked / Update): never on a timer or from imports;
+one at a time, ≤ 2 WCL requests in flight, waits while an import runs. Reference = 20 best parses of the spec on the boss,
+last 14 days, same WCL item-level bracket (DPS / HPS), reused 7 days. Flag a build choice only when ≥ 60% of them agree;
+build = "different", never "worse"; tanks not analysed. Store summaries only (no raw events) — the owner doesn't want bloat.
+References must be **clean play**: 40 candidates, each scored on several signals vs the others (`clean_play_flags`), left out
+at 2+ — never on one signal alone (owner: "playing bad isn't only dying"). Only strategy-independent mechanics count.
+Rotation (M2): compare the same stretch of a phase (our median time in it), cooldowns over the whole pull, DoT uptime per
+boss (best one), own buffs only; always batch WCL fetches per log. Check new metrics against WCL's own tables on a pull or two.
+WCL points are the owner's budget (3,600/h): player ids from the log's player list (not playerDetails per pull), whole-raid
+tables (shared via the cache), latest 30 pulls only. Measure a new fetch's cost (rateLimitData before/after) before shipping it.
+
+**Boss order** — every page lists bosses in raid order: `BOSS_ORDER` / `boss_order_key` in `app/mechanics.py`
+(owner, 2026-10-23); bosses not in it go last. Use `boss_order_key` for any new boss list.
+**Ignored bosses** — `IGNORED_BOSSES` (Nymrissa, Kith'ix: not prog bosses) are **not imported at all**
+(skipped in `ingest_report`), so they're in no page or total. Existing pulls were deleted 2026-10-23.
