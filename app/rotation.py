@@ -179,11 +179,18 @@ def cooldown_rows(pulls: list[dict], refs: list[dict], cooldowns: dict[int, int]
     return rows
 
 
+HORIZON_STEP_MS = 30_000      # horizons rounded down to 30 s: the top players' windows (WCL tables) are refetched only when
+                              # it moves a whole step, not each time a 10 s median drifts (that cost ~75 points a time)
+
+
 def phase_horizon(windows: list[dict]) -> int:
-    """How long our raider's pulls typically last in a phase (median, rounded down to 10 s): the top
-    players are compared over the same first stretch of that phase, so both face the same part of it."""
+    """How long our raider's pulls typically last in a phase (median, rounded down to HORIZON_STEP_MS): the top
+    players are compared over the same first stretch of that phase, so both face the same part of it. 0 when
+    fewer than MIN_PULLS pulls reached it — not compared, so nothing is fetched for it."""
     lengths = [w["ms"] for w in windows if w["ms"] >= MIN_WINDOW_MS]
-    return max(MIN_WINDOW_MS, int(median(lengths)) // 10_000 * 10_000) if lengths else 0
+    if len(lengths) < MIN_PULLS:
+        return 0
+    return max(HORIZON_STEP_MS, int(median(lengths)) // HORIZON_STEP_MS * HORIZON_STEP_MS)
 
 
 def compare_rotation(mine: list[dict], refs: list[dict], names: dict, skip: set = frozenset()) -> dict:

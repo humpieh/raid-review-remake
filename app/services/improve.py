@@ -34,7 +34,8 @@ from app.services.wcl_cache import WCLCache
 logger = logging.getLogger(__name__)
 
 REF_COUNT = 20
-REF_POOL = 40                   # candidates checked for clean play, to keep REF_COUNT
+REF_POOL = 40                   # candidates checked for clean play (at most), to keep REF_COUNT
+CHECK_BATCH = 5                 # after REF_COUNT checked, see every CHECK_BATCH whether REF_COUNT are clean
 WINDOW_FORMAT = 2               # window stats from before DoT uptime per boss (format 1) are recomputed
 REF_FORMAT = 2                  # stored reference groups without the clean-play check (format 1) are refetched
 REF_DAYS = 14
@@ -164,6 +165,12 @@ def fetch_reference(wcl: WCLClient, encounter_id: int, boss: str, class_name: st
             break
     cands = []
     for i, r in enumerate(picked, 1):
+        # Check in batches of CHECK_BATCH; stop once REF_COUNT clean ones are found (judged against all
+        # checked so far) — usually well before REF_POOL. Each check is ~5 WCL points.
+        if len(cands) >= REF_COUNT and len(cands) % CHECK_BATCH == 0:
+            flags = clean_play_flags([c["signals"] for c in cands])
+            if sum(1 for f in flags if len(f) < DROP_AT_FLAGS) >= REF_COUNT:
+                break
         progress(f"Checking top players' kills ({i}/{len(picked)})")
         code, fid = r["report"]["code"], r["report"]["fightID"]
         try:

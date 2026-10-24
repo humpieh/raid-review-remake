@@ -198,14 +198,22 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
     before to 5 s after, mana at impact — vs the top healers at the same hits in the first N s of their kills. Counts need a
     difference of at least 1 for a verdict. Their HoTs on themselves are left out of the buff uptime rows. Cost: ~6 points
     per pull the first time (the raid's damage taken is large), all cached.
+  - *WCL cost (owner, 2026-10-24: "4 players an hour is unusable")* — measured per part on 10 pulls without cache:
+    playerDetails 1 point per pull, a Casts / DamageDone / Healing table 1 point per window, a player's casts+buffs+debuffs
+    ~0.6 per pull, the raid's damage taken 0.1 per pull. So: player ids come from the log's player list (one query per log);
+    the tables are **whole-raid** (same price as one player's) so every raider analysed on the same pull reads them from the
+    cache; only the **latest 30 pulls** on the boss are used (owner's choice; older stored stats are dropped); top players are
+    checked 5 at a time after the first 20, stopping once 20 clean ones are found; reference windows are fetched only for phases
+    reached in ≥ 3 pulls, and their length is rounded to 30 s so small drifts don't refetch them. Measured after (Ula'tek):
+    a spec analysed for the first time ~230–365 points (its top-player group, reused 7 days by every raider of that spec);
+    a raider whose spec group exists ~25–100 (their latest 30 pulls; less when the raid's tables are cached); repeat or
+    Update with no new pulls ~1.
   - *Interrupted runs:* closing the app kills the background job; at startup any analysis left queued/running is marked
     "Interrupted" (Try again resumes from the cache).
   - *WCL quirks found here:* Buffs with `sourceID` returns every buff **on** the player (Ebon Might, Time Warp) — keep
     `sourceID == targetID == player`; enemy debuffs need `filterExpression: source.name = "…"` (`sourceID` and `targetID` both
     silently match nothing); the per-player Casts table's ability list is cut short (use cast events).
-  - *Cost:* a raider's pulls on a boss ~1–2 points per pull the first time (batched per log, stored per pull + phase in
-    `improve_pull_stats`; Update only reads new pulls); the references' rotation data ~4 points per reference, stored in the
-    reference group. (The first unbatched run cost 1,217 points — don't fetch per pull.)
+  - *Cost:* see "WCL cost" below. (The first unbatched run cost 1,217 points — never fetch per pull.)
   - *Cost to the raid* (our raider, local data only): their median parse on that boss next to deaths per wipe pull,
     avoidable hits per pull and wipes caused per wipe pull vs the raid average — highlighted at 1.5× the average.
 

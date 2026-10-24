@@ -19,10 +19,20 @@ from app.rotation import (active_counts, aura_spans, big_raid_hits, cd_window_st
 from app.services.wcl import WCLClient
 
 MIN_PULL_MS = 30_000          # pulls shorter than this aren't used (owner's rule)
+MAX_PULLS = 30                # only their latest 30 pulls on the boss (owner, 2026-10-24: stable median, how they play now,
+                              # a third of the WCL cost on a 100-pull progression boss)
 
+# Whole-raid table for one window: every player's entry (active time, damage / healing with targets) in
+# one answer, so every raider analysed on the same pull reads it from the cache — it costs the same as a
+# one-player table (measured 2026-10-24: 1 point either way).
 ROT_TABLE_QUERY = """
-query RotTable($code: String!, $fightIds: [Int]!, $actor: Int!, $dataType: TableDataType!, $start: Float!, $end: Float!) {
-  reportData { report(code: $code) { table(fightIDs: $fightIds, dataType: $dataType, sourceID: $actor, viewBy: Source, startTime: $start, endTime: $end) } }
+query RotRaidTable($code: String!, $fightIds: [Int]!, $dataType: TableDataType!, $start: Float!, $end: Float!) {
+  reportData { report(code: $code) { table(fightIDs: $fightIds, dataType: $dataType, startTime: $start, endTime: $end) } }
+}
+"""
+PLAYERS_QUERY = """
+query RotPlayers($code: String!) {
+  reportData { report(code: $code) { masterData { actors(type: "Player") { id name } } } }
 }
 """
 ROT_CASTS_QUERY = """
@@ -76,15 +86,12 @@ def phase_windows(phase_starts: list, start: int, end: int) -> list[tuple]:
 
 
 def _actor_ids(wcl: WCLClient, code: str, fids: list[int], name: str) -> dict[int, int]:
-    """{fight id: the player's actor id} (playerDetails, batched)."""
-    answers = wcl._query_many(code, [(PLAYER_DETAILS_QUERY, {"code": code, "fightIds": [fid]}) for fid in fids])
-    out = {}
-    for fid, data in zip(fids, answers):
-        details = ((data["reportData"]["report"] or {}).get("playerDetails") or {}).get("data", {}).get("playerDetails", {})
-        actor = next((p["id"] for g in details.values() for p in g if p.get("name") == name), None)
-        if actor is not None:
-            out[fid] = actor
-    return out
+    """{fight id: the player's actor id} — from the log's player list (one cached query per log; a
+    player's actor id is the same in every fight of a log). Per-fight playerDetails cost 1 point a pull."""
+    data = wcl.query(PLAYERS_QUERY, {"code": code}, cache_report=code)
+    actor = next((a["id"] for a in ((data["reportData"]["report"] or {}).get("masterData") or {}).get("actors") or []
+                  if a.get("name") == name), None)
+    return {fid: actor for fid in fids} if actor is not None else {}
 
 
 def fight_events(wcl: WCLClient, code: str, jobs: dict[int, tuple]) -> dict[int, dict]:
@@ -116,11 +123,12 @@ def fights_stats(wcl: WCLClient, code: str, jobs: dict[int, tuple], healer: bool
     output = "Healing" if healer else "DamageDone"
     table_jobs = [(fid, pid, kind) for fid in fids for pid, _, _ in jobs[fid][2] for kind in ("Casts", output)]
     window_of = {(fid, pid): (ws, we) for fid in fids for pid, ws, we in jobs[fid][2]}
-    answers = wcl._query_many(code, [(ROT_TABLE_QUERY, {"code": code, "fightIds": [fid], "actor": jobs[fid][0], "dataType": kind,
+    answers = wcl._query_many(code, [(ROT_TABLE_QUERY, {"code": code, "fightIds": [fid], "dataType": kind,
                                                        "start": window_of[(fid, pid)][0], "end": window_of[(fid, pid)][1]})
                                      for fid, pid, kind in table_jobs])
-    entry = lambda data: next(iter((((data["reportData"]["report"] or {}).get("table") or {}).get("data") or {}).get("entries") or []), {})
-    tables = {(fid, pid, kind): entry(a) for (fid, pid, kind), a in zip(table_jobs, answers)}
+    entry = lambda data, fid: next((e for e in (((data["reportData"]["report"] or {}).get("table") or {}).get("data") or {}).get("entries") or []
+                                    if e.get("id") == jobs[fid][0] or e.get("name") == jobs[fid][1]), {})
+    tables = {(fid, pid, kind): entry(a, fid) for (fid, pid, kind), a in zip(table_jobs, answers)}
     out = {}
     for fid in fids:
         actor = jobs[fid][0]
@@ -179,11 +187,22 @@ def raider_windows(db, wcl: WCLClient, raider, boss: str, progress: Callable[[st
     and pulls they tanked are left out; each pull is cut where it was lost (2nd death or a wipe trigger)."""
     rows = (db.query(Fight, Report.wcl_code, FightPlayer.role).join(Report, Report.id == Fight.report_id)
             .join(FightPlayer, FightPlayer.fight_id == Fight.id)
-            .filter(FightPlayer.raider_id == raider.id, Fight.boss_name == boss).all())
+            .filter(FightPlayer.raider_id == raider.id, Fight.boss_name == boss)
+            .order_by(Report.report_date.desc(), Fight.start_time_ms.desc()).all())
     cutoff = pull_cutoffs(db, [f.id for f, _, _ in rows])
+    rows = [(f, code, role) for f, code, role in rows if role != "tank"
+            and min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms)) - f.start_time_ms >= MIN_PULL_MS][:MAX_PULLS]
     stored: dict[int, dict] = {}
     for st in db.query(ImprovePullStats).filter_by(raider_id=raider.id):
         stored.setdefault(st.fight_id, {})[st.phase] = json.loads(st.stats)
+    # Stored stats of pulls no longer among their latest MAX_PULLS aren't used again: drop them (no bloat).
+    keep_ids = {f.id for f, _, _ in rows}
+    old = [fid for fid in stored if fid not in keep_ids]
+    if old:
+        db.query(ImprovePullStats).filter(ImprovePullStats.raider_id == raider.id, ImprovePullStats.fight_id.in_(old),
+                                          ImprovePullStats.fight_id.in_(db.query(Fight.id).filter(Fight.boss_name == boss))
+                                          ).delete(synchronize_session=False)
+        db.commit()
     out, todo = [], {}
     for f, code, role in rows:
         end = min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms))
