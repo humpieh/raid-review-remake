@@ -22,9 +22,8 @@ TALENTS = {
 }
 
 
-def build(talents, trinkets=(500, 501), effects=(), stats=(1000, 1000, 1000, 1000)):
-    return {"talents": dict(talents), "trinkets": list(trinkets), "items": {500: "Heart", 501: "Tablet", 502: "Idol"},
-            "effects": list(effects), "stats": dict(zip(("Crit", "Haste", "Mastery", "Versatility"), stats))}
+def build(talents, effects=(), stats=(1000, 1000, 1000, 1000)):
+    return {"talents": dict(talents), "effects": list(effects), "stats": dict(zip(("Crit", "Haste", "Mastery", "Versatility"), stats))}
 
 
 def test_bracket_matches_wcl_numbering():
@@ -37,28 +36,24 @@ def test_flags_only_what_at_least_60_percent_of_top_players_agree_on():
     fate = {1: 1, 4: 2, 90: 1, 10: 1, 11: 1}
     refs = ([build(fate, effects=("Arcanoweave Lining",))] * 7            # 7 of 10: Fatebound, Sprint, Lethal Dose 2
             + [build({1: 1, 2: 1, 4: 2, 91: 1, 20: 1})] * 3)               # 3 of 10: Deathstalker, + Shiv
-    me = build({3: 1, 4: 1, 91: 1, 20: 1}, trinkets=(500, 502))           # Deathstalker, Blind, Lethal Dose 1, Idol
+    me = build({3: 1, 4: 1, 91: 1, 20: 1})                                # Deathstalker, Blind, Lethal Dose 1
     got = compare_build(me, refs, TALENTS)
-    texts = [f["text"] for f in got["findings"]]
-    assert texts[0] == "Most top players play Fatebound (7 of 10); you play Deathstalker."
-    assert "Most top players take Sprint (10 of 10); you don't." in texts
-    assert "You take Blind; only 0 of 10 top players do." in texts
-    assert "Lethal Dose: you have 1 point; 10 of 10 top players have 2." in texts
-    assert "Most top players use Tablet (10 of 10); you don't." in texts
-    assert "Most top players have Arcanoweave Lining (7 of 10); you don't." in texts
-    assert not any("Shiv" in t for t in texts)                            # 3 of 10: a split, not flagged
+    status = {t["name"]: (t["status"], t["takers"], t["of"]) for t in got["talents"]}
+    assert status["Sprint"] == ("missing", 10, 10)
+    assert status["Blind"] == ("extra", 0, 10)
+    assert status["Lethal Dose"] == ("fewer", 10, 10)
+    assert "Shiv" not in status                                          # 3 of 10: a split, not flagged
+    assert {"key": "Arcanoweave Lining", "n": 7, "mine": False} in got["effects"]
+    assert "trinkets" not in got and "findings" not in got
     # Hero talents only against top players on their own hero tree (3 Deathstalkers < 5: not judged).
     assert not any(t["tree"] == "hero" for t in got["talents"])
     assert got["hero"] == {"mine": "Deathstalker", "counts": [("Fatebound", 7), ("Deathstalker", 3)]}
 
 
-def test_a_choice_node_picked_the_other_way_is_one_finding():
+def test_a_choice_node_picked_the_other_way_shares_a_row():
     choice = {**TALENTS, 30: Talent(30, "Thistle Tea", 301, 7, "class", None), 31: Talent(31, "Thistle Tea", 302, 7, "class", None),
               32: Talent(32, "Cold Blood", 303, 8, "class", None), 33: Talent(33, "Echoing Reprimand", 304, 8, "class", None)}
     refs = [build({30: 1, 33: 1})] * 9 + [build({31: 1, 32: 1})]
-    texts = [f["text"] for f in compare_build(build({31: 1, 32: 1}), refs, choice)["findings"]]
-    assert sorted(texts) == ["Thistle Tea: you picked the other version of this choice; 9 of 10 top players pick this one.",
-                             "You picked Cold Blood; most top players pick Echoing Reprimand instead (9 of 10)."]
     # Talent swaps: choice nodes paired (common pick next to theirs), per tree.
     swaps = compare_build(build({31: 1, 32: 1, 3: 1}), refs, choice)["swaps"]
     assert [t["tree"] for t in swaps] == ["class"]
@@ -72,7 +67,6 @@ def test_stats_outside_the_middle_half_are_different_not_worse():
     got = compare_build(build({1: 1}, stats=(400, 2000, 800, 800)), refs, TALENTS)
     crit = next(s for s in got["stats"] if s["stat"] == "Crit")
     assert crit["outside"] and round(crit["mine"]) == 10
-    assert any(f["area"] == "Stats" and f["text"].startswith("Crit is 10% of your secondary stats") for f in got["findings"])
 
 
 def test_talent_data_names_entries_and_hero_trees(tmp_path, monkeypatch):
@@ -159,10 +153,8 @@ def test_analysis_fetches_references_once_and_reuses_them(db, monkeypatch):
     assert [d["name"] for d in got["dropped"]] == ["Top3"] and got["dropped"][0]["flags"][0] == "died in the kill"
     assert "Top3" not in [r["name"] for r in got["references"]]
     assert next(r for r in got["references"] if r["name"] == "Top5")["flags"] == ["died in the kill"]
-    texts = [f["text"] for f in got["build"]["findings"]]
     # Read back from the stored reference group (JSON): talent ids must still match the player's.
-    assert texts == ["Most top players take Sprint (20 of 20); you don't.",
-                     "Lethal Dose: you have 1 point; 20 of 20 top players have 2."]
+    assert sorted((t["name"], t["status"]) for t in got["build"]["talents"]) == [("Lethal Dose", "fewer"), ("Sprint", "missing")]
     ranking_calls = sum(1 for c in wcl.query.call_args_list if "characterRankings" in c.args[0])
     run_analysis(db, raider.id, "Ula'tek", wcl=wcl)                    # second raider/run: reference group reused
     assert sum(1 for c in wcl.query.call_args_list if "characterRankings" in c.args[0]) == ranking_calls == 1
@@ -216,7 +208,9 @@ def test_tab_reads_state_without_starting_anything(db):
     finally:
         app.dependency_overrides.clear()
     assert st["status"] == "done" and st["new_pulls"] == 1
-    assert "Most top players take Sprint (10 of 10); you don&#39;t." in st["html"] and "1 new pull since" in st["html"]
+    assert 'data-ui="improve-talents"' in st["html"] and ">Sprint</a>" in st["html"] and "1 new pull since" in st["html"]
+    # Gone (owner, 2026-10-24): trinkets, the "top findings" list and the raid-cost (mechanics) table.
+    assert not any(x in st["html"] for x in ('improve-trinkets', 'improve-findings"', 'improve-cost'))
     assert 'id="improveTab"' in page and 'id="improveBoss"' in page
 
 

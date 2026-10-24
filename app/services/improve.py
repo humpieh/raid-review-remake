@@ -19,9 +19,9 @@ from typing import Callable, Optional
 
 from app.config import DATA_DIR, settings
 from app.database import SessionLocal
-from app.improve import DROP_AT_FLAGS, TRINKET_SLOTS, bracket_for, clean_play_flags, compare_build
+from app.improve import DROP_AT_FLAGS, bracket_for, clean_play_flags, compare_build
 from app.mechanics import avoidable_hits, avoidable_mechanics
-from app.models import EncounterPhase
+from app.models import EncounterPhase, TrackedAbility
 from app.rotation import (cd_window_compare, compare_rotation, cooldown_rows, infer_cooldowns, phase_horizon, ramp_compare,
                           window_from_json)
 from app.services.improve_rotation import (english_names, names_from_casts, raider_cd_windows, raider_ramp, raider_windows,
@@ -99,18 +99,15 @@ def _secondaries(stats: dict) -> dict:
 
 def _build(talents, gear, stats=None) -> dict:
     """A player's build in app.improve's shape. talents: [(entry id, points)]; gear: WCL gear list."""
-    gear = [{**g, "slot": g.get("slot", i)} for i, g in enumerate(gear or []) if g]
+    gear = [g for g in gear or [] if g]
     return {"talents": {int(t): int(p) for t, p in talents if int(p) > 0},
-            "trinkets": [int(g["id"]) for g in gear if g["slot"] in TRINKET_SLOTS and g.get("id")],
-            "items": {int(g["id"]): g.get("name") for g in gear if g.get("id")},
             "effects": sorted({e for g in gear for e in game_data.gear_effects(g.get("bonusIDs"))}),
             "stats": _secondaries(stats or {})}
 
 
 def _from_json(build: dict) -> dict:
     """A build read back from JSON (stored reference groups): its dict keys are strings again."""
-    return {**build, "talents": {int(t): p for t, p in build["talents"].items()},
-            "items": {int(i): n for i, n in build["items"].items()}}
+    return {**build, "talents": {int(t): p for t, p in build["talents"].items()}}
 
 
 def _player_details(wcl: WCLClient, code: str, fight_id: int, name: str) -> Optional[dict]:
@@ -290,12 +287,15 @@ def _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress, h
     kept = stored["kept"]
     rot = lambda r: r.get("rotation") or {}
     cooldowns = infer_cooldowns([{int(k): v for k, v in rot(r)["_cast_times"].items()} for r in kept if rot(r).get("_cast_times")])
+    # Offensive cooldowns only (owner, 2026-10-24): defensives and potions (the Defensives page's list) aren't Improve's business.
+    defensive = {aid for (aid,) in db.query(TrackedAbility.ability_id)}
+    cooldowns = {aid: ms for aid, ms in cooldowns.items() if aid not in defensive}
     names = names_from_casts(wcl, report.wcl_code)
     phase_names = {p.phase_id: p.name for p in db.query(EncounterPhase).filter_by(encounter_id=fight.encounter_id)}
     out = []
     for pid in phases:
         ref_wins = [window_from_json(rot(r)[key(pid)]) for r in kept if rot(r).get(key(pid))]
-        cmp = compare_rotation([w for w in mine if w["phase"] == pid], ref_wins, names, skip=set(cooldowns))
+        cmp = compare_rotation([w for w in mine if w["phase"] == pid], ref_wins, names, skip=set(cooldowns) | defensive)
         if cmp:
             out.append({"phase": pid, "name": phase_names.get(pid, f"Phase {pid}"), "horizon_s": horizons[pid] // 1000, **cmp})
     # Cooldowns: over the whole pull (all its phases) vs the same length of the top players' kills.

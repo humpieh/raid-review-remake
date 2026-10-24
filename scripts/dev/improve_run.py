@@ -53,8 +53,6 @@ def main():
         print("bracket", res["bracket"], "| hero:", b["hero"], "| talents same:", b["talents_same"])
         for t in b["talents"]:
             print(f"  talent {t['name']}: {t['status']} (you {t['mine']}, {t['takers']}/{t['of']})")
-        for f in b["findings"]:
-            print("  -", f["text"])
     if "refs" in show:
         print(f"refs: pool {res['pool']}, kept {len(res['references'])}, dropped {len(res['dropped'])}")
         for d in res["dropped"]:

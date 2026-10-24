@@ -163,11 +163,11 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 - **Defensives & Pots:** cast/heal events per pull, grouped by ability.
 - **Improve** (milestone 1: the build check): pick a boss and it compares them with the **20 best parses of their spec on that
   boss from the last 14 days, in their WCL item-level bracket** (DPS rankings for damage dealers, HPS for healers; tanks not
-  analysed). Compared: hero tree, talents (hero talents only against top players on the same hero tree), trinkets,
+  analysed). Compared: hero tree, talents (hero talents only against top players on the same hero tree),
   embellishments & gear effects (item bonuses that add a named effect, from Raidbots' bonus data) and the secondary-stat split
   (share of crit/haste/mastery/vers vs the top players' middle half). A choice is flagged only when **at least 60% of the top
   players agree** and they differ; build choices are "different", never "worse"; a split is shown, not flagged. A choice node
-  picked the other way is one finding. Their build = their latest pull on that boss. The talent table puts, per tree, the common picks
+  picked the other way shares one row. Their build = their latest pull on that boss. The talent table puts, per tree, the common picks
   they skip (≥ 60% of the top players) next to what they take instead (≤ 40%); the two sides of one choice node share a row.
   - *Runs only on request:* picking a boss with no saved analysis, or Update. Never on a timer or from imports. One at a time
     (`ImproveQueue`), ≤ 2 WCL requests in flight, waits while an import runs. The tab polls every 2 s only while one is running.
@@ -228,8 +228,8 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
     `sourceID == targetID == player`; enemy debuffs need `filterExpression: source.name = "…"` (`sourceID` and `targetID` both
     silently match nothing); the per-player Casts table's ability list is cut short (use cast events).
   - *Cost:* see "WCL cost" below. (The first unbatched run cost 1,217 points — never fetch per pull.)
-  - *Cost to the raid* (our raider, local data only): their median parse on that boss next to deaths per wipe pull,
-    avoidable hits per pull and wipes caused per wipe pull vs the raid average — highlighted at 1.5× the average.
+  - *Parse:* their median WCL parse on that boss's kills (local data) is shown in the header. Mechanics (deaths, avoidable
+    hits, wipes caused) aren't on this tab — that's the Mechanics tab (owner, 2026-10-24).
 
 Officer notes, the dashboard Status/Last Review columns and the Guide page were removed (2026-10-20). The `raider_notes` / `raider_status` tables still exist but nothing in the UI reads or writes them.
 

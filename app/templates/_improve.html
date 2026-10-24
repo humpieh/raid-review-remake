@@ -4,29 +4,11 @@
   Compared with <strong>{{ b.n_refs }}</strong> top {{ r.spec }} {{ r.class }} parses ({{ 'HPS' if r.metric == 'hps' else 'DPS' }})
   on {{ r.boss }} — item level {{ r.bracket[0] }}–{{ r.bracket[1] }}, last {{ r.ref_days }} days.
   Their build: {{ r.from_pull.night }} pull {{ r.from_pull.pull }} (item level {{ r.item_level }}).
+  {% if parse %}Their parse here: <strong>{{ parse.median|round|int }}</strong> (median of {{ parse.kills }} kill{{ 's' if parse.kills != 1 }}).{% endif %}
   Analysed {{ updated_at.strftime('%Y-%m-%d %H:%M') }}.
   {% if new_pulls %}<strong>{{ new_pulls }} new pull{{ 's' if new_pulls != 1 }} since.</strong>{% endif %}
   <button type="button" class="btn btn-sm btn-outline-secondary ms-2 js-improve-update">Update</button>
 </div>
-
-{% if cost and cost.lines %}
-<h3 class="rr-subtitle">Cost to the raid on {{ cost.boss }}</h3>
-<div class="table-responsive mb-4" data-ui="improve-cost">
-  <table class="table table-sm align-middle mb-0">
-    <thead><tr><th></th><th class="text-center">Them</th><th class="text-center">Raid average</th><th class="text-muted small fw-normal">What counts</th></tr></thead>
-    <tbody>
-    <tr><td>Parse</td><td class="text-center">{% if cost.parse is not none %}{{ cost.parse|round|int }} <span class="text-muted small">(median of {{ cost.kills }} kill{{ 's' if cost.kills != 1 }})</span>{% else %}<span class="text-muted">no kill yet</span>{% endif %}</td><td></td><td class="text-muted small">Warcraft Logs parse on their kills</td></tr>
-    {% for l in cost.lines %}
-    <tr><td>{{ l.label }}</td>
-        <td class="text-center">{% if l.mine is none %}—{% elif l.high %}<span class="badge bg-warning">{{ ('%.' ~ l.digits ~ 'f')|format(l.mine) }}</span>{% else %}{{ ('%.' ~ l.digits ~ 'f')|format(l.mine) }}{% endif %}</td>
-        <td class="text-center">{{ ('%.' ~ l.digits ~ 'f')|format(l.avg) if l.avg is not none else '—' }}</td>
-        <td class="text-muted small">{{ l.note }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</div>
-<div class="rr-hint mb-4">Highlighted: at least 1.5× the raid's average on this boss — what a high parse may be costing the rest of the raid. {{ cost.pulls }} pulls this tier.</div>
-{% endif %}
 
 {% macro verdict(r) -%}
 {% if r.verdict == 'worse' %}<span class="badge bg-danger">worse</span>{% elif r.verdict == 'better' %}<span class="badge bg-success">better</span>{% elif r.verdict == 'different' %}<span class="badge bg-secondary">different</span>{% elif r.verdict == 'spread' %}<span class="text-muted small" title="The top players themselves are spread too wide to judge">top players vary</span>{% endif %}
@@ -170,20 +152,6 @@
 <div class="rr-empty mb-4">Press Update to compare how they play (rotation, uptime, cooldowns, energy).</div>
 {% endif %}
 
-<h3 class="rr-subtitle">Build — top findings</h3>
-<div class="rr-card p-3 mb-4" data-ui="improve-findings">
-  {% if b.findings %}
-  <ul class="mb-0 improve-findings">
-    {% for f in b.findings %}
-    <li><span class="badge bg-secondary me-2">{{ f.area }}</span>{{ f.text }}</li>
-    {% endfor %}
-  </ul>
-  {% if b.all_findings > b.findings|length %}<div class="rr-hint mt-2">{{ b.all_findings - b.findings|length }} more below.</div>{% endif %}
-  {% else %}
-  <div class="rr-empty m-0">Their build matches what most top players run.</div>
-  {% endif %}
-</div>
-
 {% macro talent(t) -%}
 {% if t %}{% if t.spell_id %}<a href="https://www.wowhead.com/spell={{ t.spell_id }}" target="_blank" rel="noopener">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}
 <span class="text-muted small">— {{ t.takers }} of {{ t.of }} top players</span>{% else %}<span class="text-muted">—</span>{% endif %}
@@ -242,20 +210,7 @@
   </div>
 
   <div class="col-lg-6">
-    <h3 class="rr-subtitle">Trinkets</h3>
-    <div class="table-responsive" data-ui="improve-trinkets">
-      <table class="table table-sm align-middle mb-0">
-        <thead><tr><th>Trinket</th><th class="text-center">Top players</th><th class="text-center">Them</th></tr></thead>
-        <tbody>
-        {% for t in b.trinkets[:8] %}
-        <tr><td><a href="https://www.wowhead.com/item={{ t.key }}" target="_blank" rel="noopener">{{ t.name }}</a></td>
-            <td class="text-center">{{ t.n }} of {{ b.n_refs }}</td><td class="text-center">{{ '✓' if t.mine }}</td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-
-    <h3 class="rr-subtitle mt-4">Embellishments &amp; gear effects</h3>
+    <h3 class="rr-subtitle">Embellishments &amp; gear effects</h3>
     <div class="table-responsive" data-ui="improve-effects">
       <table class="table table-sm align-middle mb-0">
         <thead><tr><th>Effect</th><th class="text-center">Top players</th><th class="text-center">Them</th></tr></thead>

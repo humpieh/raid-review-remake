@@ -52,7 +52,9 @@ judged **per pull** (`fight_players.role` from WCL playerDetails) — players sw
 dealers, HPS for healers, tanks none. **`timeframe: Historical`** (the % at the kill, like the WCL character page;
 Today was 20+ points lower on early kills). Raider page *Parses* tab only — **not on the dashboard** (owner, 2026-10-23).
 
-**Improve tab** (owner, 2026-10-24) — **runs only on request** (boss picked / Update): never on a timer or from imports;
+**Improve tab** (owner, 2026-10-24) — **scope: what raises output**: DPS parse, offensive cooldowns used well, talents,
+embellishments, stats; healers ramping before big hits. **Not** mechanics (dodging, dying, avoidable hits, wipes caused):
+that's the Mechanics tab. Trinkets and the "top findings" list were removed (owner, 2026-10-24). **Runs only on request** (boss picked / Update): never on a timer or from imports;
 one at a time, ≤ 2 WCL requests in flight, waits while an import runs. Reference = 20 best parses of the spec on the boss,
 last 14 days, same WCL item-level bracket (DPS / HPS), reused 7 days. Flag a build choice only when ≥ 60% of them agree;
 build = "different", never "worse"; tanks not analysed. Store summaries only (no raw events) — the owner doesn't want bloat.
