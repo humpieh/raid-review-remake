@@ -117,8 +117,9 @@ def _spread(vals):
     return q1, med, q3
 
 
-def _row(label, kind, mine, ref_vals, direction, unit, fmt="{:.0f}"):
-    """One metric: our median vs the references' middle half, with its label."""
+def _row(label, kind, mine, ref_vals, direction, unit, fmt="{:.0f}", min_abs: float = 0):
+    """One metric: our median vs the references' middle half, with its label. `min_abs`: the smallest
+    difference worth a verdict, on top of the usual (e.g. 1 for counts of casts)."""
     s = _spread(ref_vals)
     if mine is None or not s:
         return None
@@ -126,7 +127,7 @@ def _row(label, kind, mine, ref_vals, direction, unit, fmt="{:.0f}"):
     outside_by = max(q1 - mine, mine - q3, 0)
     if med and (q3 - q1) > TOO_SPREAD * abs(med):
         verdict = "spread"
-    elif outside_by < (MIN_GAP_POINTS if unit == "%" else MIN_GAP_SHARE * abs(med or 0)) or outside_by == 0:
+    elif outside_by < max(min_abs, MIN_GAP_POINTS if unit == "%" else MIN_GAP_SHARE * abs(med or 0)) or outside_by == 0:
         verdict = "normal"
     elif direction == 0:
         verdict = "different"
@@ -204,12 +205,25 @@ def compare_rotation(mine: list[dict], refs: list[dict], names: dict, skip: set 
             rows[section].append(row)
     add("overall", _row("Active time", "active", med_of(lambda w: 100 * w["active_ms"] / w["ms"], mine),
                         [100 * w["active_ms"] / w["ms"] for w in refs], +1, "%"))
-    add("overall", _row("Damage per second, all targets", "dps", med_of(lambda w: 1000 * w["damage"] / w["ms"], mine),
+    healer = any("healing" in w for w in refs)
+    add("overall", None if healer else _row("Damage per second, all targets", "dps", med_of(lambda w: 1000 * w["damage"] / w["ms"], mine),
                         [1000 * w["damage"] / w["ms"] for w in refs], +1, "", "{:,.0f}"))
-    add("overall", _row("Damage per second, bosses", "boss_dps", med_of(lambda w: 1000 * w["boss_damage"] / w["ms"], mine),
+    add("overall", None if healer else _row("Damage per second, bosses", "boss_dps", med_of(lambda w: 1000 * w["boss_damage"] / w["ms"], mine),
                         [1000 * w["boss_damage"] / w["ms"] for w in refs], +1, "", "{:,.0f}"))
+    if any("healing" in w for w in refs):
+        add("overall", _row("Healing per second (effective)", "hps", med_of(lambda w: 1000 * w.get("healing", 0) / w["ms"], mine),
+                            [1000 * w.get("healing", 0) / w["ms"] for w in refs], +1, "", "{:,.0f}"))
+        overheal = lambda w: 100 * w["overheal"] / (w["healing"] + w["overheal"]) if w.get("healing", 0) + w.get("overheal", 0) else None
+        add("overall", _row("Overheal", "overheal", med_of(overheal, [w for w in mine if overheal(w) is not None]),
+                            [v for v in (overheal(w) for w in refs) if v is not None], -1, "%"))
+        with_mana = [w for w in refs if w.get("mana")]
+        if with_mana and any(w.get("mana") for w in mine):
+            add("overall", _row("Average mana", "mana", med_of(lambda w: w["mana"]["avg_pct"], [w for w in mine if w.get("mana")]),
+                                [w["mana"]["avg_pct"] for w in with_mana], 0, "%"))
+            add("overall", _row("Mana spent per minute", "mana_spent", med_of(lambda w: w["mana"]["spent_per_min"], [w for w in mine if w.get("mana")]),
+                                [w["mana"]["spent_per_min"] for w in with_mana], 0, "", "{:,.0f}"))
     with_energy = [w for w in refs if w.get("energy")]
-    if with_energy and any(w.get("energy") for w in mine):
+    if with_energy and any(w.get("energy") for w in mine) and not healer:     # a Resto Druid's energy is only cat form
         mine_e = [w for w in mine if w.get("energy")]
         add("overall", _row("Average energy", "energy", med_of(lambda w: w["energy"]["avg"], mine_e),
                             [w["energy"]["avg"] for w in with_energy], 0, ""))
@@ -377,4 +391,147 @@ def cd_window_compare(mine: list[dict], refs: list[dict], cooldowns: dict[int, i
                      med(share, mine), vals, 0, "%")
             if r:
                 out["stacked"].append({**r, "ability": aid, "with": other})
+    return out
+
+
+# --- Healers (owner, 2026-10-24): ramp before the raid's big hits, and the healer basics ---
+
+RAMP_BEFORE_MS = 15_000       # owner's choice: the 15 s before a big hit is the ramp
+ANSWER_AFTER_MS = 5_000       # a cooldown up to 5 s after the hit still answers it
+RAID_SHARE = 0.7              # a big hit: one boss ability on at least 70% of the raid ...
+HIT_WINDOW_MS = 2_000         # ... within 2 s
+EVENT_GAP_MS = 10_000         # its hits less than 10 s apart are one event (a burst of Mephitic Thrash)
+MAX_EVENT_MS = 40_000         # longer than this = constant raid damage (Necrotic Vapors' pulses), not a moment to ramp for
+
+
+def mana_stats(casts: list[dict], window: tuple) -> dict:
+    """Mana (WCL resource type 0) at each cast in the window: average % of max, and mana spent per
+    minute (the casts' cost)."""
+    vals = [(r["amount"], r["max"], r.get("cost") or 0) for e in casts if window[0] <= e["timestamp"] <= window[1]
+            for r in (e.get("classResources") or []) if r.get("type") == 0 and r.get("max")]
+    if not vals:
+        return {}
+    ms = window[1] - window[0]
+    return {"avg_pct": 100 * sum(a / m for a, m, _ in vals) / len(vals), "spent_per_min": 60000 * sum(c for _, _, c in vals) / ms if ms else 0}
+
+
+def big_raid_hits(taken: list[dict], players: set, start: int, end: int, skip: set = frozenset()) -> list[tuple]:
+    """[(ability id, time of its first hit)] — the raid's big hits in a pull: a boss ability landing on at
+    least RAID_SHARE of the players within HIT_WINDOW_MS; its hits under EVENT_GAP_MS apart are one event,
+    timed at the first; events lasting over MAX_EVENT_MS are constant damage and left out."""
+    need = RAID_SHARE * len(players)
+    by: dict[int, list] = {}
+    for e in taken:
+        if e.get("targetID") in players and start <= e["timestamp"] <= end and (e.get("amount", 0) + e.get("absorbed", 0)) > 0:
+            by.setdefault(e["abilityGameID"], []).append((e["timestamp"], e["targetID"]))
+    out = []
+    for aid, xs in by.items():
+        if aid in skip:
+            continue
+        xs.sort()
+        clusters, i = [], 0
+        while i < len(xs):
+            j = i
+            while j < len(xs) and xs[j][0] - xs[i][0] <= HIT_WINDOW_MS:
+                j += 1
+            if len({t for _, t in xs[i:j]}) >= need:
+                clusters.append(xs[i][0])
+            i = j
+        events = []
+        for t in clusters:
+            if events and t - events[-1][1] < EVENT_GAP_MS:
+                events[-1][1] = t
+            else:
+                events.append([t, t])
+        out += [(aid, a) for a, b in events if b - a <= MAX_EVENT_MS]
+    return sorted(out, key=lambda x: x[1])
+
+
+def active_counts(events: list[dict], times: list[int], keep=lambda e: True) -> dict[int, dict[int, int]]:
+    """{time: {aura id: how many targets it was on}} at each time (HoTs / shields out)."""
+    open_, spans = {}, []
+    for e in sorted(events, key=lambda e: e["timestamp"]):
+        if not keep(e):
+            continue
+        key = (e.get("abilityGameID"), e.get("targetID"), e.get("targetInstance", 0))
+        if e["type"] == "applybuff":
+            open_.setdefault(key, e["timestamp"])
+        elif e["type"] == "removebuff" and key in open_:
+            spans.append((key[0], open_.pop(key), e["timestamp"]))
+    spans += [(k[0], t, float("inf")) for k, t in open_.items()]
+    out = {}
+    for t in times:
+        c: dict[int, int] = {}
+        for aid, s, e in spans:
+            if s <= t <= e:
+                c[aid] = c.get(aid, 0) + 1
+        out[t] = c
+    return out
+
+
+def ramp_stats(casts: list[dict], hots_at: dict, cooldowns: dict, hits: list[tuple]) -> list[dict]:
+    """Per big hit: the hit's ability, casts per ability in the RAMP_BEFORE_MS before it, HoTs / shields
+    out at impact (per aura and in total), cooldowns pressed from RAMP_BEFORE_MS before to ANSWER_AFTER_MS
+    after, and mana (% of max) at impact."""
+    out = []
+    for aid, t in hits:
+        before: dict[int, int] = {}
+        for c in casts:
+            if t - RAMP_BEFORE_MS <= c["timestamp"] < t:
+                before[c["abilityGameID"]] = before.get(c["abilityGameID"], 0) + 1
+        cds = sorted({c["abilityGameID"] for c in casts if c["abilityGameID"] in cooldowns
+                      and t - RAMP_BEFORE_MS <= c["timestamp"] <= t + ANSWER_AFTER_MS})
+        prior = [c for c in casts if c["timestamp"] <= t]
+        mana = next(((100 * r["amount"] / r["max"]) for c in reversed(prior) for r in (c.get("classResources") or [])
+                     if r.get("type") == 0 and r.get("max")), None)
+        out.append({"hit": aid, "casts": before, "hots": hots_at.get(t, {}), "cds": cds, "mana": mana})
+    return out
+
+
+def ramp_compare(mine: list[dict], refs: list[list[dict]], names: dict, cooldowns: dict) -> list[dict]:
+    """Per big-hit ability (in at least MIN_PULLS of their hits and 4 top players' kills): HoTs/shields
+    out at impact (total — more ready is better; and the main auras), casts in the ramp (different),
+    how often each cooldown is used for it (different), mana at impact (different)."""
+    out = []
+    hits = {h["hit"] for h in mine}
+    for aid in hits:
+        me = [h for h in mine if h["hit"] == aid]
+        per_ref = [[h for h in r if h["hit"] == aid] for r in refs]
+        per_ref = [r for r in per_ref if r]
+        if len(me) < MIN_PULLS or len(per_ref) < 4:
+            continue
+        ref_med = lambda f: [median(f(h) for h in r) for r in per_ref]      # one value per top player
+        rows = []
+        r = _row("HoTs / shields out at impact", "hots", median(sum(h["hots"].values()) for h in me),
+                 ref_med(lambda h: sum(h["hots"].values())), +1, "", "{:.0f}", min_abs=1)
+        if r:
+            rows.append(r)
+        auras = {a for rr in per_ref for h in rr for a in h["hots"]}
+        for a in auras:
+            r = _row(f"{names.get(a, f'#{a}')} out at impact", "aura", median(h["hots"].get(a, 0) for h in me),
+                     ref_med(lambda h: h["hots"].get(a, 0)), +1, "", "{:.0f}", min_abs=1)
+            if r and r["median"] >= 1:
+                rows.append({**r, "ability": a})
+        used = {c for rr in per_ref for h in rr for c in h["casts"]}
+        for c in used:
+            r = _row(f"{names.get(c, f'#{c}')} cast in the 15 s before", "ramp_cast", median(h["casts"].get(c, 0) for h in me),
+                     ref_med(lambda h: h["casts"].get(c, 0)), 0, "", "{:.1f}", min_abs=1)
+            if r and r["median"] >= 0.5:
+                rows.append({**r, "ability": c})
+        for cd in cooldowns:
+            share = lambda hs: 100 * sum(1 for h in hs if cd in h["cds"]) / len(hs)
+            vals = [share(rr) for rr in per_ref]
+            if median(vals) < 20 and share(me) < 20:
+                continue
+            r = _row(f"{names.get(cd, f'#{cd}')} used for it", "ramp_cd", share(me), vals, 0, "%")
+            if r:
+                rows.append({**r, "ability": cd})
+        mana_me = [h["mana"] for h in me if h["mana"] is not None]
+        mana_ref = [median(h["mana"] for h in rr if h["mana"] is not None) for rr in per_ref if any(h["mana"] is not None for h in rr)]
+        r = _row("Mana at impact", "mana", median(mana_me) if mana_me else None, mana_ref, 0, "%")
+        if r:
+            rows.append(r)
+        rows.sort(key=lambda x: (x["kind"] != "hots", x["verdict"] not in ("worse", "better", "different"), -abs(x["gap"])))
+        out.append({"hit": aid, "label": names.get(aid, f"#{aid}"), "mine_hits": len(me), "refs": len(per_ref), "rows": rows})
+    out.sort(key=lambda x: -x["mine_hits"])
     return out

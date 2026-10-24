@@ -113,3 +113,44 @@ def test_cooldown_window_comparison_shows_inside_and_outside_rates_and_stacking(
     assert env["label"] == "Envenom" and round(env["inside"]["mine"]) == 6 and env["verdict"] == "different"
     assert got["pool"][0]["label"] == "Deathmark" and got["pool"][0]["verdict"] == "different"
     assert got["stacked"][0]["label"] == "Kingsbane pressed while Deathmark is up" and got["stacked"][0]["mine"] == 0
+
+
+def hit(t, aid, target, amount=100):
+    return {"timestamp": t, "abilityGameID": aid, "targetID": target, "amount": amount}
+
+
+def test_big_raid_hits_are_bursts_on_most_of_the_raid():
+    from app.rotation import big_raid_hits
+    players = set(range(10))
+    taken = ([hit(40_000 + 100 * p, 7, p) for p in range(8)]                       # 8 of 10 at once: a big hit
+             + [hit(44_000 + 100 * p, 7, p) for p in range(8)]                     # 4 s later: same event
+             + [hit(90_000 + 100 * p, 7, p) for p in range(8)]                     # 46 s later: a new one
+             + [hit(t, 8, p) for t in range(0, 120_000, 3_000) for p in range(10)]  # constant pulses all fight: not one
+             + [hit(60_000 + 100 * p, 9, p) for p in range(5)]                     # only half the raid
+             + [hit(70_000 + 100 * p, 66, p) for p in range(10)])                  # skipped (the enrage)
+    assert big_raid_hits(taken, players, 0, 120_000, skip={66}) == [(7, 40_000), (7, 90_000)]
+
+
+def test_ramp_counts_hots_out_casts_before_cooldowns_and_mana():
+    from app.rotation import active_counts, mana_stats, ramp_stats
+    buffs = [{"timestamp": 30_000 + i, "type": "applybuff", "abilityGameID": 774, "targetID": i} for i in range(5)] + \
+            [{"timestamp": 35_000, "type": "removebuff", "abilityGameID": 774, "targetID": 0}]
+    casts = [{"timestamp": t, "abilityGameID": a, "classResources": [{"type": 0, "amount": m, "max": 100, "cost": 5}]}
+             for t, a, m in ((30_000, 774, 90), (38_000, 33891, 80), (43_000, 197721, 60), (60_000, 774, 50))]
+    hots = active_counts(buffs, [40_000])
+    assert hots == {40_000: {774: 4}}
+    (r,) = ramp_stats(casts, hots, {33891: 180_000, 197721: 90_000}, [(1, 40_000)])
+    assert r["casts"] == {774: 1, 33891: 1} and r["hots"] == {774: 4} and r["cds"] == [33891, 197721] and r["mana"] == 80
+    assert mana_stats(casts, (0, 60_000)) == {"avg_pct": 70.0, "spent_per_min": 20.0}
+
+
+def test_ramp_comparison_judges_hots_out_and_shows_ramp_casts():
+    from app.rotation import ramp_compare
+    me = [{"hit": 1, "casts": {774: 1}, "hots": {774: 3}, "cds": [], "mana": 50}] * 4
+    refs = [[{"hit": 1, "casts": {774: 5}, "hots": {774: 12 + i}, "cds": [33891], "mana": 70}] for i in range(6)]
+    (got,) = ramp_compare(me, refs, {1: "Spectral Coils", 774: "Rejuvenation", 33891: "Incarnation"}, {33891: 180_000})
+    rows = {x["label"]: x for x in got["rows"]}
+    assert got["label"] == "Spectral Coils" and got["mine_hits"] == 4 and got["refs"] == 6
+    assert rows["HoTs / shields out at impact"]["verdict"] == "worse"
+    assert rows["Rejuvenation cast in the 15 s before"]["verdict"] == "different"
+    assert rows["Incarnation used for it"]["mine"] == 0 and rows["Incarnation used for it"]["median"] == 100

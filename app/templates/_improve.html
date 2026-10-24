@@ -67,6 +67,22 @@
                   "Cooldown length = the shortest gap between casts in the top players' own logs. Possible uses: available at the pull, then every cooldown.") }}
 </div>
 {% endif %}
+{% if r.rotation.ramp %}
+<div class="rr-card p-3 mb-3" data-ui="improve-ramp">
+  <div class="fw-semibold mb-1">Ramp before the big raid hits</div>
+  <div class="rr-hint mb-2">A big hit = a boss ability landing on at least 70% of the raid within 2 s (hits under 10 s apart are one;
+    constant raid damage isn't one). For each: what you do in the 15 s before it, the HoTs/shields you have out when it lands,
+    and cooldowns used from 15 s before to 5 s after — vs top healers of your spec at the same hits in their kills
+    (first {{ r.rotation.horizon_s }} s, as long as your pulls last).</div>
+  <div class="row g-3">
+  {% for hit in r.rotation.ramp %}
+    <div class="col-lg-6">
+      {{ metric_table("Before " ~ hit.label ~ " — " ~ hit.mine_hits ~ " of your hits vs " ~ hit.refs ~ " top healers", hit.rows[:12], "improve-ramp-" ~ hit.hit) }}
+    </div>
+  {% endfor %}
+  </div>
+</div>
+{% endif %}
 {% set cw = r.rotation.windows %}
 {% if cw %}
 <div class="rr-card p-3 mb-3" data-ui="improve-cd-windows">
@@ -150,8 +166,6 @@
   </div>
 </div>
 {% endfor %}
-{% elif r.rotation is defined and r.metric == 'hps' %}
-<div class="rr-empty mb-4">Healer rotation comparison comes later (milestone 4).</div>
 {% elif r.rotation is not defined %}
 <div class="rr-empty mb-4">Press Update to compare how they play (rotation, uptime, cooldowns, energy).</div>
 {% endif %}

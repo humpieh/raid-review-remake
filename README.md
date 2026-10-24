@@ -189,6 +189,15 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
     players' kills: time inside a window, casts per minute per ability inside vs outside (flagged when either side is outside
     the top players' middle half, and which), energy when each cooldown is pressed (pooling), casts made energy-capped inside,
     and which cooldowns they stack (pairs most top players stack). From the events M2 already fetched — no new points.
+  - *Healers* (owner, 2026-10-24): the phase view shows healing per second (effective, WCL's Healing table), overheal %
+    (worse if higher), average mana and mana spent per minute (casts' resources, type 0) instead of damage and energy.
+    **Ramp before the big raid hits** (`big_raid_hits`, `ramp_stats`): a big hit = one boss ability on ≥ 70% of the raid
+    within 2 s; its hits < 10 s apart are one event (timed at the first); events lasting > 40 s are constant damage (Ula'tek's
+    Necrotic Vapors pulses every 3 s) and the raid-wipe enrage is skipped. Per hit: casts in the **15 s before** (owner's
+    choice), HoTs/shields out at impact (auras they put on other players — self-only buffs excluded), cooldowns from 15 s
+    before to 5 s after, mana at impact — vs the top healers at the same hits in the first N s of their kills. Counts need a
+    difference of at least 1 for a verdict. Their HoTs on themselves are left out of the buff uptime rows. Cost: ~6 points
+    per pull the first time (the raid's damage taken is large), all cached.
   - *Interrupted runs:* closing the app kills the background job; at startup any analysis left queued/running is marked
     "Interrupted" (Try again resumes from the cache).
   - *WCL quirks found here:* Buffs with `sourceID` returns every buff **on** the player (Ebon Might, Time Warp) — keep
