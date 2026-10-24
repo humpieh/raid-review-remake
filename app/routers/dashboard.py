@@ -9,7 +9,7 @@ from app.database import get_db
 from app.templating import templates
 from app.dependencies import flash, pop_flash
 from app.mechanics import BOSS_MECHANICS, boss_order_key
-from app.models import CastEvent, Death, Fight, FightPlayer, Raider, Report, Tier
+from app.models import CastEvent, Death, Fight, FightPlayer, Raider, Report, Tier, WipeBlame
 from app.routers.mechanics import _mechanic_rows
 
 router = APIRouter()
@@ -48,8 +48,8 @@ def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[
 
     death_rate = {rid: deaths.get(rid, 0) / n for rid, n in wipe_pulls.items() if n}
     # Pulls lost to a wipe trigger (e.g. a viper on Ula'tek) whose cause was this player — verified causes only.
-    wipes_caused = count_by(db.query(Fight.lost_by_raider_id, func.count(Fight.id)).select_from(Fight).join(Report)
-                            .filter(Fight.lost_by_raider_id.isnot(None)), Fight.lost_by_raider_id)
+    wipes_caused = count_by(db.query(WipeBlame.raider_id, func.count(WipeBlame.id)).join(Fight, WipeBlame.fight_id == Fight.id)
+                            .join(Report), WipeBlame.raider_id)
 
     # Colour by deaths per wipe pull, relative to the raid: top 20% red, next 30% yellow,
     # rest green; too few pulls -> grey (not judged).

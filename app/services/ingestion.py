@@ -23,6 +23,7 @@ from app.models import (
     Report,
     Tier,
     TrackedAbility,
+    WipeBlame,
 )
 from app.services import wcl_auth
 from app.services.wcl import WCLClient
@@ -111,6 +112,7 @@ def _delete_report(code: str, db: Session) -> None:
     fight_ids = [f.id for f in db.query(Fight.id).filter(Fight.report_id == report.id).all()]
     if fight_ids:
         db.query(MechanicEvent).filter(MechanicEvent.fight_id.in_(fight_ids)).delete(synchronize_session=False)
+        db.query(WipeBlame).filter(WipeBlame.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(UtilityEvent).filter(UtilityEvent.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(FightPlayer).filter(FightPlayer.fight_id.in_(fight_ids)).delete(synchronize_session=False)
         db.query(KillParse).filter(KillParse.fight_id.in_(fight_ids)).delete(synchronize_session=False)
@@ -319,8 +321,8 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 if hit_ids and m.carrier_debuff:
                     carrier_jobs.append((m, pool.submit(wcl.fetch_damage_taken_by_ability, code, boss_fight_ids, hit_ids),
                                          pool.submit(wcl.fetch_debuff_events, code, boss_fight_ids, [m.carrier_debuff])))
-        # Wipe triggers (app/mechanics.py): when the NPC was first hit per pull, plus what blame needs.
-        trigger_jobs = []    # (trigger, boss fight ids, first-hit future, carrier events future, blame hits future)
+        # Wipe triggers (app/mechanics.py): when/where the NPC was first hit per pull, plus what its cause needs.
+        trigger_jobs = []    # (trigger, boss fight ids, first-hit future, {input: future})
         for boss, triggers in WIPE_TRIGGERS.items():
             boss_fight_ids = [fid for fid, f in fight_map.items() if f.boss_name == boss]
             if not boss_fight_ids:
@@ -329,9 +331,15 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 npc_actors = [aid for aid, a in actors.items() if a.get("gameID") == t.npc_game_id]
                 if not npc_actors:
                     continue   # never appeared in this log
+                inputs = {
+                    "carrier_events": t.carrier_debuff and pool.submit(wcl.fetch_debuff_events, code, boss_fight_ids, [t.carrier_debuff]),
+                    "blame_hits": t.blame_ability and pool.submit(wcl.fetch_damage_taken_by_ability, code, boss_fight_ids, [t.blame_ability]),
+                    "positions": t.position_ability and pool.submit(wcl.fetch_positions, code, boss_fight_ids, t.position_ability),
+                    "soak_casts": t.soak_cast and pool.submit(wcl.fetch_enemy_casts, code, boss_fight_ids, [t.soak_cast]),
+                    "add_casts": t.add_cast_ids and pool.submit(wcl.fetch_enemy_casts, code, boss_fight_ids, list(t.add_cast_ids)),
+                }
                 trigger_jobs.append((t, boss_fight_ids, pool.submit(wcl.fetch_first_hits, code, boss_fight_ids, npc_actors),
-                    pool.submit(wcl.fetch_debuff_events, code, boss_fight_ids, [t.carrier_debuff]) if t.carrier_debuff else None,
-                    pool.submit(wcl.fetch_damage_taken_by_ability, code, boss_fight_ids, [t.blame_ability]) if t.blame_ability else None))
+                                     {k: job for k, job in inputs.items() if job}))
 
     # --- 6. Raider cache — load existing raiders once, create new ones in batch ---
     existing_raiders = db.query(Raider).all()
@@ -538,35 +546,39 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     # --- 7c. Wipe triggers: a pull lost before its 2nd death (e.g. a viper on Ula'tek, owner's rule
     # 2026-10-24). Nothing after that moment counts: defensives are cut there (cutoff_per_fight),
     # mechanics at query time (pull_cutoffs), and later deaths leave the death counts like wipe-wipes.
-    for t, boss_fight_ids, first_job, carrier_job, blame_job in trigger_jobs:
+    wipe_blames = []
+    for t, boss_fight_ids, first_job, input_jobs in trigger_jobs:
         first_hits = first_job.result()
         if not isinstance(first_hits, dict):   # defensive: e.g. a mocked client in tests
             continue
-        by_fight = lambda job: _by_fight(job.result()) if job else {}
-        carrier, blame = by_fight(carrier_job), by_fight(blame_job)
+        inputs = {k: _by_fight(job.result()) for k, job in input_jobs.items()}
         for fid in boss_fight_ids:
             fight = fight_map[fid]
             if fight.is_kill:
                 continue
+            got = lambda k: inputs.get(k, {}).get(fid, [])
             lost = pull_lost(t, first_hits.get(fid), _json.loads(fight.phase_starts or "[]"),
-                             carrier.get(fid, []), blame.get(fid, []))
+                             got("carrier_events"), got("blame_hits"), got("positions"),
+                             [e["timestamp"] for e in got("soak_casts")], [e["timestamp"] for e in got("add_casts")])
             if not lost:
                 continue
-            lost_at, actor_id, detail = lost
             # Only if the NPC was first hit before the 2nd different player's death (death_order 2) — else
             # that death lost the pull. Judged by the first hit for every pull, blamed or not (owner, 2026-10-24),
-            # though a blamed pull is cut from its egg break, so the hit that caused it still counts.
+            # though a pull with a known cause is cut from its egg's end, so the hit that caused it still counts.
             second = next((r.time_ms for r in death_rows if r.fight_id == fight.id and r.death_order == 2), None)
-            if second is not None and second <= first_hits[fid]:
+            if second is not None and second <= first_hits[fid][0]:
                 continue
-            actor = actors.get(actor_id, {}) if actor_id else {}
-            raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon")) if actor else None
-            fight.lost_at_ms, fight.lost_to, fight.lost_detail = lost_at, t.key, detail if raider else None
-            fight.lost_by_raider_id = raider.id if raider else None
-            cutoff_per_fight[fid] = min(cutoff_per_fight.get(fid, float("inf")), lost_at)
+            fight.lost_at_ms, fight.lost_to, fight.lost_cause = lost.lost_at, t.key, lost.cause
+            for actor_id in lost.blamed:
+                actor = actors.get(actor_id, {})
+                raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
+                if raider:
+                    wipe_blames.append(WipeBlame(fight_id=fight.id, raider_id=raider.id))
+            cutoff_per_fight[fid] = min(cutoff_per_fight.get(fid, float("inf")), lost.lost_at)
             for death_row in death_rows:
-                if death_row.fight_id == fight.id and death_row.time_ms > lost_at:
+                if death_row.fight_id == fight.id and death_row.time_ms > lost.lost_at:
                     death_row.is_wipe_wipe = True
+    db.add_all(wipe_blames)
 
     # Role/spec each player played in each pull (used by spec filters below and step 9).
     roles_by_fight = roles_job.result()

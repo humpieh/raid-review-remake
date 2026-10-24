@@ -47,7 +47,7 @@
         <polyline points="{{ c.best }}" class="best"/>
         {% for p in c.points %}
         <circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 6 if p.kill else 3.5 }}" class="{{ 'kill' if p.kill else 'pull' }}">
-          <title>{{ p.night }} pull {{ p.pull }}: {{ 'KILL' if p.kill else pct(p.pct) ~ ' left' }} · {{ p.phase }} · {{ p.duration // 60 }}:{{ '%02d'|format(p.duration % 60) }}{% if p.lost %} · lost at {{ p.lost.at }}: {{ p.lost.trigger }}{% if p.lost.raider %} ({{ p.lost.raider.name }}){% endif %}{% endif %}</title>
+          <title>{{ p.night }} pull {{ p.pull }}: {{ 'KILL' if p.kill else pct(p.pct) ~ ' left' }} · {{ p.phase }} · {{ p.duration // 60 }}:{{ '%02d'|format(p.duration % 60) }}{% if p.lost %} · lost at {{ p.lost.at }}: {{ p.lost.trigger }}{% if p.lost.raiders %} ({{ p.lost.raiders|map(attribute='name')|join(', ') }}){% elif p.lost.cause %} ({{ p.lost.cause }}){% endif %}{% endif %}</title>
         </circle>
         {% endfor %}
       </svg>
@@ -122,12 +122,18 @@
         <h3 class="rr-subtitle">Lost before the 2nd death — {{ s.lost_triggers|join(', ') }}</h3>
         <div class="table-responsive">
           <table class="table table-sm align-middle">
-            <thead><tr><th>Caused by</th><th class="text-center" title="Wipes this player's mistake lost (only causes verified in the log; the rest are 'cause unknown')">Pulls lost</th></tr></thead>
+            <thead><tr><th>Caused by</th><th class="text-center" title="Pulls this player's mistake lost (only causes verified in the log). Eggs that collided count for both carriers.">Pulls lost</th></tr></thead>
             <tbody>
             {% for b in s.lost_by %}
             <tr>
-              <td>{% if b.raider %}{{ ui.player(b.raider.id, b.raider.name, b.raider.class_name) }}{% else %}<span class="text-muted">Cause unknown</span>{% endif %}</td>
+              <td>{{ ui.player(b.raider.id, b.raider.name, b.raider.class_name) }}</td>
               <td class="text-center">{{ b.count }}</td>
+            </tr>
+            {% endfor %}
+            {% for cause, n in s.lost_no_player %}
+            <tr>
+              <td class="text-muted">{{ cause[:1]|upper ~ cause[1:] ~ ' (nobody blamed)' if cause else 'Cause unknown' }}</td>
+              <td class="text-center">{{ n }}</td>
             </tr>
             {% endfor %}
             </tbody>
@@ -143,7 +149,8 @@
               <td class="text-muted text-nowrap">{{ l.night }}</td>
               <td class="text-center">{{ l.pull }}</td>
               <td class="text-end font-monospace">{{ l.at }}</td>
-              <td>{% if l.raider %}{{ ui.player(l.raider.id, l.raider.name, l.raider.class_name) }} <span class="text-muted">— {{ l.detail }}</span>{% else %}<span class="text-muted">Cause unknown</span>{% endif %}</td>
+              <td>{% for r in l.raiders %}{{ ui.player(r.id, r.name, r.class_name)|trim }}{{ ', ' if not loop.last }}{% endfor %}
+                  <span class="text-muted">{% if l.raiders %}— {{ l.cause }}{% elif l.cause %}{{ l.cause[:1]|upper ~ l.cause[1:] }}{% else %}Cause unknown{% endif %}</span></td>
             </tr>
             {% endfor %}
             </tbody>

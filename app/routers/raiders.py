@@ -11,7 +11,8 @@ from app.templating import templates
 from app.dependencies import flash, pop_flash
 from app.mechanics import (BOSS_MECHANICS, boss_order_key, death_ability_ids, find_mechanic, pull_cutoffs,
                            pull_rules_filter, hit_clusters)
-from app.models import CastEvent, Death, Fight, FightPlayer, KillParse, MechanicEvent, Raider, RaiderNote, RaiderStatus, Report, Tier
+from app.models import (CastEvent, Death, Fight, FightPlayer, KillParse, MechanicEvent, Raider, RaiderNote, RaiderStatus,
+                        Report, Tier, WipeBlame)
 
 router = APIRouter()
 
@@ -117,8 +118,8 @@ def raider_view(
         caused_by_boss_night: dict[str, dict[str, int]] = {}
         for bn, night, cnt in (
             db.query(Fight.boss_name, func.date(Report.report_date), func.count(Fight.id))
-            .join(Report, Fight.report_id == Report.id)
-            .filter(Report.tier_id == current_tier.id, Fight.lost_by_raider_id == raider_id)
+            .join(WipeBlame, WipeBlame.fight_id == Fight.id).join(Report, Fight.report_id == Report.id)
+            .filter(Report.tier_id == current_tier.id, WipeBlame.raider_id == raider_id)
             .group_by(Fight.boss_name, func.date(Report.report_date)).all()
         ):
             caused_by_boss[bn] = caused_by_boss.get(bn, 0) + cnt
@@ -543,7 +544,7 @@ def delete_raider(
         return RedirectResponse(url="/dashboard", status_code=302)
     name = raider.name
     db.query(Death).filter(Death.raider_id == raider_id).delete()
-    db.query(Fight).filter(Fight.lost_by_raider_id == raider_id).update({"lost_by_raider_id": None, "lost_detail": None})
+    db.query(WipeBlame).filter(WipeBlame.raider_id == raider_id).delete()
     db.query(CastEvent).filter(CastEvent.raider_id == raider_id).delete()
     db.query(RaiderNote).filter(RaiderNote.raider_id == raider_id).delete()
     db.query(RaiderStatus).filter(RaiderStatus.raider_id == raider_id).delete()

@@ -5,41 +5,67 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from app.mechanics import WIPE_TRIGGERS, pull_cutoffs, pull_lost
-from app.models import CastEvent, Death, Fight, Raider, Report, Tier, TrackedAbility
+from app.mechanics import WIPE_TRIGGERS, PullLoss, pull_cutoffs, pull_lost
+from app.models import CastEvent, Death, Fight, Raider, Report, Tier, TrackedAbility, WipeBlame
 from app.services.ingestion import run_ingestion
 from app.services.wcl import WCLClient
 
 VIPER = WIPE_TRIGGERS["Ula'tek"][0]
 SHELL, CAUSTIC = VIPER.carrier_debuff, VIPER.blame_ability
 PHASES = [[1, 0], [2, 200_000], [3, 300_000]]
+SPOT = (10.0, 1500.0)                       # where the viper appears (yards)
 
 
 def _break(who, t):
     return {"type": "removedebuff", "abilityGameID": SHELL, "targetID": who, "timestamp": t}
 
 
+def _at(who, t, xy):
+    """The carrier's egg tick (position) at t, xy in yards."""
+    return {"targetID": who, "timestamp": t, "x": round(xy[0] * 100), "y": round(xy[1] * 100)}
+
+
 def test_viper_in_stage_one_or_two_loses_the_pull_later_ones_dont():
-    assert pull_lost(VIPER, 100_000, PHASES, [], []) == (100_000, None, None)
-    assert pull_lost(VIPER, 250_000, PHASES, [], []) == (250_000, None, None)
-    assert pull_lost(VIPER, 310_000, PHASES, [], []) is None     # intermission / Stage Three
-    assert pull_lost(VIPER, None, PHASES, [], []) is None        # no viper
+    assert pull_lost(VIPER, (100_000, None), PHASES, [], []) == PullLoss(100_000)
+    assert pull_lost(VIPER, (250_000, None), PHASES, [], []) == PullLoss(250_000)
+    assert pull_lost(VIPER, (310_000, None), PHASES, [], []) is None     # intermission / Stage Three
+    assert pull_lost(VIPER, None, PHASES, [], []) is None                 # no viper
 
 
-def test_blame_only_for_caustic_waves_hatching_the_one_broken_egg():
+def test_caustic_waves_hatching_the_one_egg_that_ended_blames_its_carrier():
     hit = {"targetID": 7, "timestamp": 99_200, "abilityGameID": CAUSTIC}
-    # The carrier's egg broke as Caustic Waves hit them, the viper was hit 0.8 s later: theirs.
-    # Lost from the break (so that hit still counts as a mechanic hit).
-    assert pull_lost(VIPER, 100_000, PHASES, [_break(7, 99_200)], [hit]) == (99_200, 7, VIPER.blame_detail)
+    # Egg broke as Caustic Waves hit them, viper hit 0.8 s later: theirs, lost from the break.
+    assert pull_lost(VIPER, (100_000, None), PHASES, [_break(7, 99_200)], [hit]) == PullLoss(99_200, "caustic", (7,))
     # Viper hit 0.3 s before the break is logged: still theirs, lost from the first hit.
-    assert pull_lost(VIPER, 98_900, PHASES, [_break(7, 99_200)], [hit])[:2] == (98_900, 7)
-    # Egg broke without Caustic Waves on them: cause unknown.
-    assert pull_lost(VIPER, 100_000, PHASES, [_break(7, 99_200)], []) == (100_000, None, None)
-    # Another egg ended in the window too (even with no hit on it): can't be sure whose viper it is.
-    two = [_break(7, 99_200), _break(8, 99_500)]
-    assert pull_lost(VIPER, 100_000, PHASES, two, [hit]) == (100_000, None, None)
-    # A break 3 s before the first hit is too early to be this viper's.
-    assert pull_lost(VIPER, 100_000, PHASES, [_break(7, 97_000)], [{**hit, "timestamp": 97_000}])[1] is None
+    assert pull_lost(VIPER, (98_900, None), PHASES, [_break(7, 99_200)], [hit]) == PullLoss(98_900, "caustic", (7,))
+    # No Caustic Waves on them: not this rule (and with no positions, cause unknown).
+    assert pull_lost(VIPER, (100_000, None), PHASES, [_break(7, 99_200)], []) == PullLoss(100_000)
+    # Another egg ended in the window too: can't be sure from timing alone.
+    assert pull_lost(VIPER, (100_000, None), PHASES, [_break(7, 99_200), _break(8, 99_500)], [hit]).blamed == ()
+
+
+def test_two_eggs_ending_together_where_it_appeared_blames_both():
+    ends = [_break(7, 99_000), _break(8, 99_400)]
+    pos = [_at(7, 98_700, (11, 1501)), _at(8, 99_300, (9, 1503))]
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, ends, [], pos) == PullLoss(99_000, "collision", (7, 8))
+    # Same, but at a slam: that's the soak — cause unknown.
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, ends, [], pos, soak_casts=[100_500]) == PullLoss(100_000)
+    # The two ended 2 s apart: not one collision.
+    apart = [_break(7, 97_400), _break(8, 99_400)]
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, apart, [], pos + [_at(7, 97_300, (11, 1501))]) == PullLoss(100_000)
+
+
+def test_one_egg_running_out_where_it_appeared_is_shown_but_not_blamed():
+    got = pull_lost(VIPER, (100_000, SPOT), PHASES, [_break(7, 99_000)], [], [_at(7, 98_800, (12, 1499))])
+    assert got == PullLoss(99_000, "ran-out")
+    # 20 yd away: not that egg.
+    far = pull_lost(VIPER, (100_000, SPOT), PHASES, [_break(7, 99_000)], [], [_at(7, 98_800, (30, 1500))])
+    assert far == PullLoss(100_000)
+
+
+def test_viper_right_after_toxic_incubation_with_no_egg_near_is_a_spawn_left_alive():
+    assert pull_lost(VIPER, (86_000, SPOT), PHASES, [], [], [], add_casts=[84_000]) == PullLoss(86_000, "add")
+    assert pull_lost(VIPER, (95_000, SPOT), PHASES, [], [], [], add_casts=[84_000]) == PullLoss(95_000)
 
 
 def _fights(db):
@@ -86,7 +112,7 @@ def _import_with_viper(MockWCL, db, break_ms, first_hit_ms):
     mock.fetch_report.return_value = report
     mock.fetch_all_deaths.return_value = FIXTURES["deaths_all_fights"]["reportData"]["report"]["events"]["data"]
     mock.fetch_all_casts.return_value = FIXTURES["casts_all_fights"]["reportData"]["report"]["events"]["data"]
-    mock.fetch_first_hits.return_value = {1: first_hit_ms}
+    mock.fetch_first_hits.return_value = {1: (first_hit_ms, None)}
     mock.fetch_debuff_events.side_effect = pick
     mock.fetch_damage_taken_by_ability.side_effect = pick
     mock.fetch_debuff_applications.side_effect = pick
@@ -104,8 +130,8 @@ def test_import_cuts_the_pull_at_the_viper(MockWCL, db):
     """Egg hatched at 29.5 s, viper hit at 30 s, 2nd death at 60 s: lost at 29.5 s, on Dpsmax; defensives
     after that are dropped and the deaths after it leave the death counts."""
     pull1, pull2 = _import_with_viper(MockWCL, db, 29_500, 30_000)
-    assert (pull1.lost_at_ms, pull1.lost_to, pull1.lost_detail) == (29_500, "viper", VIPER.blame_detail)
-    assert db.get(Raider, pull1.lost_by_raider_id).name == "Dpsmax"
+    assert (pull1.lost_at_ms, pull1.lost_to, pull1.lost_cause) == (29_500, "viper", "caustic")
+    assert [db.get(Raider, b.raider_id).name for b in db.query(WipeBlame).filter(WipeBlame.fight_id == pull1.id)] == ["Dpsmax"]
     assert pull2.lost_at_ms is None                       # no viper in pull 2
     assert db.query(CastEvent).filter(CastEvent.fight_id == pull1.id).count() == 0   # casts at 30-40 s: after it
     assert all(d.is_wipe_wipe for d in db.query(Death).filter(Death.fight_id == pull1.id))
@@ -120,12 +146,13 @@ def test_first_hits_ask_one_event_per_fight_and_actor():
         n = sum(1 for k in variables if k.startswith("targetId"))
         seen.append(n)
         assert "limit: 1" in gql
-        report = {f"q{i}": {"data": [{"timestamp": 1000 * variables[f"fightIds_{i}"][0] + variables[f"targetId_{i}"]}]}
+        report = {f"q{i}": {"data": [{"timestamp": 1000 * variables[f"fightIds_{i}"][0] + variables[f"targetId_{i}"],
+                                       "x": 150, "y": -200}]}
                   for i in range(n)} if n > 1 else {"events": {"data": []}}
         return {"reportData": {"report": report}}
 
     with patch.object(client, "query", side_effect=fake_query):
-        assert client.fetch_first_hits("CODE", [1, 2], [60, 61]) == {1: 1060, 2: 2060}
+        assert client.fetch_first_hits("CODE", [1, 2], [60, 61]) == {1: (1060, (1.5, -2.0)), 2: (2060, (1.5, -2.0))}
     assert seen == [4]    # 2 fights x 2 viper actors, one request
 
 
@@ -137,8 +164,10 @@ def test_pages_show_who_caused_lost_pulls(db):
     from app.models import FightPlayer
     rep, a, b, c, raider = _fights(db)
     rep.report_date = datetime(2026, 10, 22)
-    a.lost_at_ms, a.lost_to, a.lost_by_raider_id, a.lost_detail = 120_000, "viper", raider.id, VIPER.blame_detail
-    b.lost_at_ms, b.lost_to = 90_000, "viper"          # cause unknown
+    a.lost_at_ms, a.lost_to, a.lost_cause = 120_000, "viper", "collision"
+    b.lost_at_ms, b.lost_to, b.lost_cause = 90_000, "viper", "add"     # known cause, nobody blamed
+    c.lost_at_ms, c.lost_to = 80_000, "viper"                          # cause unknown
+    db.add(WipeBlame(fight_id=a.id, raider_id=raider.id))
     db.add_all([FightPlayer(fight_id=f.id, raider_id=raider.id, role="dps") for f in (a, b, c)])
     db.commit()
     app.dependency_overrides[get_db] = lambda: db
@@ -150,6 +179,7 @@ def test_pages_show_who_caused_lost_pulls(db):
         app.dependency_overrides.clear()
     assert stats["wipes_caused"] == {str(raider.id): 1}
     assert "Lost before the 2nd death" in page and "Cause unknown" in page and "Viper spawned" in page
+    assert "their eggs collided" in page and "A Blightscale Spawn was still alive at Toxic Incubation (nobody blamed)" in page
     assert 'data-total-caused="1"' in raider_page
 
 
@@ -158,5 +188,5 @@ def test_close_call_is_judged_by_the_vipers_first_hit(MockWCL, db):
     """Egg hatched at 59.5 s but the viper first hit at 60.2 s, after the 2nd death (60 s): the deaths
     lost the pull (owner, 2026-10-24) — no blame, and both deaths still count."""
     pull1, _ = _import_with_viper(MockWCL, db, 59_500, 60_200)
-    assert pull1.lost_at_ms is None and pull1.lost_by_raider_id is None
+    assert pull1.lost_at_ms is None and db.query(WipeBlame).count() == 0
     assert not any(d.is_wipe_wipe for d in db.query(Death).filter(Death.fight_id == pull1.id))

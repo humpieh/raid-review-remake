@@ -315,8 +315,9 @@ query GetBuffs($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: 
 """
 
 
-# The first damage done to one actor (e.g. a spawned add). `targetID` is the reliable way to pick an
-# actor: the filterExpression forms (target.id = ..., target.gameID = ...) silently match nothing.
+# The first damage done to one actor (e.g. a spawned add), with its position (includeResources: the
+# resource actor of a damage event is its target). `targetID` is the reliable way to pick an actor:
+# the filterExpression forms (target.id = ..., target.gameID = ...) silently match nothing.
 GET_FIRST_DAMAGE_TO_QUERY = """
 query GetFirstDamageTo($code: String!, $fightIds: [Int]!, $targetId: Int!) {
   reportData {
@@ -325,9 +326,31 @@ query GetFirstDamageTo($code: String!, $fightIds: [Int]!, $targetId: Int!) {
         fightIDs: $fightIds
         dataType: DamageDone
         targetID: $targetId
+        includeResources: true
         limit: 1
       ) {
         data
+      }
+    }
+  }
+}
+"""
+
+
+GET_POSITIONS_QUERY = """
+query GetPositions($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: Float) {
+  reportData {
+    report(code: $code) {
+      events(
+        fightIDs: $fightIds
+        dataType: DamageTaken
+        filterExpression: $filter
+        includeResources: true
+        limit: 10000
+        startTime: $startTime
+      ) {
+        data
+        nextPageTimestamp
       }
     }
   }
@@ -636,17 +659,26 @@ class WCLClient:
         return out
 
     def fetch_first_hits(self, code: str, fight_ids: List[int], actor_ids: List[int]) -> dict:
-        """{fight id: ms} — the first time any of the actors (report actor ids, e.g. every Blightscale
-        Viper actor) took damage in each fight; fights where none did are left out. One event per
-        fight and actor (limit 1), batched."""
+        """{fight id: (ms, (x, y) in yards or None)} — the first time any of the actors (report actor ids,
+        e.g. every Blightscale Viper actor) took damage in each fight, and where it was; fights where
+        none did are left out. One event per fight and actor (limit 1), batched."""
         pairs = [(fid, aid) for fid in fight_ids for aid in actor_ids]
         answers = self._query_many(code, [(GET_FIRST_DAMAGE_TO_QUERY, {"code": code, "fightIds": [fid], "targetId": aid})
                                           for fid, aid in pairs])
-        first: dict[int, int] = {}
+        first: dict[int, tuple] = {}
         for (fid, _), data in zip(pairs, answers):
             for ev in ((data["reportData"]["report"] or {}).get("events") or {}).get("data") or []:
-                first[fid] = min(first.get(fid, ev["timestamp"]), ev["timestamp"])
+                if fid not in first or ev["timestamp"] < first[fid][0]:
+                    first[fid] = (ev["timestamp"], (ev["x"] / 100, ev["y"] / 100) if "x" in ev else None)
         return first
+
+    def fetch_positions(self, code: str, fight_ids: List[int], ability_id: int) -> List[dict]:
+        """Damage taken from one ability (e.g. a debuff's periodic damage on its carrier) with the
+        target's position (x/y, WCL hundredths of a yard), one query per fight. Slimmed to the fields
+        used, since resource data is large."""
+        events = self._paged_events_per_fight(GET_POSITIONS_QUERY, {
+            fid: {"code": code, "fightIds": [fid], "filter": f"ability.id = {ability_id}"} for fid in fight_ids})
+        return [{k: e[k] for k in ("fight", "timestamp", "targetID", "x", "y") if k in e} for e in events]
 
     def fetch_damage_taken_by_ability(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """DamageTaken events for the given ability IDs (boss mechanics), one query per

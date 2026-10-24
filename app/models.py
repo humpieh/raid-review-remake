@@ -89,11 +89,11 @@ class Fight(Base):
     # JSON [ms since report start, ...]. Splashes around it are the soak, not a mistake.
     soak_times = Column(Text, nullable=True)
     # Lost to a wipe trigger (app/mechanics.py WIPE_TRIGGERS, e.g. a viper on Ula'tek): when (ms since
-    # report start), which trigger, and who caused it if that's certain (else null = cause unknown).
+    # report start), which trigger, and its cause (a WipeTrigger.causes key; null = cause unknown).
+    # Players put on the record for it: wipe_blames.
     lost_at_ms = Column(BigInteger, nullable=True)
     lost_to = Column(String(50), nullable=True)
-    lost_by_raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=True, index=True)
-    lost_detail = Column(String(200), nullable=True)
+    lost_cause = Column(String(30), nullable=True)
 
     __table_args__ = (UniqueConstraint("report_id", "wcl_fight_id", name="uq_fight_report_wcl"),)
 
@@ -186,6 +186,18 @@ class MechanicEvent(Base):
     time_ms = Column(BigInteger, nullable=False)        # ms since report start
     amount = Column(Integer, nullable=True)             # damage taken; null for debuffs
     detail = Column(String(200), nullable=True)         # e.g. "with Oswin" for collisions
+
+
+class WipeBlame(Base):
+    """A player whose verified mistake lost a pull to a wipe trigger (Fight.lost_to) — e.g. the carrier
+    whose egg Caustic Waves hatched, or both carriers of eggs that collided."""
+    __tablename__ = "wipe_blames"
+
+    id = Column(Integer, primary_key=True)
+    fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False, index=True)
+    raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
+
+    __table_args__ = (UniqueConstraint("fight_id", "raider_id", name="uq_wipe_blame"),)
 
 
 class EncounterPhase(Base):

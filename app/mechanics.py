@@ -294,32 +294,51 @@ class WipeTrigger:
     label: str                # e.g. "Viper spawned"
     npc_game_id: int          # the NPC (by game ID, so non-English logs match too)
     phases: tuple             # WCL phase ids in which it loses the pull
-    # Blame (optional): the player whose `carrier_debuff` ended while `blame_ability` hit them, just
-    # before the NPC appeared — only when theirs is the only `carrier_debuff` that ended in that window.
+    # What made it (optional): the debuff players carry until it ends (an egg), the ability that breaks
+    # it if it hits them, the carrier's periodic damage (gives their position), the boss cast that ends
+    # the debuffs on purpose (the soak), and enemy casts that turn adds still alive into the NPC.
     carrier_debuff: int = 0
     blame_ability: int = 0
-    blame_detail: str = ""
+    position_ability: int = 0
+    soak_cast: int = 0
+    add_cast_ids: tuple = ()
+    causes: dict = field(default_factory=dict)   # cause key -> text shown on the pull
 
 
 # Owner's rules (2026-10-24), checked on 20 top-guild kills: none had 2+ vipers, 13 had none, 5 of the
 # 7 single vipers came in Stage Three. A viper in Stage One/Two loses the pull; in the intermission
 # and Stage Three it doesn't. (Top kills end 15-19 eggs per stage — every egg end gets Rancid Yolk
-# 1312150, broken or not — and get no viper from them.) Spawn = the viper's first hit, 0.2-1.7 s after
-# its egg broke (players' AoE lands at once; its own first attack comes 3.5-6.6 s after the break).
-# Blame only for the verified cause, Caustic Waves hitting the egg carrier (every such hit hatched the
-# egg), and only if no other egg ended in the window: 13 of the 51 pulls lost to a viper (2026-10).
-# The rest are "cause unknown" (eggs ending with no hit in the log, vipers at Toxic Incubation).
+# 1312150, broken or not — and get no viper from them: they end all 8 together at the slam.)
+# Spawn = the viper's first hit, 0.2-1.7 s after its egg broke (players' AoE lands at once; its own first
+# attack 3.5-6.6 s after). A viper appears where its egg ended: 0-4 yd from the carrier's last egg tick
+# (Noxious Shell 1307617 damage, includeResources). Causes of the pull-ending viper (see pull_lost):
+#  - Caustic Waves 1292403 hit the carrier as their egg ended -> the carrier (every such hit hatched the egg)
+#  - two eggs ended together where it appeared, no slam -> both carriers (their eggs collided)
+#  - one egg ran out where it appeared, no slam -> cause shown, nobody blamed (owner: could be the slam)
+#  - right after Toxic Incubation with no egg near -> a Blightscale Spawn still alive became it (it
+#    appears exactly where a Spawn stood; the raid's add kill, nobody blamed)
+# Eggs ended at a slam (Spectral Coils 1299010, the soak) and anything else: cause unknown. In our
+# 2026-10 logs: 51 pulls lost to a viper — Caustic Waves 13, collisions 12, Spawn 6, ran out 2.
 WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
     "Ula'tek": [
         WipeTrigger("viper", "Viper spawned", npc_game_id=261915, phases=(1, 2),
-                    carrier_debuff=1307612, blame_ability=1292403,
-                    blame_detail="Caustic Waves hatched their egg"),
+                    carrier_debuff=1307612, blame_ability=1292403, position_ability=1307617,
+                    soak_cast=1299010, add_cast_ids=(1299759, 1299919),
+                    causes={"caustic": "Caustic Waves hatched their egg",
+                            "collision": "their eggs collided",
+                            "ran-out": "an egg ran out away from the slam",
+                            "add": "a Blightscale Spawn was still alive at Toxic Incubation"}),
     ],
 }
 
-# A viper is first hit from 0.5 s before (log order) to 2.5 s after its egg's break is logged.
-BLAME_BEFORE_MS, BLAME_AFTER_MS = 500, 2_500
+# A viper is first hit from 0.5 s before (log order) to 2.5 s after its egg's end is logged
+# (3 s for the position rules, which don't rely on the exact moment).
+BLAME_BEFORE_MS, BLAME_AFTER_MS, NEAR_AFTER_MS = 500, 2_500, 3_000
 BLAME_HIT_MS = 600          # the blame ability lands within this of the carrier debuff ending
+NEAR_YD = 8                 # the NPC appears this close to where the debuff ended
+TOGETHER_MS = 1_000         # two debuffs ending this close together = one collision
+SOAK_BEFORE_SLAM_MS, SOAK_AFTER_SLAM_MS = 4_000, 1_500   # an end in this window around a soak cast is the soak
+ADD_CAST_WINDOW_MS = 6_000  # the NPC appears within this after an add cast
 
 
 def phase_id_at(phase_starts: list, time_ms: int):
@@ -331,25 +350,57 @@ def phase_id_at(phase_starts: list, time_ms: int):
     return current
 
 
-def pull_lost(trigger: WipeTrigger, first_hit_ms, phase_starts: list, carrier_events: list[dict],
-              blame_hits: list[dict]):
-    """When the trigger lost the pull, and who caused it — or None if it didn't.
+@dataclass(frozen=True)
+class PullLoss:
+    lost_at: int             # ms since report start
+    cause: str = None        # a key of WipeTrigger.causes, or None = cause unknown
+    blamed: tuple = ()       # actor ids put on the record (only verified causes)
 
-    first_hit_ms: when the NPC was first hit this pull (None: never). carrier_events: the pull's
-    `carrier_debuff` events; blame_hits: `blame_ability` damage. Returns (lost_at_ms, actor id or None, detail or None). lost_at is the first hit,
-    or the blamed break if that was logged earlier (so the hit that caused it still counts).
+
+def pull_lost(trigger: WipeTrigger, first_hit, phase_starts: list, carrier_events: list[dict],
+              blame_hits: list[dict], positions: list[dict] = (), soak_casts: list[int] = (),
+              add_casts: list[int] = ()):
+    """How the trigger lost the pull — or None if it didn't.
+
+    first_hit: (ms, (x, y) yd or None) of the NPC's first hit this pull, or None (never appeared).
+    carrier_events: the pull's `carrier_debuff` events; blame_hits: `blame_ability` damage;
+    positions: `position_ability` damage on carriers with x/y (WCL hundredths of a yard); soak_casts /
+    add_casts: cast times. lost_at is the first hit, or the cause's debuff end if that was logged earlier
+    (so the hit that caused it still counts as a mechanic hit).
     """
-    if first_hit_ms is None or phase_id_at(phase_starts, first_hit_ms) not in trigger.phases:
+    if first_hit is None:
         return None
-    if not trigger.carrier_debuff:
-        return first_hit_ms, None, None
-    breaks = [e for e in carrier_events if e.get("type") == "removedebuff" and e.get("abilityGameID") == trigger.carrier_debuff
-              and -BLAME_BEFORE_MS <= first_hit_ms - e["timestamp"] <= BLAME_AFTER_MS]
-    if len(breaks) == 1:
-        b = breaks[0]
-        if any(h.get("targetID") == b["targetID"] and abs(h["timestamp"] - b["timestamp"]) <= BLAME_HIT_MS for h in blame_hits):
-            return min(first_hit_ms, b["timestamp"]), b["targetID"], trigger.blame_detail
-    return first_hit_ms, None, None
+    t, pos = first_hit
+    if phase_id_at(phase_starts, t) not in trigger.phases:
+        return None
+    ends = [e for e in carrier_events if e.get("type") == "removedebuff" and e.get("abilityGameID") == trigger.carrier_debuff]
+    hit = lambda e: any(h.get("targetID") == e["targetID"] and abs(h["timestamp"] - e["timestamp"]) <= BLAME_HIT_MS
+                        for h in blame_hits)
+    # 1. The only egg that ended around the first hit was broken by the blame ability (timing alone).
+    timed = [e for e in ends if -BLAME_BEFORE_MS <= t - e["timestamp"] <= BLAME_AFTER_MS]
+    if len(timed) == 1 and hit(timed[0]):
+        return PullLoss(min(t, timed[0]["timestamp"]), "caustic", (timed[0]["targetID"],))
+    if pos is None:
+        return PullLoss(t)
+    # 2. Eggs that ended where the NPC appeared (carrier's last position before the end).
+    def where(e):
+        before = [p for p in positions if p.get("targetID") == e["targetID"] and "x" in p
+                  and p["timestamp"] <= e["timestamp"] + 200]
+        last = max(before, key=lambda p: p["timestamp"]) if before else None
+        return (last["x"] / 100, last["y"] / 100) if last else None
+    at_soak = lambda e: any(-SOAK_BEFORE_SLAM_MS <= e["timestamp"] - s <= SOAK_AFTER_SLAM_MS for s in soak_casts)
+    near = [e for e in ends if -BLAME_BEFORE_MS <= t - e["timestamp"] <= NEAR_AFTER_MS
+            and (w := where(e)) and ((w[0] - pos[0]) ** 2 + (w[1] - pos[1]) ** 2) ** 0.5 <= NEAR_YD]
+    if near and not any(hit(e) or at_soak(e) for e in near):
+        first_end = min(e["timestamp"] for e in near)
+        if len(near) == 2 and abs(near[0]["timestamp"] - near[1]["timestamp"]) <= TOGETHER_MS:
+            return PullLoss(min(t, first_end), "collision", tuple(e["targetID"] for e in near))
+        if len(near) == 1:
+            return PullLoss(min(t, first_end), "ran-out")
+    # 3. No egg near, right after an add cast: an add still alive became it.
+    if not near and any(0 <= t - c <= ADD_CAST_WINDOW_MS for c in add_casts):
+        return PullLoss(t, "add")
+    return PullLoss(t)
 
 
 def pull_cutoffs(db, fight_ids) -> dict[int, int]:
