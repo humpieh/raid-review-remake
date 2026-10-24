@@ -47,6 +47,9 @@ def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[
     wipe_pulls = count_by(played.filter(Fight.is_kill == False), FightPlayer.raider_id)
 
     death_rate = {rid: deaths.get(rid, 0) / n for rid, n in wipe_pulls.items() if n}
+    # Pulls lost to a wipe trigger (e.g. a viper on Ula'tek) whose cause was this player — verified causes only.
+    wipes_caused = count_by(db.query(Fight.lost_by_raider_id, func.count(Fight.id)).select_from(Fight).join(Report)
+                            .filter(Fight.lost_by_raider_id.isnot(None)), Fight.lost_by_raider_id)
 
     # Colour by deaths per wipe pull, relative to the raid: top 20% red, next 30% yellow,
     # rest green; too few pulls -> grey (not judged).
@@ -85,6 +88,7 @@ def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[
     return {"deaths": deaths, "defs": defs, "pots": pots, "pulls": pulls, "wipe_pulls": wipe_pulls,
             "death_rate": death_rate, "def_rate": per_pull(defs), "pot_rate": per_pull(pots),
             "avoidable": avoidable, "avoidable_rate": per_pull(avoidable),
+            "wipes_caused": wipes_caused,
             "death_colors": colors, "summary": summary}
 
 

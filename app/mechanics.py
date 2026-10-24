@@ -286,5 +286,85 @@ def pull_rules_filter(db, fight_ids, cutoff: dict[int, int]):
     return keep
 
 
+@dataclass(frozen=True)
+class WipeTrigger:
+    """Something other than deaths that loses a pull: an enemy NPC appearing in given phases.
+    The pull counts as lost from that moment (or its 2nd death, if earlier) — see pull_lost."""
+    key: str                  # stored on Fight.lost_to
+    label: str                # e.g. "Viper spawned"
+    npc_game_id: int          # the NPC (by game ID, so non-English logs match too)
+    phases: tuple             # WCL phase ids in which it loses the pull
+    # Blame (optional): the player whose `carrier_debuff` ended while `blame_ability` hit them, just
+    # before the NPC appeared — only when theirs is the only `carrier_debuff` that ended in that window.
+    carrier_debuff: int = 0
+    blame_ability: int = 0
+    blame_detail: str = ""
+
+
+# Owner's rules (2026-10-24), checked on 20 top-guild kills: none had 2+ vipers, 13 had none, 5 of the
+# 7 single vipers came in Stage Three. A viper in Stage One/Two loses the pull; in the intermission
+# and Stage Three it doesn't. (Top kills end 15-19 eggs per stage — every egg end gets Rancid Yolk
+# 1312150, broken or not — and get no viper from them.) Spawn = the viper's first hit, 0.2-1.7 s after
+# its egg broke (players' AoE lands at once; its own first attack comes 3.5-6.6 s after the break).
+# Blame only for the verified cause, Caustic Waves hitting the egg carrier (every such hit hatched the
+# egg), and only if no other egg ended in the window: 13 of the 51 pulls lost to a viper (2026-10).
+# The rest are "cause unknown" (eggs ending with no hit in the log, vipers at Toxic Incubation).
+WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
+    "Ula'tek": [
+        WipeTrigger("viper", "Viper spawned", npc_game_id=261915, phases=(1, 2),
+                    carrier_debuff=1307612, blame_ability=1292403,
+                    blame_detail="Caustic Waves hatched their egg"),
+    ],
+}
+
+# A viper is first hit from 0.5 s before (log order) to 2.5 s after its egg's break is logged.
+BLAME_BEFORE_MS, BLAME_AFTER_MS = 500, 2_500
+BLAME_HIT_MS = 600          # the blame ability lands within this of the carrier debuff ending
+
+
+def phase_id_at(phase_starts: list, time_ms: int):
+    """WCL phase id active at time_ms, from [[phase_id, start_ms], ...] (1 before the first)."""
+    current = 1
+    for pid, start in sorted(phase_starts, key=lambda p: p[1]):
+        if start <= time_ms:
+            current = pid
+    return current
+
+
+def pull_lost(trigger: WipeTrigger, first_hit_ms, phase_starts: list, carrier_events: list[dict],
+              blame_hits: list[dict]):
+    """When the trigger lost the pull, and who caused it — or None if it didn't.
+
+    first_hit_ms: when the NPC was first hit this pull (None: never). carrier_events: the pull's
+    `carrier_debuff` events; blame_hits: `blame_ability` damage. Returns (lost_at_ms, actor id or None, detail or None). lost_at is the first hit,
+    or the blamed break if that was logged earlier (so the hit that caused it still counts).
+    """
+    if first_hit_ms is None or phase_id_at(phase_starts, first_hit_ms) not in trigger.phases:
+        return None
+    if not trigger.carrier_debuff:
+        return first_hit_ms, None, None
+    breaks = [e for e in carrier_events if e.get("type") == "removedebuff" and e.get("abilityGameID") == trigger.carrier_debuff
+              and -BLAME_BEFORE_MS <= first_hit_ms - e["timestamp"] <= BLAME_AFTER_MS]
+    if len(breaks) == 1:
+        b = breaks[0]
+        if any(h.get("targetID") == b["targetID"] and abs(h["timestamp"] - b["timestamp"]) <= BLAME_HIT_MS for h in blame_hits):
+            return min(first_hit_ms, b["timestamp"]), b["targetID"], trigger.blame_detail
+    return first_hit_ms, None, None
+
+
+def pull_cutoffs(db, fight_ids) -> dict[int, int]:
+    """{fight id: ms} — when each pull counts as lost: its 2nd death (stored death_order 2) or a wipe
+    trigger (Fight.lost_at_ms), whichever came first. Nothing after it counts. Pulls with neither
+    aren't in the dict."""
+    from app.models import Death, Fight
+    if not fight_ids:
+        return {}
+    cutoff = dict(db.query(Death.fight_id, Death.time_ms)
+                  .filter(Death.fight_id.in_(fight_ids), Death.death_order == 2).all())
+    for fid, lost in db.query(Fight.id, Fight.lost_at_ms).filter(Fight.id.in_(fight_ids), Fight.lost_at_ms.isnot(None)):
+        cutoff[fid] = min(cutoff.get(fid, lost), lost)
+    return cutoff
+
+
 def find_mechanic(boss_name: str, key: str):
     return next((m for m in BOSS_MECHANICS.get(boss_name, []) if m.key == key), None)

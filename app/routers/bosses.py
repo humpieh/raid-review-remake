@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import pop_flash
-from app.mechanics import boss_order_key
+from app.mechanics import WIPE_TRIGGERS, boss_order_key
 from app.models import Death, EncounterPhase, Fight, FightPlayer, Raider, Report, Tier
 from app.templating import templates
 
@@ -64,9 +64,23 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
                    for p in db.query(EncounterPhase).filter(EncounterPhase.encounter_id == encounter)}
     name_of = lambda pid: phase_names.get(pid, (f"Phase {pid}" if pid else "—", False))[0]
 
+    # Pulls lost to a wipe trigger before their 2nd death (WIPE_TRIGGERS in app/mechanics.py).
+    blamed = {r.id: r for r in db.query(Raider).filter(Raider.id.in_({f.lost_by_raider_id for f in fights if f.lost_by_raider_id}))}
+    labels = {t.key: t.label for t in WIPE_TRIGGERS.get(boss, [])}
+
+    def lost_info(f, date):
+        if not f.lost_at_ms:
+            return None
+        sec = max(0, (f.lost_at_ms - (f.start_time_ms or 0)) // 1000)
+        return {"night": str(date.date()) if date else "", "pull": f.pull_number, "at": f"{sec // 60}:{sec % 60:02d}",
+                "trigger": labels.get(f.lost_to, f.lost_to), "raider": blamed.get(f.lost_by_raider_id), "detail": f.lost_detail}
+
     pulls = [{"night": str(date.date()) if date else "", "pull": f.pull_number, "kill": f.is_kill,
-              "pct": f.fight_pct, "phase": name_of(f.last_phase), "duration": (f.duration_ms or 0) // 1000}
+              "pct": f.fight_pct, "phase": name_of(f.last_phase), "duration": (f.duration_ms or 0) // 1000,
+              "lost": lost_info(f, date)}
              for f, date in rows]
+    lost_pulls = [p["lost"] for p in pulls if p["lost"]]
+    lost_by = Counter(l["raider"].id if l["raider"] else None for l in lost_pulls)
     kills = [p for p in pulls if p["kill"]]
     wipes = [f for f in fights if not f.is_kill]
     best = min((p["pct"] for p in pulls if p["pct"] is not None), default=None)
@@ -120,6 +134,10 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
              for rid, c in first_by_player.items()),
             key=lambda x: -(x["rate"] or 0))[:10],
         "deaths_by_phase": [(name_of(pid), deaths_by_phase.get(name_of(pid), 0)) for pid in phase_order],
+        "lost_pulls": lost_pulls,
+        "lost_triggers": sorted({l["trigger"] for l in lost_pulls}),
+        "lost_by": [{"raider": blamed.get(rid), "count": c}
+                    for rid, c in sorted(lost_by.items(), key=lambda x: (x[0] is None, -x[1]))],
     }
 
 

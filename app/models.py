@@ -88,6 +88,12 @@ class Fight(Base):
     # When the boss's soak cast landed (a mechanic's `soak`, e.g. Ula'tek's slam):
     # JSON [ms since report start, ...]. Splashes around it are the soak, not a mistake.
     soak_times = Column(Text, nullable=True)
+    # Lost to a wipe trigger (app/mechanics.py WIPE_TRIGGERS, e.g. a viper on Ula'tek): when (ms since
+    # report start), which trigger, and who caused it if that's certain (else null = cause unknown).
+    lost_at_ms = Column(BigInteger, nullable=True)
+    lost_to = Column(String(50), nullable=True)
+    lost_by_raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=True, index=True)
+    lost_detail = Column(String(200), nullable=True)
 
     __table_args__ = (UniqueConstraint("report_id", "wcl_fight_id", name="uq_fight_report_wcl"),)
 

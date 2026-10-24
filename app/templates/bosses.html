@@ -47,7 +47,7 @@
         <polyline points="{{ c.best }}" class="best"/>
         {% for p in c.points %}
         <circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 6 if p.kill else 3.5 }}" class="{{ 'kill' if p.kill else 'pull' }}">
-          <title>{{ p.night }} pull {{ p.pull }}: {{ 'KILL' if p.kill else pct(p.pct) ~ ' left' }} · {{ p.phase }} · {{ p.duration // 60 }}:{{ '%02d'|format(p.duration % 60) }}</title>
+          <title>{{ p.night }} pull {{ p.pull }}: {{ 'KILL' if p.kill else pct(p.pct) ~ ' left' }} · {{ p.phase }} · {{ p.duration // 60 }}:{{ '%02d'|format(p.duration % 60) }}{% if p.lost %} · lost at {{ p.lost.at }}: {{ p.lost.trigger }}{% if p.lost.raider %} ({{ p.lost.raider.name }}){% endif %}{% endif %}</title>
         </circle>
         {% endfor %}
       </svg>
@@ -115,6 +115,43 @@
         </div>
         {% else %}<div class="rr-empty">No deaths on wipes.</div>{% endif %}
       </div>
+
+      {# --- Pulls lost to a wipe trigger before the 2nd death --- #}
+      {% if s.lost_pulls %}
+      <div class="col-lg-6" data-ui="lost-pulls">
+        <h3 class="rr-subtitle">Lost before the 2nd death — {{ s.lost_triggers|join(', ') }}</h3>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle">
+            <thead><tr><th>Caused by</th><th class="text-center" title="Wipes this player's mistake lost (only causes verified in the log; the rest are 'cause unknown')">Pulls lost</th></tr></thead>
+            <tbody>
+            {% for b in s.lost_by %}
+            <tr>
+              <td>{% if b.raider %}{{ ui.player(b.raider.id, b.raider.name, b.raider.class_name) }}{% else %}<span class="text-muted">Cause unknown</span>{% endif %}</td>
+              <td class="text-center">{{ b.count }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <details class="small">
+          <summary class="text-muted">Every pull ({{ s.lost_pulls|length }})</summary>
+          <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Night</th><th class="text-center">Pull</th><th class="text-end">Lost at</th><th>Caused by</th></tr></thead>
+            <tbody>
+            {% for l in s.lost_pulls %}
+            <tr>
+              <td class="text-muted text-nowrap">{{ l.night }}</td>
+              <td class="text-center">{{ l.pull }}</td>
+              <td class="text-end font-monospace">{{ l.at }}</td>
+              <td>{% if l.raider %}{{ ui.player(l.raider.id, l.raider.name, l.raider.class_name) }} <span class="text-muted">— {{ l.detail }}</span>{% else %}<span class="text-muted">Cause unknown</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </details>
+        <div class="rr-hint">The pull counts as lost from that moment: nothing after it is counted (deaths, mechanics, defensives).</div>
+      </div>
+      {% endif %}
 
       {# --- Who dies first --- #}
       <div class="col-lg-6">

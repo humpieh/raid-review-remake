@@ -81,6 +81,7 @@
             <th class="text-center">Pulls</th>
             <th class="text-center">Deaths</th>
             <th class="text-center" title="Deaths per wipe pull, vs the raid average on that boss">Deaths / pull</th>
+            <th class="text-center" title="Pulls lost before the 2nd death to something the log proves they caused (e.g. Caustic Waves hatching their egg on Ula'tek)">Wipes caused</th>
           </tr>
         </thead>
         <tbody>
@@ -88,6 +89,8 @@
         <tr data-boss="{{ b.boss_name }}" data-nights="{{ b.nights|join(',') }}"
             data-total-deaths="{{ b.deaths }}"
             data-death-counts="{{ b.night_deaths.items()|map('join', ':')|join(',') }}"
+            data-total-caused="{{ b.caused }}"
+            data-caused-counts="{{ b.night_caused.items()|map('join', ':')|join(',') }}"
             data-total-pulls="{{ b.pulls }}"
             data-pull-counts="{{ b.night_pulls.items()|map('join', ':')|join(',') }}"
             data-total-wipes="{{ b.wipes }}"
@@ -97,6 +100,7 @@
           <td class="text-center pulls-cell">{{ b.pulls }}</td>
           <td class="text-center death-cell">{{ b.deaths }}</td>
           <td class="text-center rate-cell"></td>
+          <td class="text-center caused-cell"></td>
         </tr>
         {% endfor %}
         </tbody>
@@ -440,6 +444,8 @@ function renderBossRow(row) {
   var wipes = pick('wipeCounts', 'totalWipes'), raidRate = parseFloat(row.dataset.raidRate) || 0;
   row.querySelector('.pulls-cell').textContent = pulls;
   row.querySelector('.death-cell').textContent = deaths;
+  var caused = pick('causedCounts', 'totalCaused');
+  row.querySelector('.caused-cell').innerHTML = caused || '<span class="text-muted">—</span>';
   var cell = row.querySelector('.rate-cell');
   if (!wipes) { cell.innerHTML = '<span class="text-muted">—</span>'; return; }
   var rate = deaths / wipes;

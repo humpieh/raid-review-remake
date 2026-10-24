@@ -104,6 +104,7 @@ query GetReport($code: String!) {
       masterData {
         actors {
           id
+          gameID
           name
           type
           subType
@@ -307,6 +308,26 @@ query GetBuffs($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: 
       ) {
         data
         nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
+
+# The first damage done to one actor (e.g. a spawned add). `targetID` is the reliable way to pick an
+# actor: the filterExpression forms (target.id = ..., target.gameID = ...) silently match nothing.
+GET_FIRST_DAMAGE_TO_QUERY = """
+query GetFirstDamageTo($code: String!, $fightIds: [Int]!, $targetId: Int!) {
+  reportData {
+    report(code: $code) {
+      events(
+        fightIDs: $fightIds
+        dataType: DamageDone
+        targetID: $targetId
+        limit: 1
+      ) {
+        data
       }
     }
   }
@@ -613,6 +634,19 @@ class WCLClient:
                         "metric": metric, "parse": ch["rankPercent"], "ilvl_parse": ch.get("bracketPercent"),
                         "amount": ch.get("amount"), "spec": ch.get("spec")}
         return out
+
+    def fetch_first_hits(self, code: str, fight_ids: List[int], actor_ids: List[int]) -> dict:
+        """{fight id: ms} — the first time any of the actors (report actor ids, e.g. every Blightscale
+        Viper actor) took damage in each fight; fights where none did are left out. One event per
+        fight and actor (limit 1), batched."""
+        pairs = [(fid, aid) for fid in fight_ids for aid in actor_ids]
+        answers = self._query_many(code, [(GET_FIRST_DAMAGE_TO_QUERY, {"code": code, "fightIds": [fid], "targetId": aid})
+                                          for fid, aid in pairs])
+        first: dict[int, int] = {}
+        for (fid, _), data in zip(pairs, answers):
+            for ev in ((data["reportData"]["report"] or {}).get("events") or {}).get("data") or []:
+                first[fid] = min(first.get(fid, ev["timestamp"]), ev["timestamp"])
+        return first
 
     def fetch_damage_taken_by_ability(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """DamageTaken events for the given ability IDs (boss mechanics), one query per
