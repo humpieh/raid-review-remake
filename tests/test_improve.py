@@ -59,6 +59,12 @@ def test_a_choice_node_picked_the_other_way_is_one_finding():
     texts = [f["text"] for f in compare_build(build({31: 1, 32: 1}), refs, choice)["findings"]]
     assert sorted(texts) == ["Thistle Tea: you picked the other version of this choice; 9 of 10 top players pick this one.",
                              "You picked Cold Blood; most top players pick Echoing Reprimand instead (9 of 10)."]
+    # Talent swaps: choice nodes paired (common pick next to theirs), per tree.
+    swaps = compare_build(build({31: 1, 32: 1, 3: 1}), refs, choice)["swaps"]
+    assert [t["tree"] for t in swaps] == ["class"]
+    rows = [(r["common"]["name"] if r["common"] else None, r["yours"]["name"] if r["yours"] else None, r["choice"]) for r in swaps[0]["rows"]]
+    assert sorted(rows, key=str) == sorted([("Echoing Reprimand", "Cold Blood", True), ("Thistle Tea", "Thistle Tea", True),
+                                            (None, "Blind", False)], key=str)
 
 
 def test_stats_outside_the_middle_half_are_different_not_worse():

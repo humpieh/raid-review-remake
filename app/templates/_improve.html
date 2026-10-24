@@ -42,6 +42,44 @@
   {% endif %}
 </div>
 
+{% macro talent(t) -%}
+{% if t %}{% if t.spell_id %}<a href="https://www.wowhead.com/spell={{ t.spell_id }}" target="_blank" rel="noopener">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}
+<span class="text-muted small">— {{ t.takers }} of {{ t.of }} top players</span>{% else %}<span class="text-muted">—</span>{% endif %}
+{%- endmacro %}
+<h3 class="rr-subtitle">Talent choices vs top players</h3>
+{% if b.swaps is defined %}
+{% if b.swaps %}
+<div class="table-responsive mb-2" data-ui="improve-talents">
+  <table class="table table-sm align-middle mb-0">
+    <thead><tr><th style="width:8rem">Tree</th>
+               <th title="Taken by at least 60% of the top players (hero talents: of those on your hero tree)">Most top players take — you don't</th>
+               <th title="Taken by at most 40% of the top players">You take instead</th></tr></thead>
+    <tbody>
+    {% for tree in b.swaps %}
+    {% for row in tree.rows %}
+    <tr>
+      <td class="text-muted small">{% if loop.first %}{{ {'class': 'Class', 'spec': 'Spec', 'hero': 'Hero', '?': 'Other'}[tree.tree] }}{% endif %}</td>
+      <td>{{ talent(row.common) }}</td>
+      <td>{{ talent(row.yours) }}{% if row.choice %} <span class="badge bg-secondary ms-1" title="The same choice node: you picked the other side">other side of this choice</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% for f in tree.fewer %}
+    <tr>
+      <td class="text-muted small">{% if loop.first and not tree.rows %}{{ {'class': 'Class', 'spec': 'Spec', 'hero': 'Hero', '?': 'Other'}[tree.tree] }}{% endif %}</td>
+      <td>{{ talent(f) }} <span class="text-muted small">at {{ f.usual_points }} points</span></td>
+      <td>{{ f.name }} at {{ f.mine }} point{{ 's' if f.mine != 1 }}</td>
+    </tr>
+    {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}<div class="rr-empty">You take what most top players take.</div>{% endif %}
+<div class="rr-hint mb-4">{{ b.talents_same }} other talents match most top players. Left: taken by at least 60% of them; right: your
+  talents that at most 40% of them take. Same row with "other side of this choice": one choice node, picked the other way;
+  otherwise there's no 1:1 swap — the right column is where those points went instead. Talents the top players are split on aren't listed.</div>
+{% else %}<div class="rr-empty mb-4">Press Update to see the talent comparison.</div>{% endif %}
+
 <div class="row g-3">
   <div class="col-lg-6">
     <h3 class="rr-subtitle">Hero tree</h3>
@@ -59,25 +97,6 @@
       </table>
     </div>
 
-    <h3 class="rr-subtitle mt-4">Talents that differ</h3>
-    {% if b.talents %}
-    <div class="table-responsive" data-ui="improve-talents">
-      <table class="table table-sm align-middle mb-0">
-        <thead><tr><th>Talent</th><th>Tree</th><th class="text-center">Them</th><th class="text-center" title="Top players who take it (hero talents: of those on their hero tree)">Top players</th></tr></thead>
-        <tbody>
-        {% for t in b.talents %}
-        <tr>
-          <td>{% if t.spell_id %}<a href="https://www.wowhead.com/spell={{ t.spell_id }}" target="_blank" rel="noopener">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</td>
-          <td class="text-muted small">{{ t.tree }}</td>
-          <td class="text-center">{{ t.mine or '—' }}</td>
-          <td class="text-center">{{ t.takers }} of {{ t.of }}{% if t.status == 'fewer' %} <span class="text-muted small">(usually {{ t.usual_points }} pts)</span>{% endif %}</td>
-        </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}<div class="rr-empty">No talent differs from what most top players take.</div>{% endif %}
-    <div class="rr-hint mt-2">{{ b.talents_same }} other talents match most top players. A choice is flagged when at least 60% of them agree.</div>
   </div>
 
   <div class="col-lg-6">

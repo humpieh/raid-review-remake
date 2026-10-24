@@ -153,7 +153,8 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
   embellishments & gear effects (item bonuses that add a named effect, from Raidbots' bonus data) and the secondary-stat split
   (share of crit/haste/mastery/vers vs the top players' middle half). A choice is flagged only when **at least 60% of the top
   players agree** and they differ; build choices are "different", never "worse"; a split is shown, not flagged. A choice node
-  picked the other way is one finding. Their build = their latest pull on that boss.
+  picked the other way is one finding. Their build = their latest pull on that boss. The talent table puts, per tree, the common picks
+  they skip (≥ 60% of the top players) next to what they take instead (≤ 40%); the two sides of one choice node share a row.
   - *Runs only on request:* picking a boss with no saved analysis, or Update. Never on a timer or from imports. One at a time
     (`ImproveQueue`), ≤ 2 WCL requests in flight, waits while an import runs. The tab polls every 2 s only while one is running.
   - *Cost:* a new reference group ~225 WCL points (rankings pages, each candidate's details and clean-play check), reused for

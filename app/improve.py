@@ -74,6 +74,33 @@ def _of(n, total):
     return f"{n} of {total}"
 
 
+TREE_ORDER = ("class", "spec", "hero", "?")
+
+
+def talent_swaps(rows: list[dict]) -> list[dict]:
+    """Per talent tree: the common picks they skip next to what they take instead. Entries of the same
+    choice node are paired on one row (they picked the other side); the rest of each side is listed
+    in order (no 1:1 swap outside a choice node — just where the points went instead)."""
+    out = []
+    for tree in TREE_ORDER:
+        missing = [r for r in rows if r["tree"] == tree and r["status"] == "missing"]
+        extra = [r for r in rows if r["tree"] == tree and r["status"] == "extra"]
+        fewer = [r for r in rows if r["tree"] == tree and r["status"] == "fewer"]
+        if not (missing or extra or fewer):
+            continue
+        pairs = []
+        for m in list(missing):
+            e = next((x for x in extra if x["node"] is not None and x["node"] == m["node"]), None)
+            if e:
+                pairs.append({"common": m, "yours": e, "choice": True})
+                missing.remove(m)
+                extra.remove(e)
+        rest = [{"common": missing[i] if i < len(missing) else None, "yours": extra[i] if i < len(extra) else None, "choice": False}
+                for i in range(max(len(missing), len(extra)))]
+        out.append({"tree": tree, "rows": pairs + rest, "fewer": fewer})
+    return out
+
+
 def compare_build(player: dict, refs: list[dict], talents: dict) -> dict:
     """The build check. `talents`: {entry id: game_data.Talent} for the spec. Returns the tab's data:
     findings (ranked, top first) and the full talent / trinket / effect / stat comparisons."""
@@ -121,8 +148,8 @@ def compare_build(player: dict, refs: list[dict], talents: dict) -> dict:
             findings.append({"area": "Talent", "strength": strength, "agree": _of(round(strength * g), g), "text": text,
                              "node": info.node_id if info else None, "status": status, "name": name(tid), "takers": len(takers), "of": g})
             talent_rows.append({"name": name(tid), "spell_id": info.spell_id if info else None,
-                                "tree": info.tree if info else "?", "mine": mine, "takers": len(takers), "of": g,
-                                "usual_points": usual_points, "status": status})
+                                "tree": info.tree if info else "?", "node": info.node_id if info else None,
+                                "mine": mine, "takers": len(takers), "of": g, "usual_points": usual_points, "status": status})
         elif mine or takers:
             same += 1
     # A choice node where they picked one entry and most top players the other: one finding, not two.
@@ -173,6 +200,6 @@ def compare_build(player: dict, refs: list[dict], talents: dict) -> dict:
 
     # Top findings: the hero tree first, then the clearest talent / trinket / gear differences, stats last.
     findings.sort(key=lambda f: (0 if f["area"] == "Hero tree" else 2 if f["area"] == "Stats" else 1, -f["strength"]))
-    return {"n_refs": n, "findings": findings[:TOP_FINDINGS], "all_findings": len(findings),
+    return {"n_refs": n, "findings": findings[:TOP_FINDINGS], "all_findings": len(findings), "swaps": talent_swaps(talent_rows),
             "hero": {"mine": my_hero, "counts": hero_counts.most_common()},
             "talents": talent_rows, "talents_same": same, "trinkets": trinkets, "effects": effects, "stats": stats}
