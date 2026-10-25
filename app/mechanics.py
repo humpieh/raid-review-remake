@@ -289,8 +289,10 @@ def pull_rules_filter(db, fight_ids, counts):
 
 @dataclass(frozen=True)
 class WipeTrigger:
-    """Something other than deaths that loses a pull: an enemy NPC appearing in given phases.
-    The pull counts as lost from that moment (or its 2nd death, if earlier) — see pull_lost."""
+    """Something other than deaths that loses a pull: an enemy NPC appearing in given phases — or, with
+    `cast_id`, that NPC finishing its `nth_cast`-th cast of an ability (each NPC of the kind counted on
+    its own; see cast_trigger_at). The pull counts as lost from that moment (or its 2nd death, if
+    earlier) — see pull_lost."""
     key: str                  # stored on Fight.lost_to
     label: str                # e.g. "Viper spawned"
     npc_game_id: int          # the NPC (by game ID, so non-English logs match too)
@@ -304,6 +306,8 @@ class WipeTrigger:
     soak_cast: int = 0
     add_cast_ids: tuple = ()
     causes: dict = field(default_factory=dict)   # cause key -> text shown on the pull
+    cast_id: int = 0
+    nth_cast: int = 0
 
 
 # Owner's rules (2026-10-24), checked on 20 top-guild kills: none had 2+ vipers, 13 had none, 5 of the
@@ -329,6 +333,12 @@ WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
                             "collision": "their eggs collided",
                             "ran-out": "an egg ran out away from the slam",
                             "add": "a Blightscale Spawn was still alive at Toxic Incubation"}),
+        # Owner's rule (2026-10-25): a Doomscale Warden finishing a 2nd Writhing Gestation 1302950 loses the
+        # pull. Its 1st, ~3 s into Stage Two, comes on every kill (12 top-guild kills: both Wardens cast it at
+        # 179-187 s and die at 214-224 s, before the 2nd would start at ~226 s). Nobody blamed (DPS check).
+        WipeTrigger("warden", "Warden's 2nd Writhing Gestation", npc_game_id=264045, phases=(2,),
+                    cast_id=1302950, nth_cast=2,
+                    causes={"cast": "a Doomscale Warden lived to cast it again"}),
     ],
 }
 
@@ -340,6 +350,20 @@ NEAR_YD = 8                 # the NPC appears this close to where the debuff end
 TOGETHER_MS = 1_000         # two debuffs ending this close together = one collision
 SOAK_BEFORE_SLAM_MS, SOAK_AFTER_SLAM_MS = 4_000, 1_500   # an end in this window around a soak cast is the soak
 ADD_CAST_WINDOW_MS = 6_000  # the NPC appears within this after an add cast
+
+
+def cast_trigger_at(trigger: WipeTrigger, casts: list[dict], actor_ids) -> "int | None":
+    """When the first of the trigger's NPCs finished its nth_cast-th cast of cast_id in one pull, or None.
+    NPCs of one kind share an actor id: they're told apart by sourceInstance."""
+    count: dict[tuple, int] = {}
+    for e in sorted(casts, key=lambda e: e["timestamp"]):
+        if e.get("type", "cast") != "cast" or e.get("abilityGameID") != trigger.cast_id or e.get("sourceID") not in actor_ids:
+            continue
+        who = (e["sourceID"], e.get("sourceInstance"))
+        count[who] = count.get(who, 0) + 1
+        if count[who] == trigger.nth_cast:
+            return e["timestamp"]
+    return None
 
 
 def phase_id_at(phase_starts: list, time_ms: int):

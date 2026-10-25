@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from app.mechanics import BLAMED_HIT_GRACE_MS, WIPE_TRIGGERS, PullLoss, mechanic_cutoff, pull_cutoffs, pull_lost
+from app.mechanics import BLAMED_HIT_GRACE_MS, WIPE_TRIGGERS, PullLoss, cast_trigger_at, mechanic_cutoff, pull_cutoffs, pull_lost
 from app.models import CastEvent, Death, Fight, Raider, Report, Tier, TrackedAbility, WipeBlame
 from app.services.ingestion import run_ingestion
 from app.services.wcl import WCLClient
@@ -209,3 +209,19 @@ def test_close_call_is_judged_by_the_vipers_first_hit(MockWCL, db):
     pull1, _ = _import_with_viper(MockWCL, db, 59_500, 60_200)
     assert pull1.lost_at_ms is None and db.query(WipeBlame).count() == 0
     assert not any(d.is_wipe_wipe for d in db.query(Death).filter(Death.fight_id == pull1.id))
+
+
+WARDEN = next(t for t in WIPE_TRIGGERS["Ula'tek"] if t.key == "warden")
+
+
+def test_warden_second_writhing_gestation_loses_the_pull():
+    """Both Wardens share an actor id (told apart by instance): each casts once at the start of Stage Two
+    (every kill does); the one still alive finishing a 2nd cast is the moment the pull is lost."""
+    cast = lambda t, inst, typ="cast": {"type": typ, "abilityGameID": WARDEN.cast_id, "sourceID": 107,
+                                        "sourceInstance": inst, "timestamp": t}
+    first_casts = [cast(184_000, 1), cast(184_000, 2), cast(181_000, 1, "begincast")]
+    assert cast_trigger_at(WARDEN, first_casts, {107}) is None
+    assert cast_trigger_at(WARDEN, first_casts + [cast(226_000, 2, "begincast"), cast(229_000, 2)], {107}) == 229_000
+    assert cast_trigger_at(WARDEN, first_casts + [cast(229_000, 2)], {999}) is None   # someone else's actor
+    assert pull_lost(WARDEN, (229_000, None), [[1, 0], [2, 174_000]], [], []) == PullLoss(229_000)
+    assert pull_lost(WARDEN, (330_000, None), [[1, 0], [2, 174_000], [3, 319_000]], [], []) is None

@@ -15,7 +15,9 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   and deaths to **raid-wipe mechanics** (`WIPE_ABILITY_IDS` in ingestion: Ula'tek's Unchecked Rage),
   flagged `is_wipe_wipe` the same way.
 - **Wipe triggers** (`WIPE_TRIGGERS` in `app/mechanics.py`, owner 2026-10-24): a pull is also lost when a trigger
-  NPC appears — Ula'tek: a viper in Stage One/Two (not intermission/Stage Three). Moment = the viper's first hit
+  NPC appears — Ula'tek: a viper in Stage One/Two (not intermission/Stage Three) — or an NPC finishes its nth cast
+  (`cast_id`, `nth_cast`) — Ula'tek: a Doomscale Warden's **2nd** Writhing Gestation in Stage Two (owner 2026-10-25;
+  the 1st comes on every kill; nobody blamed). Two triggers in one pull: the earlier counts. Moment = the viper's first hit
   (`fetch_first_hits`), compared with the 2nd death for every pull. Nothing after `fights.lost_at_ms` counts
   (defensives at import, mechanics via `pull_cutoffs`, later deaths flagged `is_wipe_wipe`). **Blame only a verified
   cause** (`pull_lost`: Caustic Waves on the carrier; two eggs ending together where the viper appeared → both

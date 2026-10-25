@@ -8,7 +8,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.mechanics import (BOSS_MECHANICS, IGNORED_BOSSES, WIPE_TRIGGERS, carrier_hits, collisions, mechanic_for,
-                           pull_lost)
+                           PullLoss, cast_trigger_at, pull_lost)
 from app.models import (
     CastEvent,
     Death,
@@ -340,8 +340,9 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                     "soak_casts": t.soak_cast and pool.submit(wcl.fetch_enemy_casts, code, boss_fight_ids, [t.soak_cast]),
                     "add_casts": t.add_cast_ids and pool.submit(wcl.fetch_enemy_casts, code, boss_fight_ids, list(t.add_cast_ids)),
                 }
-                trigger_jobs.append((t, boss_fight_ids, pool.submit(wcl.fetch_first_hits, code, boss_fight_ids, npc_actors),
-                                     {k: job for k, job in inputs.items() if job}))
+                first = (pool.submit(wcl.fetch_enemy_casts, code, boss_fight_ids, [t.cast_id]) if t.cast_id
+                         else pool.submit(wcl.fetch_first_hits, code, boss_fight_ids, npc_actors))
+                trigger_jobs.append((t, boss_fight_ids, npc_actors, first, {k: job for k, job in inputs.items() if job}))
 
     # --- 6. Raider cache — load existing raiders once, create new ones in batch ---
     existing_raiders = db.query(Raider).all()
@@ -549,8 +550,12 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     # 2026-10-24). Nothing after that moment counts: defensives are cut there (cutoff_per_fight),
     # mechanics at query time (pull_cutoffs), and later deaths leave the death counts like wipe-wipes.
     wipe_blames = []
-    for t, boss_fight_ids, first_job, input_jobs in trigger_jobs:
+    for t, boss_fight_ids, npc_actors, first_job, input_jobs in trigger_jobs:
         first_hits = first_job.result()
+        if t.cast_id and isinstance(first_hits, list):   # a cast trigger: its moment, as a "first hit" with no position
+            casts = _by_fight(first_hits)
+            first_hits = {fid: (at, None) for fid in boss_fight_ids
+                          if (at := cast_trigger_at(t, casts.get(fid, []), set(npc_actors))) is not None}
         if not isinstance(first_hits, dict):   # defensive: e.g. a mocked client in tests
             continue
         inputs = {k: _by_fight(job.result()) for k, job in input_jobs.items()}
@@ -562,6 +567,8 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
             lost = pull_lost(t, first_hits.get(fid), _json.loads(fight.phase_starts or "[]"),
                              got("carrier_events"), got("blame_hits"), got("positions"),
                              [e["timestamp"] for e in got("soak_casts")], [e["timestamp"] for e in got("add_casts")])
+            if lost and t.cast_id:
+                lost = PullLoss(lost.lost_at, "cast")
             if not lost:
                 continue
             # Only if the NPC was first hit before the 2nd different player's death (death_order 2) — else
@@ -570,6 +577,10 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
             second = next((r.time_ms for r in death_rows if r.fight_id == fight.id and r.death_order == 2), None)
             if second is not None and second <= first_hits[fid][0]:
                 continue
+            if fight.lost_at_ms is not None:   # another trigger lost it too: the earlier one counts
+                if fight.lost_at_ms <= lost.lost_at:
+                    continue
+                wipe_blames = [b for b in wipe_blames if b.fight_id != fight.id]
             fight.lost_at_ms, fight.lost_to, fight.lost_cause = lost.lost_at, t.key, lost.cause
             for actor_id in lost.blamed:
                 actor = actors.get(actor_id, {})
