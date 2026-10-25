@@ -228,6 +228,11 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
     a spec analysed for the first time ~230–365 points (its top-player group, reused 7 days by every raider of that spec);
     a raider whose spec group exists ~25–100 (their latest 30 pulls; less when the raid's tables are cached); repeat or
     Update with no new pulls ~1.
+  - *Points check:* before fetching anything, a run reads WCL's `rateLimitData` and stops with "Not enough Warcraft Logs
+    points … reset in N min" when fewer are left this hour than it may cost: 400 when the spec has no reference group from
+    the last 7 days yet, 100 otherwise (`POINTS_NEW_GROUP` / `POINTS_RUN`).
+  - *Speed:* the top players' rotations are read 4 kills at a time (`REF_READERS`); their requests still share the
+    job's 2 WCL request slots (`IN_FLIGHT`).
   - *Interrupted runs:* closing the app kills the background job; at startup any analysis left queued/running is marked
     "Interrupted" (Try again resumes from the cache).
   - *WCL quirks found here:* Buffs with `sourceID` returns every buff **on** the player (Ebon Might, Time Warp) — keep

@@ -132,6 +132,8 @@ def test_analysis_fetches_references_once_and_reuses_them(db, monkeypatch):
                                                               "talentTree": [{"id": 4, "rank": 1}], "gear": []}}]}}}}}}
 
     def query(gql, variables=None, cache_report=None):
+        if "rateLimitData" in gql:
+            return {"rateLimitData": {"limitPerHour": 3600, "pointsSpentThisHour": 0, "pointsResetIn": 600}}
         if "characterRankings" in gql:
             return {"worldData": {"encounter": {"characterRankings": {"rankings": [ranking(i) for i in range(25)], "hasMorePages": False}}}}
         if "brackets" in gql:
@@ -159,6 +161,18 @@ def test_analysis_fetches_references_once_and_reuses_them(db, monkeypatch):
     run_analysis(db, raider.id, "Ula'tek", wcl=wcl)                    # second raider/run: reference group reused
     assert sum(1 for c in wcl.query.call_args_list if "characterRankings" in c.args[0]) == ranking_calls == 1
     assert db.query(ImproveReference).count() == 1
+
+
+def test_analysis_refuses_without_enough_wcl_points(db):
+    raider, _ = _raider_with_pull(db)
+    wcl = MagicMock()
+    wcl.query.return_value = {"rateLimitData": {"limitPerHour": 3600, "pointsSpentThisHour": 3300, "pointsResetIn": 1500}}
+    try:
+        run_analysis(db, raider.id, "Ula'tek", wcl=wcl)     # no reference group yet: needs up to ~400
+        assert False
+    except ValueError as exc:
+        assert "300 of 3600 left" in str(exc) and "reset in 26 min" in str(exc)
+    assert wcl.query.call_count == 1 and not wcl._query_many.called    # nothing else fetched
 
 
 def test_tanks_are_not_analysed(db):

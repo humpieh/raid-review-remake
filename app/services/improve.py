@@ -13,6 +13,7 @@ import json
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from statistics import median
 from typing import Callable, Optional
@@ -44,7 +45,11 @@ REF_REUSE_DAYS = 7
 MAX_RANKING_PAGES = 5           # 100 parses a page, 1 WCL point each
 MIN_REFS = 8                    # fewer recent parses than this in the bracket: not enough to compare
 IN_FLIGHT = 2
+REF_READERS = 4                 # top players' kills read at once (their requests still share the IN_FLIGHT slots)
 IMPORT_WAIT_S = 5
+POINTS_NEW_GROUP = 400          # WCL points a run may cost when the spec's reference group is fetched first (measured ~230–365)
+POINTS_RUN = 100                # ... and when it exists (measured ~25–100: their latest 30 pulls)
+RATE_LIMIT_QUERY = "{ rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn } }"
 
 RANKINGS_QUERY = """
 query Rankings($encounter: Int!, $className: String!, $specName: String!, $metric: CharacterRankingMetricType, $bracket: Int, $page: Int) {
@@ -193,6 +198,21 @@ def fetch_reference(wcl: WCLClient, encounter_id: int, boss: str, class_name: st
             "dropped": [c for c in cands if len(c["flags"]) >= DROP_AT_FLAGS]}
 
 
+def _check_points(db, wcl: WCLClient, encounter_id: int, class_name: str, spec: str, metric: str) -> None:
+    """Refuses to start when WCL's hourly points left are below what the run may cost (README "WCL cost"):
+    POINTS_NEW_GROUP when the spec has no fresh reference group yet (any bracket), POINTS_RUN otherwise."""
+    fresh = (db.query(ImproveReference).filter(ImproveReference.encounter_id == encounter_id, ImproveReference.class_name == class_name,
+                                               ImproveReference.spec == spec, ImproveReference.metric == metric,
+                                               ImproveReference.fetched_at >= datetime.utcnow() - timedelta(days=REF_REUSE_DAYS))
+             .first())
+    need = POINTS_RUN if fresh else POINTS_NEW_GROUP
+    rl = wcl.query(RATE_LIMIT_QUERY)["rateLimitData"]
+    left = rl["limitPerHour"] - rl["pointsSpentThisHour"]
+    if left < need:
+        raise ValueError(f"Not enough Warcraft Logs points: {left:.0f} of {rl['limitPerHour']} left this hour, and this run "
+                         f"can cost up to ~{need}. They reset in {(rl.get('pointsResetIn') or 0) // 60 + 1} min — try again then.")
+
+
 def run_analysis(db, raider_id: int, boss: str, progress: Callable[[str], None] = lambda m: None,
                  wcl: Optional[WCLClient] = None) -> dict:
     """The tab's result for one raider on one boss (milestone 1: the build check). Raises ValueError
@@ -213,6 +233,7 @@ def run_analysis(db, raider_id: int, boss: str, progress: Callable[[str], None] 
     metric = "hps" if role == "healer" else "dps"
     wcl = wcl or WCLClient(settings.wcl_client_id, settings.wcl_client_secret, user_token=wcl_auth.get_user_token(),
                            cache=WCLCache(DATA_DIR / "wcl_cache.db"), max_in_flight=IN_FLIGHT)
+    _check_points(db, wcl, fight.encounter_id, raider.class_name, spec, metric)
 
     progress("Reading their build")
     me = _player_details(wcl, report.wcl_code, fight.wcl_fight_id, raider.name)
@@ -265,24 +286,35 @@ def _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress, h
     horizons = {pid: phase_horizon([w for w in mine if w["phase"] == pid]) for pid in {w["phase"] for w in mine}}
     phases = sorted(pid for pid, h in horizons.items() if h)
     key = lambda pid: f"{pid}@{horizons[pid] // 1000}/{WINDOW_FORMAT}"   # stored per phase, horizon (s) and stats format
-    changed = False
-    for i, r in enumerate(stored["kept"], 1):
+    todo = []
+    for r in stored["kept"]:
         rot = r.setdefault("rotation", {})
         need = {p: horizons[p] for p in phases if key(p) not in rot or "_start" not in rot}
         if need:
-            progress(f"Reading top players' rotations ({i}/{len(stored['kept'])})")
-            try:
-                got = reference_windows(wcl, r, need, healer)
-            except Exception as exc:
-                logger.warning("Rotation of %s %s#%s failed: %s", r["name"], r["report"], r["fight"], exc)
-                got = {}
+            todo.append((r, need))
+
+    def read(job):
+        r, need = job
+        try:
+            return reference_windows(wcl, r, need, healer)
+        except Exception as exc:
+            logger.warning("Rotation of %s %s#%s failed: %s", r["name"], r["report"], r["fight"], exc)
+            return {}
+
+    # Several kills at once: each is a chain of dependent queries, so one at a time leaves the
+    # IN_FLIGHT request slots mostly idle (the client's semaphore still caps the requests).
+    with ThreadPoolExecutor(max_workers=REF_READERS) as pool:
+        futures = {pool.submit(read, job): job for job in todo}
+        for i, fut in enumerate(as_completed(futures), 1):
+            progress(f"Reading top players' rotations ({i}/{len(todo)})")
+            (r, need), got = futures[fut], fut.result()
+            rot = r["rotation"]
             for pid in need:
                 rot[key(pid)] = got.get(pid)          # None: that kill has no such phase / couldn't be read
             for k in ("_cast_times", "_start"):
                 if k in got:
                     rot[k] = got[k]
-            changed = True
-    if changed:
+    if todo:
         ref_row.refs = json.dumps(stored)
         db.commit()
     kept = stored["kept"]
