@@ -44,8 +44,8 @@ REF_DAYS = 14
 REF_REUSE_DAYS = 7
 MAX_RANKING_PAGES = 5           # 100 parses a page, 1 WCL point each
 MIN_REFS = 8                    # fewer recent parses than this in the bracket: not enough to compare
-IN_FLIGHT = 2
-REF_READERS = 4                 # top players' kills read at once (their requests still share the IN_FLIGHT slots)
+IN_FLIGHT = 4
+REF_READERS = 4                 # top players' kills checked / read at once (their requests share the IN_FLIGHT slots)
 IMPORT_WAIT_S = 5
 POINTS_NEW_GROUP = 400          # WCL points a run may cost when the spec's reference group is fetched first (measured ~230–365)
 POINTS_RUN = 100                # ... and when it exists (measured ~25–100: their latest 30 pulls)
@@ -166,31 +166,42 @@ def fetch_reference(wcl: WCLClient, encounter_id: int, boss: str, class_name: st
                 picked.append(r)
         if len(picked) >= REF_POOL or not ranks.get("hasMorePages"):
             break
-    cands = []
-    for i, r in enumerate(picked, 1):
-        # Check in batches of CHECK_BATCH; stop once REF_COUNT clean ones are found (judged against all
-        # checked so far) — usually well before REF_POOL. Each check is ~5 WCL points.
-        if len(cands) >= REF_COUNT and len(cands) % CHECK_BATCH == 0:
-            flags = clean_play_flags([c["signals"] for c in cands])
-            if sum(1 for f in flags if len(f) < DROP_AT_FLAGS) >= REF_COUNT:
-                break
-        progress(f"Checking top players' kills ({i}/{len(picked)})")
+    def check(r) -> Optional[dict]:
         code, fid = r["report"]["code"], r["report"]["fightID"]
         try:
             details = _player_details(wcl, code, fid, r["name"])
             signals = _checks(wcl, code, fid, details["id"], boss, metric) if details else None
         except Exception as exc:          # a private/removed log: can't be checked, so not used
             logger.warning("Checking %s %s#%s failed: %s", r["name"], code, fid, exc)
-            continue
+            return None
         if not signals:
-            continue
+            return None
         signals["external_buffs"] = sum(b.get("applications") or 1 for b in r.get("externalBuffs") or [])
         stats = (details.get("combatantInfo") or {}).get("stats")
-        cands.append({"name": r["name"], "server": (r.get("server") or {}).get("name"),
-                      "region": (r.get("server") or {}).get("region"), "amount": r.get("amount"),
-                      "item_level": r.get("bracketData"), "duration": r.get("duration"), "start_time": r.get("startTime"),
-                      "report": code, "fight": fid, "signals": signals,
-                      "build": _build([(t["talentID"], t["points"]) for t in r.get("talents") or []], r.get("gear"), stats)})
+        return {"name": r["name"], "server": (r.get("server") or {}).get("name"),
+                "region": (r.get("server") or {}).get("region"), "amount": r.get("amount"),
+                "item_level": r.get("bracketData"), "duration": r.get("duration"), "start_time": r.get("startTime"),
+                "report": code, "fight": fid, "signals": signals,
+                "build": _build([(t["talentID"], t["points"]) for t in r.get("talents") or []], r.get("gear"), stats)}
+
+    # Check in batches of CHECK_BATCH; stop once REF_COUNT clean ones are found (judged against all
+    # checked so far) — usually well before REF_POOL. Each check is ~5 WCL points. A batch is exactly the
+    # checks needed to reach the next stop check (the first REF_COUNT, then up to the next CHECK_BATCH),
+    # run in parallel and kept in ranking order: the same candidates as one at a time, no extra points.
+    cands, i = [], 0
+    with ThreadPoolExecutor(max_workers=REF_READERS) as pool:
+        while i < len(picked):
+            if len(cands) >= REF_COUNT and len(cands) % CHECK_BATCH == 0:
+                flags = clean_play_flags([c["signals"] for c in cands])
+                if sum(1 for f in flags if len(f) < DROP_AT_FLAGS) >= REF_COUNT:
+                    break
+            n = REF_COUNT - len(cands) if len(cands) < REF_COUNT else CHECK_BATCH - len(cands) % CHECK_BATCH
+            batch, start = picked[i:i + n], i
+            futures = [pool.submit(check, r) for r in batch]
+            for done, _ in enumerate(as_completed(futures), start + 1):
+                progress(f"Checking top players' kills ({done}/{len(picked)})")
+            cands += [c for c in (f.result() for f in futures) if c]
+            i += len(batch)
     for c, flags in zip(cands, clean_play_flags([c["signals"] for c in cands])):
         c["flags"] = flags
     clean = [c for c in cands if len(c["flags"]) < DROP_AT_FLAGS]
