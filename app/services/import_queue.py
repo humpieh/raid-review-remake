@@ -108,7 +108,10 @@ class ImportQueue:
                 job.status = "done"
                 if job.live:
                     from app.services.live_import import live_importer   # lazy: it imports this module
-                    live_importer.note_new_pulls(job.new_pulls)
+                    from app.models import Fight, Report
+                    total = (db.query(Fight).join(Report, Fight.report_id == Report.id)
+                             .filter(Report.wcl_code == job.code).count())
+                    live_importer.note_new_pulls(job.new_pulls, total)
             except Exception as exc:
                 db.rollback()
                 logger.exception("Import of %s failed", job.code)

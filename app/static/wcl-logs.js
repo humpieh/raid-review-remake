@@ -193,6 +193,7 @@
   const liveSwitch = document.getElementById('wclLive');
   const liveStatus = document.getElementById('wclLiveStatus');
   const liveBadge = document.getElementById('wclLiveBadge');
+  const liveBar = document.getElementById('wclLiveBar');
   let liveOn = false;
   const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   function renderLive(s) {
@@ -207,6 +208,14 @@
     }
     if (s.last_error) text = `Live check failed: ${s.last_error}`;
     liveStatus.textContent = text;
+    // Strip at the top of every page: "LIVE  Last sync 21:43 · 14 pulls"
+    liveBar.hidden = !liveOn;
+    if (liveOn) {
+      const pulls = s.pulls == null ? '' : ` · <strong>${s.pulls}</strong> pull${s.pulls === 1 ? '' : 's'}`;
+      const sync = s.last_sync ? `Last sync <strong>${hhmm(s.last_sync)}</strong>${pulls}` : 'Waiting for the first sync…';
+      liveBar.innerHTML = `<span class="rr-live">LIVE</span><span>${sync}</span>` +
+        (s.last_error ? `<span class="text-danger">${s.last_error.replace(/</g, '&lt;')}</span>` : '');
+    }
   }
   async function loadLive() {
     try { renderLive(await (await fetch('/wcl/live')).json()); } catch (err) { /* ignore */ }

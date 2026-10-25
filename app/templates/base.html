@@ -80,6 +80,7 @@
 
   <main class="rr-main">
     <div class="rr-content">
+      <div class="rr-live-bar" id="wclLiveBar" data-ui="live-bar" hidden></div>
       {% for msg in flash_messages %}
       <div class="alert alert-{{ msg.category }} alert-dismissible fade show" role="alert">
         {{ msg.message }}

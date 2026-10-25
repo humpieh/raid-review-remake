@@ -107,6 +107,11 @@ body {
   animation: rr-pulse 1.6s ease-in-out infinite;
 }
 @keyframes rr-pulse { 50% { opacity: 0.25; } }
+.rr-live-bar {
+  display: flex; align-items: center; gap: 10px; margin: -12px 0 16px; font-size: 0.85rem; color: var(--rr-muted);
+}
+.rr-live-bar[hidden] { display: none; }
+.rr-live-bar strong { color: var(--rr-text-strong); }
 
 /* ---------- Page header + filter bar (same on every page) ---------- */
 .rr-page-header {

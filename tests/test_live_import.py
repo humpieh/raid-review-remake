@@ -87,3 +87,11 @@ def test_finish_is_quiet_for_live_checks_with_nothing_new(monkeypatch):
     assert client.post("/wcl/import/finish").json() == {"done": 0, "failed": 0, "reload": False}
     queue.clear_finished.return_value = [{**job, "status": "done", "message": "1 new pull", "new_pulls": 1}]
     assert client.post("/wcl/import/finish").json() == {"done": 1, "failed": 0, "reload": True}
+
+
+def test_status_shows_the_last_sync_and_pull_count():
+    live = _live()
+    assert live.status()["last_sync"] is None
+    live.note_new_pulls(1, total=14)
+    s = live.status()
+    assert s["pulls"] == 14 and s["last_sync"]

@@ -33,6 +33,8 @@ class LiveImporter:
         self.title: Optional[str] = None
         self.last_check: Optional[datetime] = None
         self.last_new_pull: Optional[datetime] = None   # or when switched on
+        self.last_sync: Optional[datetime] = None       # last finished update of the live log
+        self.pulls: Optional[int] = None                # its Mythic pulls after that update
         self.last_error: Optional[str] = None
         self._found_at = 0.0
         self._wake = threading.Event()
@@ -42,6 +44,7 @@ class LiveImporter:
         self.enabled = bool(on)
         if on:
             self.code, self._found_at, self.last_error = None, 0.0, None
+            self.last_sync = self.pulls = None
             self.last_new_pull = datetime.now()
             if not self._thread:
                 self._thread = threading.Thread(target=self._run, name="live-import", daemon=True)
@@ -59,7 +62,9 @@ class LiveImporter:
                     self.last_error = str(exc)
             self._wake.wait(CHECK_EVERY_S)
 
-    def note_new_pulls(self, n: int) -> None:
+    def note_new_pulls(self, n: int, total: Optional[int] = None) -> None:
+        """Called when a live update finished: n new pulls, total Mythic pulls in the log now."""
+        self.last_sync, self.pulls = datetime.now(), total
         if n:
             self.last_new_pull = datetime.now()
 
@@ -96,6 +101,8 @@ class LiveImporter:
             "title": self.title,
             "last_check": self.last_check.isoformat(timespec="seconds") if self.last_check else None,
             "last_new_pull": self.last_new_pull.isoformat(timespec="seconds") if self.last_new_pull else None,
+            "last_sync": self.last_sync.isoformat(timespec="seconds") if self.last_sync else None,
+            "pulls": self.pulls,
             "last_error": self.last_error,
         }
 
