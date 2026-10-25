@@ -98,7 +98,7 @@ def test_import_endpoints_queue_and_summarise(client):
         queue._jobs["A" * 16].status = "done"
         queue._jobs["B" * 16].status, queue._jobs["B" * 16].message = "failed", "boom"
         queue._jobs["C" * 16].status, queue._jobs["C" * 16].message = "done", "4 new pulls"
-        assert client.post("/wcl/import/finish").json() == {"done": 2, "failed": 1}
+        assert client.post("/wcl/import/finish").json() == {"done": 2, "failed": 1, "reload": True}
         assert client.get("/wcl/import/status").json() == {"active": False, "jobs": []}
 
 

@@ -152,6 +152,19 @@ def wcl_auto_import_toggle(body: AutoImportRequest):
     return auto_importer.status()
 
 
+@router.get("/wcl/live")
+def wcl_live_status():
+    from app.services.live_import import live_importer
+    return live_importer.status()
+
+
+@router.post("/wcl/live")
+def wcl_live_toggle(body: AutoImportRequest):
+    from app.services.live_import import live_importer
+    live_importer.set_enabled(body.enabled)
+    return live_importer.status()
+
+
 @router.get("/wcl/import/status")
 def wcl_import_status():
     return {"active": import_queue.active(), "jobs": import_queue.jobs()}
@@ -160,8 +173,13 @@ def wcl_import_status():
 @router.post("/wcl/import/finish")
 def wcl_import_finish(request: Request):
     """Called by the UI once the queue is idle: turns the finished jobs into a flash
-    message for the reloaded page and clears them."""
+    message for the reloaded page and clears them. `reload` is false when only live-mode
+    checks finished with nothing new (no pull yet, or no Mythic pull in the log yet)."""
     finished = import_queue.clear_finished()
+    quiet = [j for j in finished if j["live"] and (
+        (j["status"] == "done" and not j["new_pulls"])
+        or (j["status"] == "failed" and j["message"].startswith("No mythic boss fights")))]
+    finished = [j for j in finished if j not in quiet]
     done = [j for j in finished if j["status"] == "done"]
     failed = [j for j in finished if j["status"] == "failed"]
     imported = [j for j in done if not j["update"]]
@@ -173,4 +191,4 @@ def wcl_import_finish(request: Request):
             flash(request, f"Updated “{j['title']}”: {j['message']}.", "success")
     for j in failed:
         flash(request, f"Import of “{j['title']}” failed: {j['message']}", "danger")
-    return {"done": len(done), "failed": len(failed)}
+    return {"done": len(done), "failed": len(failed), "reload": bool(finished)}

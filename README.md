@@ -58,6 +58,8 @@ Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_r
 
 **Auto-import** (switch in the Ingest dropdown, stored in `settings.json` in the data folder): every 10 minutes, queues guild logs that ended more than 30 minutes ago and aren't imported yet (`app/services/auto_import.py`). It doesn't revisit a log once imported.
 
+**Live mode** (switch in the Ingest dropdown, for while you're raiding; a red LIVE badge shows on Ingest): every minute, imports the new Mythic pulls of the guild log that's being written to (ended < 30 min ago), the same as pressing Update (`app/services/live_import.py`). The page reloads when a pull comes in; a check with nothing new stays quiet. The log list is re-read every 5 minutes, in case a new log is started. About 175 WCL points an hour plus the pulls themselves. Not saved: a restart turns it off, and so does an hour without a new pull.
+
 **Update** (on each imported log in the Ingest dropdown): for a log that's still being written to during the raid — imports only the Mythic pulls added since (`run_ingestion(..., update=True)`); stored pulls are kept, WCL is queried for the new pulls alone, and pull numbers continue. A few seconds for a handful of pulls. A full re-import (tick + Import selected) still replaces the log's data.
 
 Progression data per pull comes from WCL fights: `fightPercentage` (stored as `fights.fight_pct`, 0 on kills), `bossPercentage`, `lastPhase`, `phaseTransitions`; phase names from `report.phases` (`encounter_phases`). Interrupts/dispels: WCL `Interrupts`/`Dispels` events (friendly source) → `utility_events`.
@@ -141,7 +143,7 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 | `mechanics.py` | `GET /mechanics` — boss mechanics |
 | `raiders.py` | `GET /raiders/{id}`, `POST /raiders/{id}/hide`, `POST /raiders/{id}/reactivate`, `POST /raiders/{id}/delete`, `POST /raiders/{id}/update` |
 | `improve.py` | `GET /raiders/{id}/improve?boss=` (state + rendered result, never calls WCL), `POST /raiders/{id}/improve` (start / Update) |
-| `wcl.py` | Sign-in: `GET /auth/wcl/login`, `GET /auth/wcl/callback`, `POST /auth/wcl/logout`. Ingest dropdown: `GET /wcl/reports` (JSON), `POST /wcl/import` (queue logs), `GET /wcl/import/status`, `POST /wcl/import/finish`, `GET/POST /wcl/auto-import` |
+| `wcl.py` | Sign-in: `GET /auth/wcl/login`, `GET /auth/wcl/callback`, `POST /auth/wcl/logout`. Ingest dropdown: `GET /wcl/reports` (JSON), `POST /wcl/import` (queue logs), `GET /wcl/import/status`, `POST /wcl/import/finish`, `GET/POST /wcl/auto-import`, `GET/POST /wcl/live` |
 
 ---
 

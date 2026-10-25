@@ -95,6 +95,17 @@ body {
 .rr-nav-link.active { background: var(--rr-active); color: var(--rr-text-strong); font-weight: 600; }
 .rr-nav-link.dropdown-toggle::after { margin-left: auto; }
 .rr-nav-link .rr-progress { margin-left: auto; font-size: 0.75rem; color: var(--rr-text); }
+.rr-live {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 999px;
+  font-size: 0.65rem; font-weight: 700; letter-spacing: 0.05em; color: var(--rr-danger);
+  background: rgba(209, 56, 61, 0.14);
+}
+.rr-live[hidden] { display: none; }
+.rr-live::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--rr-danger);
+  animation: rr-pulse 1.6s ease-in-out infinite;
+}
+@keyframes rr-pulse { 50% { opacity: 0.25; } }
 
 /* ---------- Page header + filter bar (same on every page) ---------- */
 .rr-page-header {

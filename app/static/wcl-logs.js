@@ -3,7 +3,8 @@
 // background (app/services/import_queue.py). Progress shows per log and on the
 // Ingest tab itself, also after closing the dropdown or changing page; when the
 // queue is done the page reloads with a summary. "Update" on an imported log imports only
-// the pulls added since (a log still being written to during the raid).
+// the pulls added since (a log still being written to during the raid). "Live mode" does that
+// Update every minute by itself (app/services/live_import.py); the page reloads on each new pull.
 (function () {
   const toggle = document.getElementById('wclLogsToggle');
   if (!toggle) return;
@@ -150,8 +151,9 @@
       if (!data.active) {
         stopPolling();
         if (data.jobs.length) {
-          await fetch('/wcl/import/finish', { method: 'POST' });
-          location.reload();   // summary flash + fresh data
+          const fin = await (await fetch('/wcl/import/finish', { method: 'POST' })).json();
+          if (fin.reload) location.reload();   // summary flash + fresh data (not for a live check with nothing new)
+          else applyStatus([]);
         }
       }
     } catch (err) {
@@ -186,13 +188,50 @@
     renderAuto(await resp.json());
   });
 
+  // --- Live mode switch ---
+  const liveRow = document.getElementById('wclLiveRow');
+  const liveSwitch = document.getElementById('wclLive');
+  const liveStatus = document.getElementById('wclLiveStatus');
+  const liveBadge = document.getElementById('wclLiveBadge');
+  let liveOn = false;
+  const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  function renderLive(s) {
+    liveOn = !!s.enabled;
+    liveSwitch.checked = liveOn;
+    liveBadge.hidden = !liveOn;
+    let text = "Imports tonight's new pulls every minute. Turns off after an hour without a new pull.";
+    if (liveOn) {
+      text = s.code ? `Following “${s.title}”` : 'No log is being written to yet';
+      if (s.last_check) text += ` — checked ${hhmm(s.last_check)}`;
+      text += s.code ? `, last change ${hhmm(s.last_new_pull)}.` : '.';
+    }
+    if (s.last_error) text = `Live check failed: ${s.last_error}`;
+    liveStatus.textContent = text;
+  }
+  async function loadLive() {
+    try { renderLive(await (await fetch('/wcl/live')).json()); } catch (err) { /* ignore */ }
+  }
+  liveSwitch.addEventListener('change', async () => {
+    const resp = await fetch('/wcl/live', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: liveSwitch.checked }),
+    });
+    renderLive(await resp.json());
+  });
+
   toggle.addEventListener('show.bs.dropdown', () => load(false).then(() => {
-    autoRow.hidden = footer.hidden;   // only when the log list (i.e. signed in) is showing
-    if (!autoRow.hidden) loadAuto();
+    autoRow.hidden = liveRow.hidden = footer.hidden;   // only when the log list (i.e. signed in) is showing
+    if (!autoRow.hidden) { loadAuto(); loadLive(); }
   }));
 
-  // Auto-import can start imports while you're on a page: look for queue activity now and then.
-  setInterval(() => { if (!pollTimer) poll().then(() => { if (progress.querySelector('.spinner-border')) startPolling(); }); }, 30000);
+  // Auto-import and live mode start imports while you're on a page: look for queue activity now and
+  // then (every 5 s in live mode, so a new pull shows up soon after it's imported).
+  let ticks = 0;
+  setInterval(() => {
+    if (++ticks % 6 === 0) loadLive();
+    if (pollTimer || (!liveOn && ticks % 6)) return;
+    poll().then(() => { if (progress.querySelector('.spinner-border')) startPolling(); });
+  }, 5000);
+  loadLive();
   refreshBtn.addEventListener('click', () => load(true));
   signOutBtn.addEventListener('click', async () => {
     await fetch('/auth/wcl/logout', { method: 'POST' });

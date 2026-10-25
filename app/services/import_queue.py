@@ -23,13 +23,15 @@ class ImportJob:
     title: str
     force: bool
     update: bool = False            # only the pulls added since it was imported
+    live: bool = False              # queued by live mode (app/services/live_import.py)
+    new_pulls: int = 0
     status: str = "queued"          # queued | running | done | failed
     message: str = ""
     queued_at: datetime = field(default_factory=datetime.now)
 
     def to_dict(self) -> dict:
         return {"code": self.code, "title": self.title, "status": self.status, "message": self.message,
-                "update": self.update}
+                "update": self.update, "live": self.live, "new_pulls": self.new_pulls}
 
 
 class ImportQueue:
@@ -41,7 +43,8 @@ class ImportQueue:
         self._wake = threading.Event()
         self._worker: Optional[threading.Thread] = None
 
-    def enqueue(self, code: str, title: str = "", force: bool = False, update: bool = False) -> ImportJob:
+    def enqueue(self, code: str, title: str = "", force: bool = False, update: bool = False,
+                live: bool = False) -> ImportJob:
         """Queue a log. A log already queued or running isn't queued twice; a finished
         one is replaced by the new request."""
         with self._lock:
@@ -49,7 +52,8 @@ class ImportQueue:
             if job and job.status in ("queued", "running"):
                 return job
             self._jobs.pop(code, None)
-            job = self._jobs[code] = ImportJob(code=code, title=title or code, force=force, update=update)
+            job = self._jobs[code] = ImportJob(code=code, title=title or code, force=force, update=update,
+                                                  live=live)
             if not self._worker or not self._worker.is_alive():
                 self._worker = threading.Thread(target=self._run, name="import-queue", daemon=True)
                 self._worker.start()
@@ -94,12 +98,17 @@ class ImportQueue:
             try:
                 if job.update:
                     report = self._ingest(job.code, db, force=False, update=True)
+                    job.new_pulls = report.new_pulls
                     job.message = f"{report.new_pulls} new pull{'s' if report.new_pulls != 1 else ''}"
                 else:
                     report = self._ingest(job.code, db, force=job.force)
+                    job.new_pulls = len(report.fights)
                     job.message = f"{len(report.fights)} mythic pulls"
                 job.title = report.title or job.title
                 job.status = "done"
+                if job.live:
+                    from app.services.live_import import live_importer   # lazy: it imports this module
+                    live_importer.note_new_pulls(job.new_pulls)
             except Exception as exc:
                 db.rollback()
                 logger.exception("Import of %s failed", job.code)
