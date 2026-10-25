@@ -244,11 +244,12 @@ SOAK_BEFORE_MS = 2_500
 SOAK_AFTER_MS = 500
 
 
-def pull_rules_filter(db, fight_ids, cutoff: dict[int, int]):
+def pull_rules_filter(db, fight_ids, counts):
     """keep(fight_id, mechanic, ability_id, raider_id, time_ms) -> bool, for the per-pull rules:
     `soak` events (around the boss's soak cast) never count; for `first_players` only the first
     n players per pull hit by that ability count (anyone's events before the 2nd death, soaks
-    left out, decide who was first), each within HIT_MERGE_MS of their own first hit."""
+    left out, decide who was first), each within HIT_MERGE_MS of their own first hit.
+    `counts` is mechanic_cutoff's (fight_id, raider_id, time_ms) -> bool."""
     import json
     from app.models import Fight, MechanicEvent
     soak_ids = {(m.key, aid) for ms in BOSS_MECHANICS.values() for m in ms if m.soak for aid in m.soak[1]}
@@ -271,7 +272,7 @@ def pull_rules_filter(db, fight_ids, cutoff: dict[int, int]):
             .filter(MechanicEvent.fight_id.in_(fight_ids), MechanicEvent.mechanic.in_({k for k, _ in limits}))
             .order_by(MechanicEvent.time_ms, MechanicEvent.id)
         ):
-            if (key, aid) in limits and t <= cutoff.get(fight_id, float("inf")) and not in_soak(fight_id, key, aid, t):
+            if (key, aid) in limits and counts(fight_id, raider_id, t) and not in_soak(fight_id, key, aid, t):
                 firsts.setdefault((fight_id, key, aid), {}).setdefault(raider_id, t)
         for (fight_id, key, aid), by_raider in firsts.items():
             for raider_id, t in list(by_raider.items())[:limits[(key, aid)]]:
@@ -415,6 +416,27 @@ def pull_cutoffs(db, fight_ids) -> dict[int, int]:
     for fid, lost in db.query(Fight.id, Fight.lost_at_ms).filter(Fight.id.in_(fight_ids), Fight.lost_at_ms.isnot(None)):
         cutoff[fid] = min(cutoff.get(fid, lost), lost)
     return cutoff
+
+
+# WCL logs the hit that lost the pull (the Noxious Splash of collided eggs, the Caustic Waves that hatched
+# an egg) 1-98 ms after the egg's end, which is lost_at. The blamed players' own hits up to this long
+# after it still count (owner, 2026-10-25); nobody else's.
+BLAMED_HIT_GRACE_MS = 500
+
+
+def mechanic_cutoff(db, fight_ids):
+    """counts(fight_id, raider_id, time_ms) -> bool: whether a mechanic event is before its pull's
+    cutoff (pull_cutoffs), with BLAMED_HIT_GRACE_MS for players blamed for a wipe trigger that set it."""
+    from app.models import Fight, WipeBlame
+    cutoff = pull_cutoffs(db, fight_ids)
+    lost = {fid for fid, t in db.query(Fight.id, Fight.lost_at_ms).filter(Fight.id.in_(fight_ids), Fight.lost_at_ms.isnot(None))
+            if cutoff.get(fid) == t} if fight_ids else set()
+    blamed = {(fid, rid): cutoff[fid] + BLAMED_HIT_GRACE_MS
+              for fid, rid in db.query(WipeBlame.fight_id, WipeBlame.raider_id).filter(WipeBlame.fight_id.in_(lost))} if lost else {}
+
+    def counts(fight_id, raider_id, t) -> bool:
+        return t <= blamed.get((fight_id, raider_id), cutoff.get(fight_id, float("inf")))
+    return counts
 
 
 def avoidable_mechanics(boss_name: str) -> list:

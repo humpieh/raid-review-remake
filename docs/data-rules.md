@@ -21,7 +21,9 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   cause** (`pull_lost`: Caustic Waves on the carrier; two eggs ending together where the viper appeared → both
   carriers, via player positions); egg ran out / Spawn alive at Toxic Incubation = cause shown, nobody blamed (owner);
   the rest is "cause unknown" — never guess. Blames live in `wipe_blames` (several per pull).
-  Use `pull_cutoffs` (not just `death_order == 2`) for any new per-pull cutoff.
+  Use `pull_cutoffs` (not just `death_order == 2`) for any new per-pull cutoff. **Blamed players' own hit counts**
+  (owner, 2026-10-25): WCL logs the splash / Caustic Waves hit 1-98 ms after the egg's end (= `lost_at_ms`), so a
+  blamed player's mechanic events up to 0.5 s after it still count (`mechanic_cutoff`); nobody else's.
 - Deaths/pull = deaths ÷ *wipe* pulls the raider was in. Colours compare to the raid average.
 - Same-millisecond deaths keep WCL's event order.
 

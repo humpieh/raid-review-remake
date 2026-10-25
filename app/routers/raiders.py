@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import flash, pop_flash
-from app.mechanics import (BOSS_MECHANICS, boss_order_key, death_ability_ids, find_mechanic, pull_cutoffs,
+from app.mechanics import (BOSS_MECHANICS, boss_order_key, death_ability_ids, find_mechanic, mechanic_cutoff,
                            pull_rules_filter, hit_clusters)
 from app.models import (CastEvent, Death, Fight, FightPlayer, KillParse, MechanicEvent, Raider, RaiderNote, RaiderStatus,
                         Report, Tier, WipeBlame, ImproveAnalysis, ImprovePullStats)
@@ -232,14 +232,14 @@ def raider_view(
             .all()
         )
         fight_ids = {r.fight_id for r in mech_rows}
-        cutoff = pull_cutoffs(db, fight_ids)   # 2nd death or a wipe trigger, whichever came first
-        keep = pull_rules_filter(db, fight_ids, cutoff)
+        counts = mechanic_cutoff(db, fight_ids)   # 2nd death or a wipe trigger, whichever came first
+        keep = pull_rules_filter(db, fight_ids, counts)
         # Role they played in each pull (falls back to their main role).
         pull_role = dict(db.query(FightPlayer.fight_id, FightPlayer.role)
                          .filter(FightPlayer.fight_id.in_(fight_ids), FightPlayer.raider_id == raider_id).all()) if fight_ids else {}
         groups: dict[tuple, list] = {}
         for r in mech_rows:
-            if r.time_ms <= cutoff.get(r.fight_id, float("inf")) and keep(r.fight_id, r.mechanic, r.ability_id, raider_id, r.time_ms):
+            if counts(r.fight_id, raider_id, r.time_ms) and keep(r.fight_id, r.mechanic, r.ability_id, raider_id, r.time_ms):
                 groups.setdefault((r.fight_id, r.mechanic), []).append(r)
         for (fight_id, key), evs in groups.items():
             first = evs[0]

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from app.mechanics import WIPE_TRIGGERS, PullLoss, pull_cutoffs, pull_lost
+from app.mechanics import BLAMED_HIT_GRACE_MS, WIPE_TRIGGERS, PullLoss, mechanic_cutoff, pull_cutoffs, pull_lost
 from app.models import CastEvent, Death, Fight, Raider, Report, Tier, TrackedAbility, WipeBlame
 from app.services.ingestion import run_ingestion
 from app.services.wcl import WCLClient
@@ -89,6 +89,25 @@ def test_pull_cutoff_is_the_2nd_death_or_the_trigger_whichever_came_first(db):
                 for f in (a, b, c)])
     db.flush()
     assert pull_cutoffs(db, [a.id, b.id, c.id]) == {a.id: 40_000, b.id: 60_000, c.id: 60_000}
+
+
+def test_blamed_players_own_hit_just_after_the_cutoff_counts(db):
+    """WCL logs the splash of collided eggs a few ms after the eggs end (lost_at): the blamed players'
+    hits then still count, nobody else's, and not when the 2nd death came first."""
+    rep, a, b, c, raider = _fights(db)
+    other = Raider(name="O")
+    db.add(other)
+    db.flush()
+    a.lost_at_ms, b.lost_at_ms = 40_000, 90_000
+    db.add_all([WipeBlame(fight_id=a.id, raider_id=raider.id), WipeBlame(fight_id=b.id, raider_id=raider.id),
+                Death(fight_id=b.id, raider_id=other.id, report_code=rep.wcl_code, death_order=2, time_ms=60_000)])
+    db.flush()
+    counts = mechanic_cutoff(db, [a.id, b.id, c.id])
+    assert counts(a.id, raider.id, 40_028) and counts(a.id, raider.id, 40_000 + BLAMED_HIT_GRACE_MS)
+    assert not counts(a.id, raider.id, 40_000 + BLAMED_HIT_GRACE_MS + 1)
+    assert counts(a.id, other.id, 40_000) and not counts(a.id, other.id, 40_028)
+    assert not counts(b.id, raider.id, 60_028)          # cut at the 2nd death, not the viper
+    assert counts(c.id, raider.id, 10**9)               # no cutoff
 
 
 FIXTURES = json.loads((Path(__file__).parent / "fixtures" / "sample_report.json").read_text())

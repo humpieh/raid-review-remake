@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import pop_flash
-from app.mechanics import BOSS_MECHANICS, boss_order_key, count_hits, death_ability_ids, pull_cutoffs, pull_rules_filter
+from app.mechanics import BOSS_MECHANICS, boss_order_key, count_hits, death_ability_ids, mechanic_cutoff, pull_rules_filter
 from app.models import Death, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier
 
 router = APIRouter()
@@ -24,8 +24,8 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
     fight_ids = [fid for (fid,) in fight_q.all()]
     if not fight_ids:
         return []
-    cutoff = pull_cutoffs(db, fight_ids)   # 2nd death or a wipe trigger, whichever came first
-    keep = pull_rules_filter(db, fight_ids, cutoff)
+    counts = mechanic_cutoff(db, fight_ids)   # 2nd death or a wipe trigger, whichever came first
+    keep = pull_rules_filter(db, fight_ids, counts)
 
     # Who played which role in each pull (players swap roles between nights).
     pull_role: dict[tuple, Optional[str]] = {}
@@ -42,7 +42,7 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
                  MechanicEvent.time_ms, MechanicEvent.amount, MechanicEvent.ability_id)
         .filter(MechanicEvent.fight_id.in_(fight_ids)).all()
     ):
-        if t <= cutoff.get(fight_id, float("inf")) and keep(fight_id, mechanic, aid, raider_id, t):
+        if counts(fight_id, raider_id, t) and keep(fight_id, mechanic, aid, raider_id, t):
             times.setdefault((raider_id, mechanic, fight_id), []).append(t)
             damage[(raider_id, mechanic, fight_id)] = damage.get((raider_id, mechanic, fight_id), 0) + (amount or 0)
 
