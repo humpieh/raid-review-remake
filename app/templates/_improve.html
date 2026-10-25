@@ -37,6 +37,99 @@
 {% endif %}
 {%- endmacro %}
 
+{% macro talent(t) -%}
+{% if t %}{% if t.spell_id %}<a href="https://www.wowhead.com/spell={{ t.spell_id }}" target="_blank" rel="noopener">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}
+<span class="text-muted small">— {{ t.takers }} of {{ t.of }} top players</span>{% else %}<span class="text-muted">—</span>{% endif %}
+{%- endmacro %}
+{% macro share(n) -%}
+<span class="rr-bar rr-bar-share"><span style="width:{{ (100 * n / (b.n_refs or 1))|round(1) }}%"></span></span><span class="small">{{ n }} of {{ b.n_refs }}</span>
+{%- endmacro %}
+{% set tree_names = {'class': 'Class', 'spec': 'Spec', 'hero': 'Hero', '?': 'Other'} %}
+<h3 class="rr-subtitle">Your build vs top players</h3>
+<div class="rr-card p-3 mb-4 improve-build" data-ui="improve-build">
+  <section data-ui="improve-talents-block">
+    <div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
+      <div class="fw-semibold">Talents</div>
+      {% if b.hero.mine %}
+      {% set hero_n = (b.hero.counts|selectattr(0, 'equalto', b.hero.mine)|map(attribute=1)|first) or 0 %}
+      <span class="badge bg-secondary" data-ui="improve-hero" title="{% for name, n in b.hero.counts %}{{ name }}: {{ n }} of {{ b.n_refs }}{{ '; ' if not loop.last }}{% endfor %}">
+        Hero: {{ b.hero.mine }} — {{ hero_n }} of {{ b.n_refs }} top players</span>
+      {% for name, n in b.hero.counts if name != b.hero.mine %}<span class="text-muted small">{{ name }}: {{ n }} of {{ b.n_refs }}</span>{% endfor %}
+      {% endif %}
+    </div>
+    {% if b.swaps is defined %}
+    {% if b.swaps %}
+    <div class="table-responsive mb-1" data-ui="improve-talents">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th style="width:6rem">Tree</th>
+                   <th title="Taken by at least 60% of the top players (hero talents: of those on your hero tree)">Most top players take — you don't</th>
+                   <th title="Taken by at most 40% of the top players">You take instead</th></tr></thead>
+        <tbody>
+        {% for tree in b.swaps %}
+        {% for row in tree.rows %}
+        <tr>
+          <td class="text-muted small">{% if loop.first %}{{ tree_names[tree.tree] }}{% endif %}</td>
+          <td>{{ talent(row.common) }}</td>
+          <td>{{ talent(row.yours) }}{% if row.choice %} <span class="badge bg-secondary ms-1" title="The same choice node: you picked the other side">other side of this choice</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        {% for f in tree.fewer %}
+        <tr>
+          <td class="text-muted small">{% if loop.first and not tree.rows %}{{ tree_names[tree.tree] }}{% endif %}</td>
+          <td>{{ talent(f) }} <span class="text-muted small">at {{ f.usual_points }} points</span></td>
+          <td>{{ f.name }} at {{ f.mine }} point{{ 's' if f.mine != 1 }}</td>
+        </tr>
+        {% endfor %}
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<div class="rr-empty mb-1">You take what most top players take.</div>{% endif %}
+    <div class="rr-hint">{{ b.talents_same }} other talents match most top players. Left: taken by at least 60% of them; right: your
+      talents that at most 40% of them take. Same row with "other side of this choice": one choice node, picked the other way;
+      otherwise there's no 1:1 swap — the right column is where those points went instead. Talents the top players are split on aren't listed.</div>
+    {% else %}<div class="rr-empty">Press Update to see the talent comparison.</div>{% endif %}
+  </section>
+
+  <div class="row g-4 mt-0 improve-build-split">
+    <section class="col-lg-6" data-ui="improve-effects-block">
+      <div class="fw-semibold mb-2">Embellishments &amp; gear effects</div>
+      {% if b.effects %}
+      <div class="table-responsive mb-1" data-ui="improve-effects">
+        <table class="table table-sm align-middle mb-0">
+          <thead><tr><th>Effect</th><th>Top players</th><th class="text-center" style="width:4rem">You</th></tr></thead>
+          <tbody>
+          {% for e in b.effects[:10] %}
+          <tr><td>{{ e.key }}</td><td class="text-nowrap">{{ share(e.n) }}</td>
+              <td class="text-center">{% if e.mine %}<span class="text-success fw-semibold">✓</span>{% else %}<span class="text-muted">—</span>{% endif %}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}<div class="rr-empty">No embellishments or gear effects found.</div>{% endif %}
+    </section>
+
+    <section class="col-lg-6" data-ui="improve-stats-block">
+      <div class="fw-semibold mb-2">Secondary stats</div>
+      {% if b.stats %}
+      <div class="table-responsive mb-1" data-ui="improve-stats">
+        <table class="table table-sm align-middle mb-0">
+          <thead><tr><th>Stat</th><th class="text-end">You</th><th class="text-end" title="Middle half of the top players (25th–75th percentile)">Top players</th></tr></thead>
+          <tbody>
+          {% for s in b.stats %}
+          <tr><td>{{ s.stat }}</td>
+              <td class="text-end">{% if s.outside %}<span class="badge bg-warning">{{ '%.0f'|format(s.mine) }}%</span>{% else %}{{ '%.0f'|format(s.mine) }}%{% endif %}</td>
+              <td class="text-end text-muted">{{ '%.0f'|format(s.low) }}–{{ '%.0f'|format(s.high) }}%</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="rr-hint">Share of crit + haste + mastery + versatility. Highlighted: outside the top players' middle half.</div>
+      {% else %}<div class="rr-empty">Not enough stat data.</div>{% endif %}
+    </section>
+  </div>
+</div>
+
 {% if r.rotation is defined and r.rotation %}
 <h3 class="rr-subtitle">How you play vs top players</h3>
 {% if r.rotation.cooldowns %}
@@ -178,95 +271,6 @@
 {% elif r.rotation is not defined %}
 <div class="rr-empty mb-4">Press Update to compare how they play (rotation, uptime, cooldowns, energy).</div>
 {% endif %}
-
-{% macro talent(t) -%}
-{% if t %}{% if t.spell_id %}<a href="https://www.wowhead.com/spell={{ t.spell_id }}" target="_blank" rel="noopener">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}
-<span class="text-muted small">— {{ t.takers }} of {{ t.of }} top players</span>{% else %}<span class="text-muted">—</span>{% endif %}
-{%- endmacro %}
-<h3 class="rr-subtitle">Talent choices vs top players</h3>
-{% if b.swaps is defined %}
-{% if b.swaps %}
-<div class="table-responsive mb-2" data-ui="improve-talents">
-  <table class="table table-sm align-middle mb-0">
-    <thead><tr><th style="width:8rem">Tree</th>
-               <th title="Taken by at least 60% of the top players (hero talents: of those on your hero tree)">Most top players take — you don't</th>
-               <th title="Taken by at most 40% of the top players">You take instead</th></tr></thead>
-    <tbody>
-    {% for tree in b.swaps %}
-    {% for row in tree.rows %}
-    <tr>
-      <td class="text-muted small">{% if loop.first %}{{ {'class': 'Class', 'spec': 'Spec', 'hero': 'Hero', '?': 'Other'}[tree.tree] }}{% endif %}</td>
-      <td>{{ talent(row.common) }}</td>
-      <td>{{ talent(row.yours) }}{% if row.choice %} <span class="badge bg-secondary ms-1" title="The same choice node: you picked the other side">other side of this choice</span>{% endif %}</td>
-    </tr>
-    {% endfor %}
-    {% for f in tree.fewer %}
-    <tr>
-      <td class="text-muted small">{% if loop.first and not tree.rows %}{{ {'class': 'Class', 'spec': 'Spec', 'hero': 'Hero', '?': 'Other'}[tree.tree] }}{% endif %}</td>
-      <td>{{ talent(f) }} <span class="text-muted small">at {{ f.usual_points }} points</span></td>
-      <td>{{ f.name }} at {{ f.mine }} point{{ 's' if f.mine != 1 }}</td>
-    </tr>
-    {% endfor %}
-    {% endfor %}
-    </tbody>
-  </table>
-</div>
-{% else %}<div class="rr-empty">You take what most top players take.</div>{% endif %}
-<div class="rr-hint mb-4">{{ b.talents_same }} other talents match most top players. Left: taken by at least 60% of them; right: your
-  talents that at most 40% of them take. Same row with "other side of this choice": one choice node, picked the other way;
-  otherwise there's no 1:1 swap — the right column is where those points went instead. Talents the top players are split on aren't listed.</div>
-{% else %}<div class="rr-empty mb-4">Press Update to see the talent comparison.</div>{% endif %}
-
-<div class="row g-3">
-  <div class="col-lg-6">
-    <h3 class="rr-subtitle">Hero tree</h3>
-    <div class="table-responsive" data-ui="improve-hero">
-      <table class="table table-sm align-middle mb-0">
-        <thead><tr><th>Hero tree</th><th class="text-center">Top players</th><th class="text-center">Them</th></tr></thead>
-        <tbody>
-        {% for name, n in b.hero.counts %}
-        <tr><td>{{ name }}</td><td class="text-center">{{ n }} of {{ b.n_refs }}</td><td class="text-center">{{ '✓' if name == b.hero.mine }}</td></tr>
-        {% endfor %}
-        {% if b.hero.mine and b.hero.mine not in b.hero.counts|map('first')|list %}
-        <tr><td>{{ b.hero.mine }}</td><td class="text-center">0 of {{ b.n_refs }}</td><td class="text-center">✓</td></tr>
-        {% endif %}
-        </tbody>
-      </table>
-    </div>
-
-  </div>
-
-  <div class="col-lg-6">
-    <h3 class="rr-subtitle">Embellishments &amp; gear effects</h3>
-    <div class="table-responsive" data-ui="improve-effects">
-      <table class="table table-sm align-middle mb-0">
-        <thead><tr><th>Effect</th><th class="text-center">Top players</th><th class="text-center">Them</th></tr></thead>
-        <tbody>
-        {% for e in b.effects[:10] %}
-        <tr><td>{{ e.key }}</td><td class="text-center">{{ e.n }} of {{ b.n_refs }}</td><td class="text-center">{{ '✓' if e.mine }}</td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-
-    <h3 class="rr-subtitle mt-4">Secondary stats</h3>
-    {% if b.stats %}
-    <div class="table-responsive" data-ui="improve-stats">
-      <table class="table table-sm align-middle mb-0">
-        <thead><tr><th>Stat</th><th class="text-center">Them</th><th class="text-center" title="Middle half of the top players (25th–75th percentile)">Top players</th></tr></thead>
-        <tbody>
-        {% for s in b.stats %}
-        <tr><td>{{ s.stat }}</td>
-            <td class="text-center">{% if s.outside %}<span class="badge bg-warning">{{ '%.0f'|format(s.mine) }}%</span>{% else %}{{ '%.0f'|format(s.mine) }}%{% endif %}</td>
-            <td class="text-center">{{ '%.0f'|format(s.low) }}–{{ '%.0f'|format(s.high) }}%</td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    <div class="rr-hint mt-2">Share of crit + haste + mastery + versatility. Highlighted: outside the top players' middle half.</div>
-    {% else %}<div class="rr-empty">Not enough stat data.</div>{% endif %}
-  </div>
-</div>
 
 <h3 class="rr-subtitle mt-4">Clean-play check on the top players</h3>
 <div class="rr-hint mb-2" data-ui="improve-clean">

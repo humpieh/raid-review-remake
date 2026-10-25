@@ -245,6 +245,12 @@ th.sortable:hover { color: var(--rr-text); }
 .rr-bar { display: inline-block; width: 70%; height: 8px; border-radius: 999px; background: rgba(77, 64, 0, 0.08);
   vertical-align: middle; margin-right: 6px; overflow: hidden; }
 .rr-bar > span { display: block; height: 100%; background: var(--rr-danger); opacity: 0.75; }
+.rr-bar.rr-bar-share { width: 4.5rem; }
+.rr-bar.rr-bar-share > span { background: var(--rr-accent); opacity: 0.6; }
+
+/* ---------- Improve tab: build card ---------- */
+.improve-build .table-responsive { box-shadow: none; }
+.improve-build-split { border-top: 1px solid var(--rr-border); margin-top: 6px !important; }
 
 /* ---------- Polish ---------- */
 h1, h2, h3, .rr-page-title, .rr-section-title, .rr-brand-name, .rr-stat-value {
