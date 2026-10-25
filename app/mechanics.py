@@ -39,6 +39,9 @@ class Mechanic:
     # (enemy cast id, (stored ability ids, ...)): events of those abilities from SOAK_BEFORE_MS
     # before to SOAK_AFTER_MS after that cast are the planned soak, not a mistake.
     soak: tuple = ()
+    # (other mechanic key, stored ability id): a player's events of this mechanic from such an event of
+    # theirs to HIT_MERGE_MS after belong to that mechanic, not this one (one mistake, one column).
+    counted_in: tuple = ()
 
 
 BOSS_MECHANICS: dict[str, list[Mechanic]] = {
@@ -80,8 +83,10 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
                  (("damage", 1277101),)),
     ],
     "Ula'tek": [
-        Mechanic("caustic-waves", "Caustic Waves", "Hit by Caustic Waves",
-                 (("damage", 1292403),)),
+        # Owner's rule (2026-10-25): a wave that hatches your egg counts only under the egg column, so
+        # Caustic Waves skips the hit (its events 0-3 s after) while you carry an egg.
+        Mechanic("caustic-waves", "Caustic Waves", "Hit by Caustic Waves (not while carrying an egg: that's an egg hatched)",
+                 (("damage", 1292403),), counted_in=("egg-hatched", 1292403)),
         # Blightscale Wretch's Fester Burst: an impact on everyone, then 12 s of ticks on players
         # more than 10 yd from the Wretch. Only the ticks count (positions confirmed: tick-takers
         # stood ~28 yd away, everyone else ~8 yd); 12 ticks merge into one hit per burst.
@@ -246,7 +251,8 @@ SOAK_AFTER_MS = 500
 
 def pull_rules_filter(db, fight_ids, counts):
     """keep(fight_id, mechanic, ability_id, raider_id, time_ms) -> bool, for the per-pull rules:
-    `soak` events (around the boss's soak cast) never count; for `first_players` only the first
+    `soak` events (around the boss's soak cast) never count; `counted_in` events next to the other
+    mechanic's event don't count here; for `first_players` only the first
     n players per pull hit by that ability count (anyone's events before the 2nd death, soaks
     left out, decide who was first), each within HIT_MERGE_MS of their own first hit.
     `counts` is mechanic_cutoff's (fight_id, raider_id, time_ms) -> bool."""
@@ -278,8 +284,22 @@ def pull_rules_filter(db, fight_ids, counts):
             for raider_id, t in list(by_raider.items())[:limits[(key, aid)]]:
                 allowed[(fight_id, key, aid, raider_id)] = t + HIT_MERGE_MS
 
+    moved = {m.key: m.counted_in for ms in BOSS_MECHANICS.values() for m in ms if m.counted_in}
+    taken: dict[tuple, list[int]] = {}   # (fight, mechanic, raider) -> start times of hits that belong elsewhere
+    if moved and fight_ids:
+        for other_key, other_aid in set(moved.values()):
+            for fight_id, raider_id, t in (
+                db.query(MechanicEvent.fight_id, MechanicEvent.raider_id, MechanicEvent.time_ms)
+                .filter(MechanicEvent.fight_id.in_(fight_ids), MechanicEvent.mechanic == other_key,
+                        MechanicEvent.ability_id == other_aid)
+            ):
+                for key in (k for k, src in moved.items() if src == (other_key, other_aid)):
+                    taken.setdefault((fight_id, key, raider_id), []).append(t)
+
     def keep(fight_id, key, aid, raider_id, t) -> bool:
         if in_soak(fight_id, key, aid, t):
+            return False
+        if any(s <= t <= s + HIT_MERGE_MS for s in taken.get((fight_id, key, raider_id), ())):
             return False
         if (key, aid) not in limits:
             return True
