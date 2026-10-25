@@ -170,7 +170,7 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
   picked the other way shares one row. Their build = their latest pull on that boss. The talent table puts, per tree, the common picks
   they skip (≥ 60% of the top players) next to what they take instead (≤ 40%); the two sides of one choice node share a row.
   - *Runs only on request:* picking a boss with no saved analysis, or Update. Never on a timer or from imports. One at a time
-    (`ImproveQueue`), ≤ 2 WCL requests in flight, waits while an import runs. The tab polls every 2 s only while one is running.
+    (`ImproveQueue`), ≤ 4 WCL requests in flight, waits while an import runs. The tab polls every 2 s only while one is running.
   - *Cost:* a new reference group ~225 WCL points (rankings pages, each candidate's details and clean-play check), reused for
     7 days by every raider of that spec; a run on an existing group is ~2 points. Stored: one row per reference group (~40 KB) and one per
     raider + boss (`improve_references`, `improve_analyses`) — summaries only, no raw events.
