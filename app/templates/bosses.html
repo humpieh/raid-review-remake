@@ -122,12 +122,12 @@
         <h3 class="rr-subtitle">Lost before the 2nd death — {{ s.lost_triggers|join(', ') }}</h3>
         <div class="table-responsive">
           <table class="table table-sm align-middle">
-            <thead><tr><th>Caused by</th><th class="text-center" title="Pulls this player's mistake lost (only causes verified in the log). Eggs that collided count for both carriers.">Pulls lost</th></tr></thead>
+            <thead><tr><th>Caused by</th><th class="text-center" title="Pulls this player's mistake lost: causes verified in the log, plus blames you added by hand. Eggs that collided count for both carriers.">Pulls lost</th></tr></thead>
             <tbody>
             {% for b in s.lost_by %}
             <tr>
               <td>{{ ui.player(b.raider.id, b.raider.name, b.raider.class_name) }}</td>
-              <td class="text-center">{{ b.count }}</td>
+              <td class="text-center text-nowrap">{{ b.count }}{% if b.by_hand %} <span class="text-muted small">({{ b.by_hand }} by hand)</span>{% endif %}</td>
             </tr>
             {% endfor %}
             {% for cause, n in s.lost_no_player %}
@@ -139,18 +139,20 @@
             </tbody>
           </table>
         </div>
-        <details class="small">
+        <details class="small" data-ui="lost-pulls-list" open>
           <summary class="text-muted">Every pull ({{ s.lost_pulls|length }})</summary>
           <table class="table table-sm align-middle mb-0">
-            <thead><tr><th>Night</th><th class="text-center">Pull</th><th class="text-end">Lost at</th><th>Caused by</th></tr></thead>
+            <thead><tr><th>Night</th><th class="text-center">Pull</th><th class="text-end">Lost at</th><th>Caused by</th><th></th></tr></thead>
             <tbody>
-            {% for l in s.lost_pulls %}
-            <tr>
+            {% for l in s.lost_pulls|reverse %}
+            <tr data-fight="{{ l.fight_id }}">
               <td class="text-muted text-nowrap">{{ l.night }}</td>
               <td class="text-center">{{ l.pull }}</td>
               <td class="text-end font-monospace">{{ l.at }}</td>
-              <td>{% for r in l.raiders %}{{ ui.player(r.id, r.name, r.class_name)|trim }}{{ ', ' if not loop.last }}{% endfor %}
-                  <span class="text-muted">{% if l.raiders %}— {{ l.cause }}{% elif l.cause %}{{ l.cause[:1]|upper ~ l.cause[1:] }}{% else %}Cause unknown{% endif %}</span></td>
+              <td>{% for r in l.raiders %}<span class="text-nowrap">{{ ui.player(r.id, r.name, r.class_name)|trim }}{% if r.id in l.by_hand %}<span class="badge rr-by-hand ms-1" title="Blamed by hand{{ ': ' ~ l.by_hand[r.id] if l.by_hand[r.id] }}">by hand</span><button type="button" class="btn btn-link btn-sm p-0 ms-1 text-muted js-unblame" data-raider="{{ r.id }}" title="Remove this blame">×</button>{% endif %}</span>{{ ', ' if not loop.last }}{% endfor %}
+                  <span class="text-muted">{% if l.raiders %}— {{ l.cause or 'cause unknown' }}{% elif l.cause %}{{ l.cause[:1]|upper ~ l.cause[1:] }}{% else %}Cause unknown{% endif %}</span>
+                  {% set notes = l.by_hand.values()|select|unique|list %}{% if notes %}<div class="text-muted fst-italic">Your note: {{ notes|join('; ') }}</div>{% endif %}</td>
+              <td class="text-end"><button type="button" class="btn btn-link btn-sm p-0 text-nowrap js-blame">+ Blame</button></td>
             </tr>
             {% endfor %}
             </tbody>
@@ -191,4 +193,46 @@
 
 {% block scripts %}
 <script src="{{ asset('page-common.js') }}" data-base="/bosses"></script>
+<script>
+// Blame by hand (app/services/manual_blames.py): "+ Blame" opens a row with the pull's players, egg
+// carriers at the moment it was lost first; × removes a blame added by hand.
+(function () {
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); });
+  document.addEventListener('click', async (e) => {
+    const un = e.target.closest('.js-unblame');
+    if (un) {
+      const fight = +un.closest('tr').dataset.fight;
+      await post('/bosses/blame/remove', { fight_id: fight, raider_ids: [+un.dataset.raider] });
+      location.reload();
+      return;
+    }
+    const btn = e.target.closest('.js-blame');
+    if (!btn) return;
+    const row = btn.closest('tr');
+    const open = row.nextElementSibling;
+    if (open && open.classList.contains('rr-blame-form')) { open.remove(); return; }
+    const form = document.createElement('tr');
+    form.className = 'rr-blame-form';
+    form.innerHTML = '<td colspan="5"><span class="spinner-border spinner-border-sm me-2"></span>Loading players…</td>';
+    row.after(form);
+    const data = await (await fetch('/bosses/blame/candidates?fight_id=' + row.dataset.fight)).json();
+    const box = (p) => `<label class="form-check form-check-inline m-0 me-3"><input class="form-check-input" type="checkbox" value="${p.id}"
+        ${p.blamed ? 'checked disabled' : ''}> ${esc(p.name)}</label>`;
+    const carriers = data.players.filter((p) => p.carrier), others = data.players.filter((p) => !p.carrier);
+    form.innerHTML = `<td colspan="5" class="py-2">
+      ${carriers.length ? `<div class="mb-1"><span class="text-muted me-2">Carrying an egg:</span>${carriers.map(box).join('')}</div>` : ''}
+      <details class="mb-2"${carriers.length ? '' : ' open'}><summary class="text-muted">${carriers.length ? 'Everyone else' : 'Players in this pull'}</summary>${others.map(box).join('')}</details>
+      <div class="d-flex gap-2"><input type="text" class="form-control form-control-sm" maxlength="200" placeholder="Note (optional), e.g. Wild Charge into Mojo">
+      <button type="button" class="btn btn-sm btn-primary text-nowrap js-blame-save">Blame</button></div></td>`;
+    form.querySelector('.js-blame-save').addEventListener('click', async () => {
+      const ids = [...form.querySelectorAll('input[type=checkbox]:checked:not(:disabled)')].map((c) => +c.value);
+      if (!ids.length) return;
+      await post('/bosses/blame', { fight_id: +row.dataset.fight, raider_ids: ids, note: form.querySelector('input[type=text]').value });
+      location.reload();
+    });
+  });
+})();
+</script>
 {% endblock %}

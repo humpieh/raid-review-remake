@@ -27,6 +27,7 @@ from app.models import (
     WipeBlame,
 )
 from app.services import wcl_auth
+from app.services.manual_blames import sync_manual_blames
 from app.services.wcl import WCLClient
 from app.services.wcl_cache import WCLCache
 from app.config import DATA_DIR, settings
@@ -828,6 +829,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
 def ingest_report(report_url: str, db: Session, force: bool = False, update: bool = False) -> Report:
     """Ingest a report (or, with update, only its new pulls) and make its tier the current one."""
     report = run_ingestion(report_url, db, force=force, update=update)
+    sync_manual_blames(db, report.wcl_code)   # blames added by hand survive a re-import
     db.query(Tier).update({"is_current": False})
     db.query(Tier).filter(Tier.id == report.tier_id).update({"is_current": True})
     db.commit()

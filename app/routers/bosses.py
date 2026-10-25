@@ -1,11 +1,13 @@
 """Bosses page: progression (boss % per pull over time) and wipe analysis (what kills
 the raid first, who dies first, where pulls end)."""
 import json
+import logging
 from collections import Counter, defaultdict
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -13,8 +15,10 @@ from app.database import get_db
 from app.dependencies import pop_flash
 from app.mechanics import WIPE_TRIGGERS, boss_order_key
 from app.models import Death, EncounterPhase, Fight, FightPlayer, Raider, Report, Tier, WipeBlame
+from app.services.manual_blames import add_blames, remove_blame
 from app.templating import templates
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 CHART_W, CHART_H, PAD_L, PAD_R, PAD_T, PAD_B = 900, 230, 44, 12, 14, 30
@@ -67,17 +71,22 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
     # Pulls lost to a wipe trigger before their 2nd death (WIPE_TRIGGERS in app/mechanics.py).
     triggers = {t.key: t for t in WIPE_TRIGGERS.get(boss, [])}
     blamed: dict[int, list] = defaultdict(list)
-    for fid, r in (db.query(WipeBlame.fight_id, Raider).join(Raider, Raider.id == WipeBlame.raider_id)
-                   .filter(WipeBlame.fight_id.in_([f.id for f in fights])).order_by(Raider.name)):
+    by_hand: dict[tuple, Optional[str]] = {}   # (fight, raider) -> note, for blames added by hand
+    for fid, r, manual, note in (db.query(WipeBlame.fight_id, Raider, WipeBlame.manual, WipeBlame.note)
+                                 .join(Raider, Raider.id == WipeBlame.raider_id)
+                                 .filter(WipeBlame.fight_id.in_([f.id for f in fights])).order_by(Raider.name)):
         blamed[fid].append(r)
+        if manual:
+            by_hand[(fid, r.id)] = note or ""
 
     def lost_info(f, date):
         if not f.lost_at_ms:
             return None
         sec = max(0, (f.lost_at_ms - (f.start_time_ms or 0)) // 1000)
         t = triggers.get(f.lost_to)
-        return {"night": str(date.date()) if date else "", "pull": f.pull_number, "at": f"{sec // 60}:{sec % 60:02d}",
-                "trigger": t.label if t else f.lost_to, "raiders": blamed.get(f.id, []),
+        return {"fight_id": f.id, "night": str(date.date()) if date else "", "pull": f.pull_number,
+                "at": f"{sec // 60}:{sec % 60:02d}", "trigger": t.label if t else f.lost_to, "raiders": blamed.get(f.id, []),
+                "by_hand": {rid: note for (fid, rid), note in by_hand.items() if fid == f.id},
                 "cause": (t.causes.get(f.lost_cause) if t else None) or f.lost_cause}
 
     pulls = [{"night": str(date.date()) if date else "", "pull": f.pull_number, "kill": f.is_kill,
@@ -88,6 +97,7 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
     lost_players = {r.id: r for l in lost_pulls for r in l["raiders"]}
     lost_by = Counter(r.id for l in lost_pulls for r in l["raiders"])
     lost_no_player = Counter(l["cause"] for l in lost_pulls if not l["raiders"])   # None = cause unknown
+    lost_by_hand = Counter(rid for l in lost_pulls for rid in l["by_hand"])
     kills = [p for p in pulls if p["kill"]]
     wipes = [f for f in fights if not f.is_kill]
     best = min((p["pct"] for p in pulls if p["pct"] is not None), default=None)
@@ -143,7 +153,7 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
         "deaths_by_phase": [(name_of(pid), deaths_by_phase.get(name_of(pid), 0)) for pid in phase_order],
         "lost_pulls": lost_pulls,
         "lost_triggers": sorted({l["trigger"] for l in lost_pulls}),
-        "lost_by": [{"raider": lost_players[rid], "count": c} for rid, c in lost_by.most_common()],
+        "lost_by": [{"raider": lost_players[rid], "count": c, "by_hand": lost_by_hand.get(rid, 0)} for rid, c in lost_by.most_common()],
         "lost_no_player": sorted(lost_no_player.items(), key=lambda x: (x[0] is None, -x[1])),
     }
 
@@ -181,3 +191,72 @@ def bosses_page(
         "selected_boss": selected_boss,
         "sections": [s for s in sections if s],
     })
+
+
+# --- Blame by hand (owner, 2026-10-25): for pulls lost to a wipe trigger whose cause the log can't prove. ---
+
+EGG_LEFT_MS = 2_000   # a carrier whose egg ended this shortly before the loss still counts as a carrier
+
+
+@router.get("/bosses/blame/candidates")
+def blame_candidates(fight_id: int, db: Session = Depends(get_db)):
+    """Players in the pull, egg carriers at the moment it was lost first (the log's player list, ~2 WCL
+    points, + the debuff events, cached since the import; carriers left out if WCL can't be reached)."""
+    fight = db.get(Fight, fight_id)
+    if not fight or fight.lost_at_ms is None:
+        raise HTTPException(404, "Not a pull lost to a wipe trigger.")
+    players = (db.query(Raider).join(FightPlayer, FightPlayer.raider_id == Raider.id)
+               .filter(FightPlayer.fight_id == fight_id).order_by(Raider.name).all())
+    carriers = set()
+    debuff = next((t.carrier_debuff for t in WIPE_TRIGGERS.get(fight.boss_name, []) if t.carrier_debuff), 0)
+    if debuff:
+        try:
+            from app.config import DATA_DIR, settings
+            from app.services import wcl_auth
+            from app.services.wcl import WCLClient
+            from app.services.wcl_cache import WCLCache
+            wcl = WCLClient(settings.wcl_client_id, settings.wcl_client_secret, user_token=wcl_auth.get_user_token(),
+                            cache=WCLCache(DATA_DIR / "wcl_cache.db"))
+            code = db.get(Report, fight.report_id).wcl_code
+            held: dict[int, list] = {}
+            for e in sorted(wcl.fetch_debuff_events(code, [fight.wcl_fight_id], [debuff]), key=lambda e: e["timestamp"]):
+                if e.get("type") == "applydebuff":
+                    held.setdefault(e["targetID"], []).append([e["timestamp"], None])
+                elif e.get("type") == "removedebuff" and held.get(e["targetID"]):
+                    held[e["targetID"]][-1][1] = e["timestamp"]
+            t = fight.lost_at_ms
+            ids = {a for a, spans in held.items()
+                   if any(s <= t and (r is None or r >= t - EGG_LEFT_MS) for s, r in spans)}
+            names = {a["id"]: a["name"] for a in wcl.fetch_report(code)["reportData"]["report"]["masterData"]["actors"]}
+            carriers = {names.get(a) for a in ids}
+        except Exception:   # offline / signed out: just the plain list
+            logger.warning("Blame candidates: no carriers for fight %s", fight_id, exc_info=True)
+            carriers = set()
+    blamed = {rid for (rid,) in db.query(WipeBlame.raider_id).filter(WipeBlame.fight_id == fight_id)}
+    return {"players": sorted(({"id": r.id, "name": r.name, "class_name": r.class_name, "carrier": r.name in carriers,
+                                "blamed": r.id in blamed} for r in players), key=lambda p: (not p["carrier"], p["name"]))}
+
+
+class BlameRequest(BaseModel):
+    fight_id: int
+    raider_ids: list[int] = []
+    note: str = ""
+
+
+@router.post("/bosses/blame")
+def blame_add(body: BlameRequest, db: Session = Depends(get_db)):
+    try:
+        add_blames(db, body.fight_id, body.raider_ids, body.note)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@router.post("/bosses/blame/remove")
+def blame_remove(body: BlameRequest, db: Session = Depends(get_db)):
+    try:
+        for rid in body.raider_ids:
+            remove_blame(db, body.fight_id, rid)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}

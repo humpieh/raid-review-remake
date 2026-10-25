@@ -190,14 +190,32 @@ class MechanicEvent(Base):
 
 class WipeBlame(Base):
     """A player whose verified mistake lost a pull to a wipe trigger (Fight.lost_to) — e.g. the carrier
-    whose egg Caustic Waves hatched, or both carriers of eggs that collided."""
+    whose egg Caustic Waves hatched, or both carriers of eggs that collided. `manual`: put there by the
+    owner (a copy of a ManualBlame, see app/services/manual_blames.py)."""
     __tablename__ = "wipe_blames"
 
     id = Column(Integer, primary_key=True)
     fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False, index=True)
     raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
+    manual = Column(Boolean, nullable=False, default=False)
+    note = Column(String(200), nullable=True)
 
     __table_args__ = (UniqueConstraint("fight_id", "raider_id", name="uq_wipe_blame"),)
+
+
+class ManualBlame(Base):
+    """A blame the owner added by hand on the Bosses page, keyed by log and pull (not by row ids), so it
+    survives a re-import; copied into wipe_blames after every import."""
+    __tablename__ = "manual_blames"
+
+    id = Column(Integer, primary_key=True)
+    report_code = Column(String(32), nullable=False)
+    wcl_fight_id = Column(Integer, nullable=False)
+    raider_name = Column(String(100), nullable=False)
+    note = Column(String(200), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (UniqueConstraint("report_code", "wcl_fight_id", "raider_name", name="uq_manual_blame"),)
 
 
 class ImproveReference(Base):

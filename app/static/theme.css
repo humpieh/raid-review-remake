@@ -101,6 +101,7 @@ body {
   background: rgba(209, 56, 61, 0.14);
 }
 .rr-live[hidden] { display: none; }
+.rr-by-hand { background: rgba(120, 110, 90, 0.16); color: var(--rr-text); font-weight: 600; font-size: 0.65rem; }
 .rr-live::before {
   content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--rr-danger);
   animation: rr-pulse 1.6s ease-in-out infinite;
