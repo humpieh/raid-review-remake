@@ -1,7 +1,8 @@
 """Audit stored deaths against Warcraft Logs' own Deaths events (ground truth).
 
 For every pull: expected = first 2 *different* players to die per WCL dataType=Deaths
-(plus Spirit of Redemption procs, which WCL doesn't log as deaths), stored = deaths table.
+(plus Spirit of Redemption procs before the 2nd, which WCL doesn't log as deaths and which don't count
+toward the 2), stored = deaths table.
 Should print pulls_ok == pulls. Run with the app's data folder (no args).
 
     .venv\\Scripts\\python.exe scripts\\dev\\death_audit.py
@@ -29,20 +30,21 @@ for rid, code, title in db.execute("select id, wcl_code, title from reports orde
         deaths = dict(zip(fids, pool.map(lambda f: wcl.fetch_all_deaths(code, [f]), fids)))
         sor = dict(zip(fids, pool.map(lambda f: wcl.fetch_buff_applications(code, [f], [SPIRIT_OF_REDEMPTION_BUFF_ID]), fids)))
     for fight_id, wfid, boss, pull in fights:
-        evs = [(e["timestamp"], e["targetID"]) for e in deaths[wfid]]
+        evs = [(e["timestamp"], e["targetID"], False) for e in deaths[wfid]]
         for p in sor[wfid]:   # SoR proc = death; drop the angel's later death
-            evs = [(t, x) for t, x in evs if not (x == p["targetID"] and 0 <= t - p["timestamp"] <= 20_000)]
-            evs.append((p["timestamp"], p["targetID"]))
-        expected, seen = [], set()
+            evs = [(t, x, s) for t, x, s in evs if not (x == p["targetID"] and 0 <= t - p["timestamp"] <= 20_000)]
+            evs.append((p["timestamp"], p["targetID"], True))
+        expected, seen, n = [], set(), 0
         # Sort by time only: same-millisecond deaths keep WCL's order, like the ingestion does.
-        for t, x in sorted((e for e in evs if actors.get(e[1], {}).get("type") == "Player"), key=lambda e: e[0]):
+        for t, x, is_sor in sorted((e for e in evs if actors.get(e[1], {}).get("type") == "Player"), key=lambda e: e[0]):
             if actors[x]["name"] not in seen:
                 seen.add(actors[x]["name"])
                 expected.append((actors[x]["name"], t))
-            if len(expected) == 2:
+                n += not is_sor
+            if n == 2:
                 break
         stored = db.execute("""select r.name, d.time_ms from deaths d join raiders r on r.id=d.raider_id
-                               where d.fight_id=? order by d.death_order""", (fight_id,)).fetchall()
+                               where d.fight_id=? order by d.time_ms""", (fight_id,)).fetchall()
         summary["pulls"] += 1
         ok = [n for n, _ in expected] == [n for n, _ in stored] and all(
             abs(a[1] - b[1]) <= TOL_MS for a, b in zip(expected, stored))

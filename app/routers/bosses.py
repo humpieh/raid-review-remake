@@ -124,14 +124,19 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
     first_by_player = Counter()
     deaths_by_phase = Counter()
     players = {}
+    # "Killed by" = each wipe's first death (a Spirit of Redemption, death_order 0, can be it).
+    first_of_pull = {}
+    for d, _ in sorted(deaths, key=lambda dr: (dr[0].time_ms, dr[0].death_order)):
+        first_of_pull.setdefault(d.fight_id, d.id)
+    first_ids = set(first_of_pull.values())
     for d, r in deaths:
         f = wipe_ids[d.fight_id]
         deaths_by_phase[name_of(phase_at(json.loads(f.phase_starts or "[]"), d.time_ms))] += 1
-        # "Who dies first" = one of the first two deaths (the pull counts as lost from the 2nd),
-        # same as the death counts everywhere else.
+        # "Who dies first" = one of the first two deaths (the pull counts as lost from the 2nd) plus any
+        # Spirit of Redemption before it, same as the death counts everywhere else.
         first_by_player[r.id] += 1
         players[r.id] = r
-        if d.death_order == 1:
+        if d.id in first_ids:
             first_by_ability[(d.ability_name or "Unknown", d.ability_id)] += 1
     wipe_pulls_played = dict(db.query(FightPlayer.raider_id, func.count(FightPlayer.id))
                              .filter(FightPlayer.fight_id.in_(wipe_ids)).group_by(FightPlayer.raider_id).all()) if wipe_ids else {}

@@ -110,7 +110,7 @@ class Death(Base):
     fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False, index=True)
     raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
     report_code = Column(String(50), nullable=False)    # denormalised for deep-link building
-    death_order = Column(Integer, nullable=False)        # 1 or 2 within the pull
+    death_order = Column(Integer, nullable=False)        # 1 or 2 within the pull; 0 = Spirit of Redemption (not toward the 2)
     time_ms = Column(BigInteger, nullable=False)         # ms since report start (for deep link)
     ability_name = Column(String(200), nullable=True)
     ability_id = Column(Integer, nullable=True)

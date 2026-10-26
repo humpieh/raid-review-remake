@@ -47,19 +47,33 @@ def test_survived_overkill_is_not_a_death(db):
 
 def test_spirit_of_redemption_counts_as_a_death_when_it_procs(db):
     # Healbot (2) procs Spirit of Redemption at 30s: no WCL death at all.
-    # Moredps (4) dies normally at 40s -> Healbot is the 1st death, Moredps the 2nd.
+    # Moredps (4) dies normally at 40s -> Healbot's death is stored but doesn't count toward the 2
+    # that lose the pull (death_order 0, owner 2026-10-26): Moredps is the 1st.
     deaths = _ingest(db, deaths=[_death(1, 4, 40_000)],
                      overkill=[{"fight": 1, "targetID": 2, "timestamp": 30_000, "abilityGameID": 555}],
                      sor=[{"fight": 1, "targetID": 2, "timestamp": 30_000, "type": "applybuff", "abilityGameID": 27827}])
-    assert deaths[("Healbot", 1)].time_ms == 30_000 and deaths[("Healbot", 1)].ability_id == 555
-    assert deaths[("Moredps", 2)].time_ms == 40_000
+    assert deaths[("Healbot", 0)].time_ms == 30_000 and deaths[("Healbot", 0)].ability_id == 555
+    assert deaths[("Moredps", 1)].time_ms == 40_000
+
+
+def test_spirit_of_redemption_does_not_count_toward_the_two_deaths(db):
+    # SoR at 10s, then Tankzilla 20s, Dpsmax 30s (the pull is lost here), Moredps 40s (after: not stored).
+    deaths = _ingest(db, deaths=[_death(1, 1, 20_000), _death(1, 3, 30_000), _death(1, 4, 40_000)], overkill=[],
+                     sor=[{"fight": 1, "targetID": 2, "timestamp": 10_000, "type": "applybuff", "abilityGameID": 27827}])
+    assert sorted(deaths) == [("Dpsmax", 2), ("Healbot", 0), ("Tankzilla", 1)]
+
+
+def test_spirit_of_redemption_after_the_second_death_is_not_stored(db):
+    deaths = _ingest(db, deaths=[_death(1, 1, 20_000), _death(1, 3, 30_000)], overkill=[],
+                     sor=[{"fight": 1, "targetID": 2, "timestamp": 35_000, "type": "applybuff", "abilityGameID": 27827}])
+    assert sorted(deaths) == [("Dpsmax", 2), ("Tankzilla", 1)]
 
 
 def test_spirit_of_redemption_replaces_the_later_angel_death(db):
     # WCL logs the priest's death when the angel ends (15s later) -> one death, at the proc.
     deaths = _ingest(db, deaths=[_death(1, 2, 45_000)], overkill=[],
                      sor=[{"fight": 1, "targetID": 2, "timestamp": 30_000, "type": "applybuff", "abilityGameID": 27827}])
-    assert list(deaths) == [("Healbot", 1)] and deaths[("Healbot", 1)].time_ms == 30_000
+    assert list(deaths) == [("Healbot", 0)] and deaths[("Healbot", 0)].time_ms == 30_000
 
 
 def test_killing_ability_comes_from_nearest_overkill_hit(db):

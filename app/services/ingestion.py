@@ -34,7 +34,7 @@ from app.config import DATA_DIR, settings
 
 logger = logging.getLogger(__name__)
 
-SPIRIT_OF_REDEMPTION_BUFF_ID = 27827   # counted as a death — see step 7
+SPIRIT_OF_REDEMPTION_BUFF_ID = 27827   # counted as a death, but not toward the 2 that lose a pull — see step 7
 # Deaths to these are raid wipes, not mistakes: flagged is_wipe_wipe (left out of death counts).
 WIPE_ABILITY_IDS = {
     1301007,   # Unchecked Rage (Ula'tek) — owner's rule, 2026-10-22
@@ -397,7 +397,8 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     # Spirit of Redemption (Holy Priest): lethal damage turns the priest into an angel
     # instead of dying, and WCL logs no death (or only one when the angel ends).
     # Count it as a death at the moment it procs, replacing any death logged while
-    # the angel was up.
+    # the angel was up. It doesn't count toward the 2 deaths that lose the pull (owner, 2026-10-26):
+    # stored with death_order 0 and left out of the cutoffs.
     sor_procs = sor_job.result()
     if not isinstance(sor_procs, list):   # defensive: e.g. a mocked client in tests
         sor_procs = []
@@ -408,7 +409,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                         if not (d.get("fight") == proc.get("fight") and d.get("targetID") == proc.get("targetID")
                                 and 0 <= d["timestamp"] - proc["timestamp"] <= _ANGEL_MS)]
         death_events.append({"fight": proc.get("fight"), "targetID": proc.get("targetID"),
-                             "timestamp": proc["timestamp"], "type": "death"})
+                             "timestamp": proc["timestamp"], "type": "death", "sor": True})
 
     deaths_per_fight: dict[int, list[dict]] = {}
     for ev in death_events:
@@ -453,12 +454,12 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
             fight_map[fid].is_wipe_wipe = True
             wipe_wipe_keys_per_fight[fid] = clustered
 
-    # Build a cutoff timestamp per fight: the moment the 2nd death occurs.
+    # Build a cutoff timestamp per fight: the moment the 2nd death occurs (Spirit of Redemption left out).
     # Any event (cast or heal) after this point is discarded — the pull is already lost.
     # Fights with fewer than 2 deaths have no cutoff (float('inf')).
     cutoff_per_fight: dict[int, float] = {}
     for fid, evs in deaths_per_fight.items():
-        sorted_ts = sorted(ev["timestamp"] for ev in evs)
+        sorted_ts = sorted(ev["timestamp"] for ev in evs if not ev.get("sor"))
         if len(sorted_ts) >= 2:
             cutoff_per_fight[fid] = sorted_ts[1]
 
@@ -479,7 +480,8 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
             if raider.id in seen_raider_ids:
                 continue
             seen_raider_ids.add(raider.id)
-            order += 1
+            if not ev.get("sor"):
+                order += 1
             raw_id = ev.get("abilityGameID")
             ability_id = raw_id if raw_id else None   # treat 0 / None as unknown
             ability_name = ability_names.get(ability_id) if ability_id else None
@@ -487,7 +489,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 fight_id=fight_map[fid].id,
                 raider_id=raider.id,
                 report_code=code,
-                death_order=order,
+                death_order=0 if ev.get("sor") else order,
                 time_ms=ev["timestamp"],
                 ability_name=ability_name,
                 ability_id=ability_id,

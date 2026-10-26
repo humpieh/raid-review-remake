@@ -5,8 +5,9 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
 **Deaths**
 - *Who/when* comes from WCL `dataType: Deaths`. Never infer deaths from `overkill > 0`
   (35% of pulls were wrong that way). Killing ability = nearest overkill hit (±1.5 s), else last hit.
-- **Spirit of Redemption** (Holy Priest, buff 27827) **counts as a death** when it procs.
-- Only the **first 2 different players** to die per pull are stored. "A pull is lost after 2 deaths."
+- **Spirit of Redemption** (Holy Priest, buff 27827) **counts as a death** when it procs, but **not toward the 2
+  deaths that lose a pull** (owner, 2026-10-26): stored with `death_order` 0, left out of both cutoffs.
+- Only the **first 2 different players** to die per pull are stored (plus any SoR before the 2nd). "A pull is lost after 2 deaths."
 - **Two cutoffs, kept on purpose (owner's call, 2026-10-23):** defensives/pots are dropped after
   the 2nd death *event* (`cutoff_per_fight` in ingestion — a player who dies, gets battle-rezzed
   and dies again sets it); mechanics stop at the 2nd *different* player's death (stored
