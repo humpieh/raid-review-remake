@@ -29,7 +29,8 @@ for boss, ms in BOSS_MECHANICS.items():
         boss_html = re.escape(boss.replace("'", "&#39;"))
         tab = sum(len(re.findall(r'class="mech-hit"', g)) for g in re.findall(
             rf'<tbody class="mech-group" data-boss="{boss_html}"[^>]*>.*?</tbody>\s*</table>', pane, re.S))
-        if tab != r["total"]:
+        cols = sum(n or 0 for n in r["counts"].values())   # the tab lists a two-column hit under both
+        if tab != cols:
             mismatch += 1
-            print("  MISMATCH", r["raider"].name, tab, r["total"])
+            print("  MISMATCH", r["raider"].name, tab, cols)
 print(f"\nraider tab vs page mismatches: {mismatch}")

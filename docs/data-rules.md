@@ -44,8 +44,10 @@ judged **per pull** (`fight_players.role` from WCL playerDetails) — players sw
   first n players hit by an ability count — Ula'tek: first 2 Noxious Splash, first Caustic Waves hatch),
   `soak` (enemy cast id + ability ids: events from 2.5 s before to 0.5 s after that cast are the
   planned soak; cast times stored in `fights.soak_times` — Ula'tek's slam).
-  `counted_in` (owner, 2026-10-25): one mistake, one column. Ula'tek: a Caustic Waves hit while carrying an egg
-  counts only as "egg hatched" (first player per pull), not under Caustic Waves (its events 0-3 s after skipped).
+  `same_as` (owner, 2026-10-26, replaces "one mistake, one column"): Ula'tek: every Caustic Waves hit counts
+  under Caustic Waves, egg or not. One that hatched an egg is also "egg hatched" (first player per pull); a hit in
+  both columns counts **once** in the player's total, damage total, hits/pull and per-night trend. The raider tab
+  lists it under both mechanics.
 - A **hit** = events on a player < 3 s apart merged into one. **Nothing after the pull's
   2nd death** counts. Ticks of a DoT never count as separate hits ("1 hit is 1 hit").
 - Raw events are stored; counting happens at query time — so counting-rule changes need

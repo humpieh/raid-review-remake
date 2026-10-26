@@ -10,7 +10,7 @@ from app.database import get_db
 from app.templating import templates
 from app.dependencies import flash, pop_flash
 from app.mechanics import (BOSS_MECHANICS, boss_order_key, death_ability_ids, find_mechanic, mechanic_cutoff,
-                           pull_rules_filter, hit_clusters)
+                           pull_rules_filter, hit_clusters, same_mistake)
 from app.models import (CastEvent, Death, Fight, FightPlayer, KillParse, MechanicEvent, Raider, RaiderNote, RaiderStatus,
                         Report, Tier, WipeBlame, ImproveAnalysis, ImprovePullStats)
 
@@ -244,9 +244,15 @@ def raider_view(
         for (fight_id, key), evs in groups.items():
             first = evs[0]
             mechanic = find_mechanic(first.boss_name, key)
-            if not mechanic or (pull_role.get(fight_id) or raider.role) in mechanic.exclude_roles:
+            their_role = pull_role.get(fight_id) or raider.role
+            if not mechanic or their_role in mechanic.exclude_roles:
                 continue
+            # `same_as`: a hit also counted in another column shows in both, but totals count it once.
+            other = mechanic.same_as and find_mechanic(first.boss_name, mechanic.same_as[0])
+            others = ([e for e in groups.get((fight_id, other.key), ()) if e.ability_id == mechanic.same_as[1]]
+                      if other and their_role not in other.exclude_roles else [])
             for hit in hit_clusters([(e.time_ms, e) for e in evs]):
+                copies = [e for e in others if same_mistake([t for t, _ in hit], [e.time_ms])]
                 start_ms = hit[0][0]
                 amounts = [e.amount for _, e in hit if e.amount is not None]
                 offset = max(0, (start_ms - (first.start_time_ms or 0)) // 1000)
@@ -265,6 +271,8 @@ def raider_view(
                     "detail": next((e.detail for _, e in hit if e.detail and e.detail.startswith("collided")),
                                    next((e.detail for _, e in hit if e.detail), None)),
                     "link": _deep_link(first.wcl_code, first.wcl_fight_id, start_ms),
+                    # Also in the other column: totals skip the hit and its copy's damage there.
+                    "twice": bool(copies), "copy_damage": sum(e.amount or 0 for e in copies),
                     "_sort": (str(first.report_date or ""), first.start_time_ms or 0, start_ms),
                 })
 
@@ -337,8 +345,8 @@ def raider_view(
         for hit in mechanic_timeline:
             n = hit["date"].strftime("%Y-%m-%d") if hit["date"] else None
             if n in per_night:
-                per_night[n]["hits"] += 1
-                per_night[n]["damage"] += hit["damage"] or 0
+                per_night[n]["hits"] += 0 if hit.get("twice") else 1
+                per_night[n]["damage"] += (hit["damage"] or 0) - hit.get("copy_damage", 0)
         for n in sorted(per_night):
             row = per_night[n]
             row["death_rate"] = row["deaths"] / row["wipes"] if row["wipes"] else None
@@ -371,7 +379,7 @@ def raider_view(
             "death_rate": rate, "raid_rate": raid_rate,
             "tone": "" if rate is None or raid_rate is None else
                     "good" if rate <= raid_rate else "warn" if rate <= raid_rate * 1.5 else "bad",
-            "hits_per_pull": len(mechanic_timeline) / my_pulls if my_pulls else None,
+            "hits_per_pull": sum(not h.get("twice") for h in mechanic_timeline) / my_pulls if my_pulls else None,
             "defs_per_pull": my_defs / my_pulls if my_pulls else None,
         }
 

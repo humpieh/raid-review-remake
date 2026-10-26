@@ -334,9 +334,9 @@ def test_splashes_at_the_soak_cast_dont_count_or_take_a_first_place(db):
     assert rows == {"Alice": 0, "Bob": 0, "Carl": 1, "Dave": 1}
 
 
-def test_a_hit_counted_in_another_column_isnt_counted_twice(db):
-    """Ula'tek: Caustic Waves hatching your egg is an egg mistake only, not also a Caustic Waves hit."""
-    mechs = {"Gnarlroot": [Mechanic("waves", "Waves", "", (("damage", 4),), counted_in=("egg", 4)),
+def test_a_hit_in_two_columns_counts_once_in_the_total(db):
+    """Ula'tek: Caustic Waves hatching your egg shows under both columns, but the total counts it once."""
+    mechs = {"Gnarlroot": [Mechanic("waves", "Waves", "", (("damage", 4),), same_as=("egg", 4)),
                            Mechanic("egg", "Egg", "", (("carrier-hit", 4),), first_players=((4, 1),))]}
     tier = Tier(name="Zone", wcl_zone_id=1, is_current=True)
     db.add(tier)
@@ -349,14 +349,16 @@ def test_a_hit_counted_in_another_column_isnt_counted_twice(db):
     db.add_all([f, alice, bob])
     db.flush()
     db.add_all([FightPlayer(fight_id=f.id, raider_id=r.id) for r in (alice, bob)])
-    ev = lambda r, key, t: MechanicEvent(fight_id=f.id, raider_id=r.id, mechanic=key, ability_id=4, time_ms=t)
+    ev = lambda r, key, t: MechanicEvent(fight_id=f.id, raider_id=r.id, mechanic=key, ability_id=4, time_ms=t, amount=100)
     db.add_all([
-        ev(alice, "waves", 10_000), ev(alice, "waves", 11_000), ev(alice, "egg", 10_000),  # carrying: egg only
+        ev(alice, "waves", 10_000), ev(alice, "waves", 11_000), ev(alice, "egg", 10_000),  # carrying: both columns
         ev(alice, "waves", 40_000),                                                       # no egg: a wave hit
-        ev(bob, "waves", 20_000), ev(bob, "egg", 20_000),   # 2nd carrier hit: counts nowhere (pull lost)
+        ev(bob, "waves", 20_000), ev(bob, "egg", 20_000),   # 2nd carrier hit: egg not counted (pull lost), wave is
     ])
     db.commit()
 
     with patch("app.routers.mechanics.BOSS_MECHANICS", mechs), patch("app.mechanics.BOSS_MECHANICS", mechs):
-        rows = {r["raider"].name: r["counts"] for r in _mechanic_rows(db, tier.id, "Gnarlroot")}
-    assert rows == {"Alice": {"waves": 1, "egg": 1}, "Bob": {"waves": 0, "egg": 0}}
+        rows = {r["raider"].name: r for r in _mechanic_rows(db, tier.id, "Gnarlroot")}
+    assert {n: r["counts"] for n, r in rows.items()} == {"Alice": {"waves": 2, "egg": 1}, "Bob": {"waves": 1, "egg": 0}}
+    assert {n: r["total"] for n, r in rows.items()} == {"Alice": 2, "Bob": 1}
+    assert {n: r["damage"] for n, r in rows.items()} == {"Alice": 300, "Bob": 100}   # the egg's 100 not twice

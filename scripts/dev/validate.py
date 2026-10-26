@@ -29,7 +29,7 @@ from scripts.dev.wcltool import client, points
 from app.database import SessionLocal
 from app.mechanics import (BOSS_MECHANICS, HIT_MERGE_MS, IGNORED_BOSSES, SOAK_AFTER_MS, SOAK_BEFORE_MS, WIPE_TRIGGERS,
                            boss_order_key, carrier_hits, count_hits, mechanic_cutoff, phase_id_at, pull_cutoffs,
-                           pull_rules_filter)
+                           hit_clusters, pull_rules_filter)
 from app.models import CastEvent, Death, EncounterPhase, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier, WipeBlame
 from app.routers.mechanics import _mechanic_rows
 from app.services.ingestion import SPIRIT_OF_REDEMPTION_BUFF_ID, WIPE_ABILITY_IDS
@@ -345,20 +345,18 @@ for (fid, key, aid), who in firsts.items():
     n = dict(m.first_players)[aid]
     if len(who) > n:
         problems.append(f"{label(by_id[fid])}: {key} counts {len(who)} players for ability {aid}, rule says first {n}")
-for ms in BOSS_MECHANICS.values():
-    for m in ms:
-        if m.counted_in:
-            other_key, other_aid = m.counted_in
-            starts = defaultdict(list)
-            for e in stored_ev:
-                if e.mechanic == other_key and e.ability_id == other_aid:
-                    starts[(e.fight_id, e.raider_id)].append(e.time_ms)
-            for e in counted:
-                if e.mechanic == m.key and any(s <= e.time_ms <= s + HIT_MERGE_MS for s in starts[(e.fight_id, e.raider_id)]):
-                    problems.append(f"{label(by_id[e.fight_id])}: {m.key} {raider_name[e.raider_id]} at "
-                                    f"{sec(by_id[e.fight_id], e.time_ms)} also counted under {other_key}")
-verdict(problems, "counted hits follow the rules: nothing after the pull was lost, no soak, first-n players, "
-        "one mistake one column", "{n} counted hits break a rule")
+verdict(problems, "counted hits follow the rules: nothing after the pull was lost, no soak, first-n players",
+        "{n} counted hits break a rule")
+
+# `same_as` (owner, 2026-10-26): a hit in both columns (Caustic Waves hatching an egg) counts once in the total.
+twice = defaultdict(int)   # (fight, raider) -> hits counted in two columns
+for (fid, rid, key), ts in times.items():
+    m = next(m for m in BOSS_MECHANICS[by_id[fid].boss_name] if m.key == key)
+    if m.same_as:
+        others = [e.time_ms for e in counted if e.fight_id == fid and e.raider_id == rid
+                  and e.mechanic == m.same_as[0] and e.ability_id == m.same_as[1]]
+        twice[(fid, rid)] += sum(any(s <= t <= s + HIT_MERGE_MS for s in others for (t,) in hit)
+                                 for hit in hit_clusters([(t,) for t in ts]))
 
 # Mechanics page totals = the count above (same rules, the page's own code).
 problems, page_rows = [], {}
@@ -373,6 +371,10 @@ for boss in sorted({f.boss_name for f in fights if f.boss_name in BOSS_MECHANICS
                        and by_id[fid].boss_name == boss)
             if mine != r["counts"][m.key]:
                 problems.append(f"{boss} {m.label}, {r['raider'].name}: page {r['counts'][m.key]}, recount {mine}")
+        both = sum(n for (fid, rid), n in twice.items() if rid == r["raider"].id and by_id[fid].boss_name == boss)
+        if r["total"] != sum(n or 0 for n in r["counts"].values()) - both:
+            problems.append(f"{boss} total, {r['raider'].name}: page {r['total']}, "
+                            f"columns {sum(n or 0 for n in r['counts'].values())} - {both} in two columns")
 if not args.boss or args.boss in BOSS_MECHANICS:
     verdict(problems, "Mechanics page totals = a recount of the stored events with the rules",
             "{n} Mechanics page cells differ from the recount")
@@ -458,8 +460,9 @@ else:
                 pages[rid] = re.search(r'id="mechanicsTab".*?<!-- Tool Usage -->', html, re.S).group(0)
             tab = sum(len(re.findall(r'class="mech-hit"', g)) for g in re.findall(
                 rf'<tbody class="mech-group" data-boss="{boss_html}"[^>]*>.*?</tbody>\s*</table>', pages[rid], re.S))
-            if not args.night and tab != r["total"]:
-                problems.append(f"{boss}, {r['raider'].name}: tab {tab}, page {r['total']}")
+            cols = sum(n or 0 for n in r["counts"].values())   # the tab lists a two-column hit under both
+            if not args.night and tab != cols:
+                problems.append(f"{boss}, {r['raider'].name}: tab {tab}, page columns {cols}")
     if args.night:
         print("  (skipped with --night: the raider tab shows the whole tier)")
     else:

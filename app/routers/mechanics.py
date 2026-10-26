@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import pop_flash
-from app.mechanics import BOSS_MECHANICS, boss_order_key, count_hits, death_ability_ids, mechanic_cutoff, pull_rules_filter
+from app.mechanics import (BOSS_MECHANICS, boss_order_key, count_hits, death_ability_ids, hit_clusters,
+                           mechanic_cutoff, pull_rules_filter, same_mistake)
 from app.models import Death, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier
 
 router = APIRouter()
@@ -37,6 +38,8 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
 
     times: dict[tuple, list[int]] = {}   # (raider, mechanic, fight) -> event times
     damage: dict[tuple, int] = {}         # (raider, mechanic, fight) -> damage taken
+    events: dict[tuple, list] = {}        # (raider, mechanic, fight) -> (time, amount)
+    by_ability: dict[tuple, list] = {}    # (raider, mechanic, ability, fight) -> (time, amount)
     for raider_id, mechanic, fight_id, t, amount, aid in (
         db.query(MechanicEvent.raider_id, MechanicEvent.mechanic, MechanicEvent.fight_id,
                  MechanicEvent.time_ms, MechanicEvent.amount, MechanicEvent.ability_id)
@@ -45,6 +48,8 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
         if counts(fight_id, raider_id, t) and keep(fight_id, mechanic, aid, raider_id, t):
             times.setdefault((raider_id, mechanic, fight_id), []).append(t)
             damage[(raider_id, mechanic, fight_id)] = damage.get((raider_id, mechanic, fight_id), 0) + (amount or 0)
+            events.setdefault((raider_id, mechanic, fight_id), []).append((t, amount or 0))
+            by_ability.setdefault((raider_id, mechanic, aid, fight_id), []).append((t, amount or 0))
 
     raider_ids = set(pulls) | {rid for rid, _, _ in times}
     raiders = db.query(Raider).filter(Raider.id.in_(raider_ids), Raider.is_active == True).all()
@@ -66,6 +71,23 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
             hits[(raider_id, mechanic)] = hits.get((raider_id, mechanic), 0) + count_hits(ts)
             avoidable[raider_id] = avoidable.get(raider_id, 0) + damage[(raider_id, mechanic, fight_id)]
             damage_by[(raider_id, mechanic)] = damage_by.get((raider_id, mechanic), 0) + damage[(raider_id, mechanic, fight_id)]
+
+    # `same_as`: a hit also counted in another column (a Caustic Waves hit that hatched an egg) shows in
+    # both, but the total and the damage total count it once (the other column's events are the same
+    # WCL damage events, so their damage is the copy left out).
+    twice: dict[int, int] = {}          # raider -> hits counted in two columns
+    twice_damage: dict[int, int] = {}   # raider -> damage of those hits' copies in the other column
+    for (raider_id, mechanic, fight_id), evs in events.items():
+        m = by_key.get(mechanic)
+        other = m and m.same_as and by_key.get(m.same_as[0])
+        if not other or role_in(raider_id, fight_id) in m.exclude_roles + other.exclude_roles:
+            continue
+        others = by_ability.get((raider_id, other.key, m.same_as[1], fight_id), [])
+        for hit in hit_clusters(evs):
+            copies = [(s, a) for s, a in others if same_mistake([t for t, _ in hit], [s])]
+            if copies:
+                twice[raider_id] = twice.get(raider_id, 0) + 1
+                twice_damage[raider_id] = twice_damage.get(raider_id, 0) + sum(a for _, a in copies)
 
     # "death" mechanics: one per death whose killing blow was the ability.
     death_mechs = [(m, death_ability_ids(m)) for m in mechanics if death_ability_ids(m)]
@@ -92,12 +114,13 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
             # None = excluded role in every pull they played (shown as "—", left out of the total)
             counts[m.key] = hits.get((r.id, m.key), 0) if eligible else None
         n_pulls = pulls.get(r.id, 0)
-        total = sum(n for n in counts.values() if n is not None)
+        total = sum(n for n in counts.values() if n is not None) - twice.get(r.id, 0)
+        dmg = avoidable.get(r.id, 0) - twice_damage.get(r.id, 0)
         rows.append({"raider": r, "pulls": n_pulls, "counts": counts, "total": total,
                      "per_pull": (total / n_pulls) if n_pulls else None,
-                     "damage": avoidable.get(r.id, 0),
+                     "damage": dmg,
                      "damage_by": {m.key: damage_by.get((r.id, m.key), 0) for m in mechanics},
-                     "damage_per_pull": (avoidable.get(r.id, 0) / n_pulls) if n_pulls else None})
+                     "damage_per_pull": (dmg / n_pulls) if n_pulls else None})
     rows.sort(key=lambda row: (-row["total"], row["raider"].name))
     return rows
 
