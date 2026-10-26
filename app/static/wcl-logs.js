@@ -205,6 +205,7 @@
       text = s.code ? `Following “${s.title}”` : 'No log is being written to yet';
       if (s.last_check) text += ` — checked ${hhmm(s.last_check)}`;
       text += s.code ? `, last change ${hhmm(s.last_new_pull)}.` : '.';
+      if (s.combat_log) text += ` Reading ${s.combat_log}: each Mythic pull is looked for as soon as it ends.`;
     }
     if (s.last_error) text = `Live check failed: ${s.last_error}`;
     liveStatus.textContent = text;

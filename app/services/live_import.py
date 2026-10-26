@@ -5,6 +5,10 @@ written to) every CHECK_EVERY_S, so each new Mythic pull shows up about a minute
 The guild's log list is read again every FIND_LOG_EVERY_S (a new log can be started mid-night).
 Cost per hour without new pulls: ~2 points per update + ~4.5 per list read, ~175 points.
 
+Faster: WoW's combat log (settings.wow_logs_dir) is read every WATCH_EVERY_S. When a Mythic raid
+pull ends there, updates follow RETRY_AFTER_S after it until WCL has the pull (the guild's uploader
+sends it within ~1 s), so it shows up in seconds. At most ~2 points per retry.
+
 Not saved: a restart turns it off, and it turns itself off after IDLE_OFF_S without a new pull.
 """
 import logging
@@ -13,9 +17,11 @@ import time
 from datetime import datetime
 from typing import Optional
 
+from app.config import settings
 from app.database import SessionLocal
 from app.models import Report
 from app.services import wcl_auth
+from app.services.combat_log import CombatLogTail
 from app.services.import_queue import import_queue
 
 logger = logging.getLogger(__name__)
@@ -24,6 +30,8 @@ CHECK_EVERY_S = 60
 FIND_LOG_EVERY_S = 5 * 60
 LIVE_WITHIN_MS = 30 * 60 * 1000     # a log that ended longer ago than this isn't live
 IDLE_OFF_S = 60 * 60
+WATCH_EVERY_S = 2
+RETRY_AFTER_S = (3, 8, 15, 30, 45)   # after a pull ends in the combat log, until WCL has it
 
 
 class LiveImporter:
@@ -37,6 +45,10 @@ class LiveImporter:
         self.pulls: Optional[int] = None                # its Mythic pulls after that update
         self.last_error: Optional[str] = None
         self._found_at = 0.0
+        self._next_check = 0.0                       # the every-minute update
+        self._retry_at: list[float] = []             # updates after a pull ended in the combat log
+        self._ended_at: Optional[float] = None       # when it ended (for the log line once found)
+        self._tail: Optional[CombatLogTail] = None
         self._wake = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
@@ -46,6 +58,8 @@ class LiveImporter:
             self.code, self._found_at, self.last_error = None, 0.0, None
             self.last_sync = self.pulls = None
             self.last_new_pull = datetime.now()
+            self._next_check, self._retry_at, self._ended_at = 0.0, [], None
+            self._tail = CombatLogTail(settings.wow_logs_dir)   # starts at the log's current end
             if not self._thread:
                 self._thread = threading.Thread(target=self._run, name="live-import", daemon=True)
                 self._thread.start()
@@ -56,17 +70,41 @@ class LiveImporter:
             self._wake.clear()
             if self.enabled:
                 try:
-                    self.check()
+                    if self._tail:
+                        for end in self._tail.poll():
+                            self.pull_ended(end)
+                    if self.due():
+                        self.check()
                 except Exception as exc:   # never let the loop die
                     logger.exception("Live check failed")
                     self.last_error = str(exc)
-            self._wake.wait(CHECK_EVERY_S)
+            self._wake.wait(WATCH_EVERY_S if self._tail and self._tail.folder else CHECK_EVERY_S)
+
+    def pull_ended(self, end: dict, now: Optional[float] = None) -> None:
+        """A Mythic raid pull ended in the combat log: look for it on WCL right after."""
+        now = now or time.time()
+        logger.info("Live: %s %s in the combat log", end["name"], "kill" if end["kill"] else "wipe")
+        self._ended_at = now
+        self._retry_at = [now + s for s in RETRY_AFTER_S]
+
+    def due(self, now: Optional[float] = None) -> bool:
+        """Time for an update: the every-minute one, or a retry after a pull ended."""
+        now = now or time.time()
+        retries = [t for t in self._retry_at if t <= now]
+        if now < self._next_check and not retries:
+            return False
+        self._retry_at = [t for t in self._retry_at if t > now]
+        self._next_check = now + CHECK_EVERY_S
+        return True
 
     def note_new_pulls(self, n: int, total: Optional[int] = None) -> None:
         """Called when a live update finished: n new pulls, total Mythic pulls in the log now."""
         self.last_sync, self.pulls = datetime.now(), total
         if n:
             self.last_new_pull = datetime.now()
+            if self._ended_at:   # how long the pull took to show up after it ended
+                logger.info("Live: %d new pull(s) %.1f s after the pull ended", n, time.time() - self._ended_at)
+            self._retry_at, self._ended_at = [], None
 
     def check(self, now: Optional[float] = None) -> Optional[str]:
         """Queue an import (first time) or update of the live log. Returns its code, if any."""
@@ -104,6 +142,7 @@ class LiveImporter:
             "last_sync": self.last_sync.isoformat(timespec="seconds") if self.last_sync else None,
             "pulls": self.pulls,
             "last_error": self.last_error,
+            "combat_log": self._tail.path.name if self._tail and self._tail.path else None,
         }
 
 

@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     wcl_guild: str = "MyGuild"
     # Fixed so the WCL sign-in redirect URL (http://127.0.0.1:<port>/auth/wcl/callback) stays stable.
     port: int = 47820
+    # WoW's combat log folder: live mode looks for a pull on WCL as soon as it ends there (empty = off).
+    wow_logs_dir: str = r"D:\Program Files\World of Warcraft\_retail_\Logs"
 
     # Repo .env first, then one in the data folder (later file wins).
     model_config = {"env_file": (PROJECT_DIR / ".env", DATA_DIR / ".env"), "extra": "ignore"}

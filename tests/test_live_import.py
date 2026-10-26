@@ -95,3 +95,39 @@ def test_status_shows_the_last_sync_and_pull_count():
     live.note_new_pulls(1, total=14)
     s = live.status()
     assert s["pulls"] == 14 and s["last_sync"]
+
+
+def test_combat_log_tail_reports_mythic_pulls_that_end(tmp_path):
+    from app.services.combat_log import CombatLogTail
+    old = tmp_path / "WoWCombatLog-102526_202827.txt"
+    old.write_bytes(b'10/25/2026 21:00:00.0000  ENCOUNTER_END,3176,"Ula\'tek",16,20,0,95000\r\n')
+    tail = CombatLogTail(str(tmp_path))
+    assert tail.poll() == []   # what was logged before live mode isn't news
+    with open(old, "ab") as f:
+        f.write(b'10/25/2026 21:05:00.0000  SPELL_DAMAGE,Player-1,"A",0x0,0x0\r\n'
+                b'10/25/2026 21:06:00.0000  ENCOUNTER_END,3101,"Kystia Manaheart",8,5,1,112820\r\n'   # M+
+                b'10/25/2026 21:07:00.0000  ENCOUNTER_END,3176,"Ula\'tek",16,20,1,2')   # line not finished
+    assert tail.poll() == []
+    with open(old, "ab") as f:
+        f.write(b'40000\r\n')
+    assert tail.poll() == [{"name": "Ula'tek", "kill": True, "fight_ms": 240000}]
+    new = tmp_path / "WoWCombatLog-102626_190000.txt"   # /combatlog started again: read from its start
+    new.write_bytes(b'10/26/2026 19:30:00.0000  ENCOUNTER_END,3176,"Ula\'tek",16,20,0,30000\r\n')
+    import os
+    os.utime(new, (old.stat().st_mtime + 10,) * 2)
+    assert tail.poll() == [{"name": "Ula'tek", "kill": False, "fight_ms": 30000}]
+    assert CombatLogTail(str(tmp_path / "missing")).poll() == []
+
+
+def test_a_pull_ending_in_the_combat_log_brings_updates_forward():
+    live = _live()
+    assert live.due(now=NOW)                 # the every-minute update
+    assert not live.due(now=NOW + 1)
+    live.pull_ended({"name": "Ula'tek", "kill": False, "fight_ms": 1}, now=NOW + 10)
+    assert not live.due(now=NOW + 11)
+    assert live.due(now=NOW + 13)            # 3 s after it ended
+    assert not live.due(now=NOW + 14)
+    assert live.due(now=NOW + 18)            # 8 s
+    live.note_new_pulls(1, total=5)          # WCL has it: no more retries
+    assert not live.due(now=NOW + 26)
+    assert live.due(now=NOW + 18 + 60)      # back to every minute
