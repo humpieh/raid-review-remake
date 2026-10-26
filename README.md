@@ -103,6 +103,7 @@ Dev scripts (`scripts/dev/`, run from the repo root with `.venv\Scripts\python.e
 | `boss_abilities.py "<boss>"` | Every ability that damaged/debuffed players on a boss (find IDs). |
 | `ability_patterns.py "<boss>" damage\|debuff <ids…>` | Players per instant, tick gaps, timing — tells mechanics apart. |
 | `check_mechanics.py` | Mechanics tables + raider-tab vs page consistency (app must be running). |
+| `validate.py` | The whole data check (skill **rr-validate**): pulls, deaths, wipe timing, mechanic hits vs WCL raw events and the data rules, per-night outliers, page vs raider tab. Read-only, ~40 WCL points. `--boss`, `--night`, `--no-wcl`, `-v`. |
 | `screenshot.py <url> <out.png> [js]` | Capture a page in the real WebView2 engine. |
 | `wcltool.py points\|fights\|events` | WCL probes: points spent, a boss's latest pulls, one fight's events; importable helpers (`client`, `measure`, `events`). |
 | `improve_run.py <raider> "<boss>"` | Run the Improve analysis and print a compact summary (+ WCL points spent); `--json` keeps the full result. |

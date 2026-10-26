@@ -1,0 +1,471 @@
+"""Raid Review data check: what the app stored and counts vs Warcraft Logs' raw data, and the agreed rules
+(docs/data-rules.md) checked on every pull. Read-only: never writes the database.
+
+    .venv\\Scripts\\python.exe scripts\\dev\\validate.py [--boss "Ula'tek"] [--night 2026-10-25] [--no-wcl] [-v]
+
+Sections: pulls (WCL vs stored), deaths (WCL Deaths + Spirit of Redemption vs stored, wipe-wipe flags),
+wipes (is each pull lost at the right moment: wipe triggers recomputed from raw events), mechanics (stored
+events vs a recount of WCL's raw events, the counting rules on what's counted, Ula'tek's eggs per night),
+outliers (nights far from the boss's usual rate, incl. nights with none: data missing?) and pages
+(Mechanics page vs each raider's Mechanics tab, only if the app is running).
+
+OK = checked, nothing wrong. FAIL = the app stores or counts something WCL or the rules don't agree with.
+LOOK = not wrong by any rule, worth a human look. WCL data comes from the raw-response cache the import
+filled, so a run costs ~1 point per log (a log's metadata is never cached).
+"""
+import argparse
+import json
+import re
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+import httpx
+
+from scripts.dev.wcltool import client, points
+from app.database import SessionLocal
+from app.mechanics import (BOSS_MECHANICS, HIT_MERGE_MS, IGNORED_BOSSES, SOAK_AFTER_MS, SOAK_BEFORE_MS, WIPE_TRIGGERS,
+                           boss_order_key, carrier_hits, count_hits, mechanic_cutoff, phase_id_at, pull_cutoffs,
+                           pull_rules_filter)
+from app.models import CastEvent, Death, EncounterPhase, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier, WipeBlame
+from app.routers.mechanics import _mechanic_rows
+from app.services.ingestion import SPIRIT_OF_REDEMPTION_BUFF_ID, WIPE_ABILITY_IDS
+
+ANGEL_MS = 20_000      # a death logged this soon after a SoR proc is the angel ending (as the import does)
+COLLISION_MS = 500     # restated, not imported: the recount is meant to be independent of the app's code
+APP = "http://127.0.0.1:47820"
+EGG_BOSS, EGG_KEY, SPLASH, WAVES = "Ula'tek", "egg-hatched", 1307635, 1292403
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--boss")
+ap.add_argument("--night", help="YYYY-MM-DD: one raid night only")
+ap.add_argument("--no-wcl", action="store_true", help="database checks only (no WCL calls)")
+ap.add_argument("-v", action="store_true", help="every detail line, not the first 8 per check")
+args = ap.parse_args()
+
+totals = Counter()
+
+
+def check(status: str, text: str, details=()):
+    details = list(details)
+    totals[status] += 1
+    print(f"  {status:4} {text}")
+    for d in details if args.v else details[:8]:
+        print(f"         {d}")
+    if not args.v and len(details) > 8:
+        print(f"         … {len(details) - 8} more (-v)")
+
+
+def verdict(problems: list, ok_text: str, fail_text: str, status: str = "FAIL"):
+    if problems:
+        check(status, fail_text.format(n=len(problems)), problems)
+    else:
+        check("OK", ok_text)
+
+
+# ---------------------------------------------------------------- scope
+db = SessionLocal()
+tier = db.query(Tier).filter(Tier.is_current == True).first()
+reports = db.query(Report).filter(Report.tier_id == tier.id).order_by(Report.report_date).all()
+if args.night:
+    reports = [r for r in reports if r.report_date.strftime("%Y-%m-%d") == args.night]
+fights = [f for r in reports for f in sorted(r.fights, key=lambda f: f.start_time_ms)
+          if not args.boss or f.boss_name == args.boss]
+by_id = {f.id: f for f in fights}
+fids = list(by_id)
+night = {f.id: f.report.report_date.strftime("%Y-%m-%d") for f in fights}
+raider_name = dict(db.query(Raider.id, Raider.name))
+label = lambda f: f"{night[f.id]} {f.boss_name} pull {f.pull_number} ({f.report.wcl_code}#{f.wcl_fight_id})"
+sec = lambda f, ms: f"{(ms - f.start_time_ms) / 1000:.0f}s"
+deaths = defaultdict(list)
+for d in db.query(Death).filter(Death.fight_id.in_(fids)).order_by(Death.time_ms, Death.id):
+    deaths[d.fight_id].append(d)
+second_death = {fid: next((d.time_ms for d in ds if d.death_order == 2), None) for fid, ds in deaths.items()}
+phase_name = {(p.encounter_id, p.phase_id): p.name.split(":")[0] for p in db.query(EncounterPhase)}
+
+print(f"Raid Review check: {tier.name}, {len(reports)} logs, {len(fights)} pulls"
+      + (f", {args.boss}" if args.boss else "") + (f", night {args.night}" if args.night else ""))
+w = None
+if not args.no_wcl:
+    w = client()
+    p0, limit = points(w)
+    print(f"WCL points: {p0:.0f} / {limit} spent this hour")
+
+# ---------------------------------------------------------------- WCL recount, one log at a time
+pull_problems, death_problems, trigger_kills, mech_problems = [], [], [], []
+raw_deaths = {}        # fight id -> [[ms, actor, is_sor]] (WCL), for the "no cause" list
+expected_lost = {}     # fight id -> (trigger key, ms), recomputed from raw events
+mech_pulls = 0
+for rep in reports if w else []:
+    code = rep.wcl_code
+    rpt = w.fetch_report(code)["reportData"]["report"]
+    actors = {a["id"]: a for a in rpt["masterData"]["actors"]}
+    player = lambda aid: actors.get(aid, {}).get("name") if actors.get(aid, {}).get("type") == "Player" else None
+    stored = {f.wcl_fight_id: f for f in fights if f.report_id == rep.id}
+
+    # Pulls: every Mythic boss pull of the log (ignored bosses aside) is stored, with its kill flag.
+    wcl_pulls = {f["id"]: f for f in rpt["fights"] if f.get("difficulty") == 5 and f.get("kill") is not None
+                 and f["name"] not in IGNORED_BOSSES and (not args.boss or f["name"] == args.boss)}
+    for wfid, f in wcl_pulls.items():
+        if wfid not in stored:
+            pull_problems.append(f"{rep.report_date:%Y-%m-%d} {f['name']} ({code}#{wfid}): in WCL, not stored")
+        elif bool(f["kill"]) != stored[wfid].is_kill:
+            pull_problems.append(f"{label(stored[wfid])}: WCL kill={f['kill']}, stored is_kill={stored[wfid].is_kill}")
+    pull_problems += [f"{label(f)}: stored, not a Mythic pull in WCL" for wfid, f in stored.items() if wfid not in wcl_pulls]
+    wfids = sorted(set(stored) & set(wcl_pulls))
+    if not wfids:
+        continue
+
+    # Deaths: the first 2 different players per pull; a SoR proc is a death (order 0) not counted toward the 2.
+    evs = defaultdict(list)
+    for e in w.fetch_all_deaths(code, wfids):
+        if player(e.get("targetID")):
+            evs[e["fight"]].append([e["timestamp"], e["targetID"], False])
+    for p in w.fetch_buff_applications(code, wfids, [SPIRIT_OF_REDEMPTION_BUFF_ID]):
+        if player(p.get("targetID")):
+            evs[p["fight"]] = [e for e in evs[p["fight"]]
+                               if not (e[1] == p["targetID"] and 0 <= e[0] - p["timestamp"] <= ANGEL_MS)]
+            evs[p["fight"]].append([p["timestamp"], p["targetID"], True])
+    for wfid in wfids:
+        f = stored[wfid]
+        raw_deaths[f.id] = evs[wfid]
+        expected, seen, n = [], set(), 0
+        for t, aid, sor in sorted(evs[wfid], key=lambda e: e[0]):
+            if n == 2:
+                break
+            if player(aid) in seen:
+                continue
+            seen.add(player(aid))
+            n += not sor
+            expected.append((player(aid), 0 if sor else n, t))
+        got = [(raider_name[d.raider_id], d.death_order, d.time_ms) for d in deaths[f.id]]
+        if [e[:2] for e in expected] != [g[:2] for g in got] or any(abs(e[2] - g[2]) > 1500 for e, g in zip(expected, got)):
+            fmt = lambda xs: ", ".join(f"{n} #{o} {sec(f, t)}" for n, o, t in xs) or "none"
+            death_problems.append(f"{label(f)}: WCL {fmt(expected)} | stored {fmt(got)}")
+
+    # Wipe triggers from raw events: the NPC's first hit (or its nth cast) in the trigger's phases, before
+    # the 2nd death, loses the pull; the earliest trigger counts.
+    for boss, triggers in WIPE_TRIGGERS.items():
+        tfids = [wfid for wfid in wfids if stored[wfid].boss_name == boss]
+        for t in triggers if tfids else ():
+            npcs = [aid for aid, a in actors.items() if a.get("gameID") == t.npc_game_id]
+            if not npcs:
+                continue
+            moment = {}
+            if t.cast_id:
+                n_casts = Counter()
+                for e in sorted(w.fetch_enemy_casts(code, tfids, [t.cast_id]), key=lambda e: e["timestamp"]):
+                    who = (e["fight"], e.get("sourceID"), e.get("sourceInstance"))
+                    if e.get("sourceID") in npcs and e.get("abilityGameID") == t.cast_id and e["fight"] not in moment:
+                        n_casts[who] += 1
+                        if n_casts[who] == t.nth_cast:
+                            moment[e["fight"]] = e["timestamp"]
+            else:
+                moment = {wfid: hit[0] for wfid, hit in w.fetch_first_hits(code, tfids, npcs).items()}
+            for wfid, at in moment.items():
+                f = stored[wfid]
+                if phase_id_at(json.loads(f.phase_starts or "[]"), at) not in t.phases:
+                    continue
+                if f.is_kill:
+                    trigger_kills.append(f"{label(f)}: {t.label} at {sec(f, at)}")
+                elif (second_death.get(f.id) is None or second_death[f.id] > at) and \
+                        (f.id not in expected_lost or expected_lost[f.id][1] > at):
+                    expected_lost[f.id] = (t.key, at)
+
+    # Mechanic events: what WCL's raw events say should be stored (damage/debuff with the tick rules,
+    # collisions, carrier hits) vs the rows stored, per pull, mechanic and player.
+    for boss, mechanics in BOSS_MECHANICS.items():
+        bfids = [wfid for wfid in wfids if stored[wfid].boss_name == boss]
+        if not bfids:
+            continue
+        mech_pulls += len(bfids)
+        expected = Counter()
+        for kind, fetch in (("damage", w.fetch_damage_taken_by_ability), ("debuff", w.fetch_debuff_applications)):
+            ids = sorted({aid for m in mechanics for k, aid in m.sources if k == kind})
+            for e in fetch(code, bfids, ids) if ids else ():
+                m = next((m for m in mechanics if (kind, e.get("abilityGameID")) in m.sources), None)
+                if m and player(e.get("targetID")) and not (m.ticks_only and not e.get("tick")) \
+                        and not (m.skip_ticks and e.get("tick")):
+                    expected[(e["fight"], m.key, player(e["targetID"]))] += 1
+        for m in mechanics:
+            trig = sorted({aid for k, aid in m.sources if k == "collision"})
+            if trig:
+                lands = defaultdict(list)
+                for e in w.fetch_debuff_applications(code, bfids, trig):
+                    if e.get("type") == "applydebuff":
+                        lands[e["fight"]].append((e["timestamp"], e["targetID"]))
+                for wfid, es in lands.items():
+                    groups = []
+                    for t, aid in sorted(es):
+                        if groups and t - groups[-1][0] <= COLLISION_MS:
+                            groups[-1][1].add(aid)
+                        else:
+                            groups.append((t, {aid}))
+                    for _, who in groups:
+                        if len(who) >= 2:
+                            for aid in who:
+                                if player(aid):
+                                    expected[(wfid, m.key, player(aid))] += 1
+            hit_ids = [aid for k, aid in m.sources if k == "carrier-hit"]
+            if hit_ids and m.carrier_debuff:
+                dmg = w.fetch_damage_taken_by_ability(code, bfids, hit_ids)
+                deb = w.fetch_debuff_events(code, bfids, [m.carrier_debuff])
+                for wfid in bfids:
+                    for e in carrier_hits([e for e in dmg if e["fight"] == wfid], [e for e in deb if e["fight"] == wfid],
+                                          m.carrier_debuff):
+                        if player(e.get("targetID")):
+                            expected[(wfid, m.key, player(e["targetID"]))] += 1
+        got = Counter()
+        for fid, key, rid in db.query(MechanicEvent.fight_id, MechanicEvent.mechanic, MechanicEvent.raider_id).filter(
+                MechanicEvent.fight_id.in_([stored[x].id for x in bfids])):
+            got[(by_id[fid].wcl_fight_id, key, raider_name[rid])] += 1
+        for k in sorted(set(expected) | set(got), key=str):
+            if expected[k] != got[k]:
+                mech_problems.append(f"{label(stored[k[0]])}: {k[1]}, {k[2]}: WCL {expected[k]}, stored {got[k]}")
+
+# ---------------------------------------------------------------- pulls
+print("\n== Pulls")
+if w:
+    verdict(pull_problems, f"every Mythic pull in WCL is stored, kills match ({len(fights)} pulls)",
+            "{n} pulls differ from WCL")
+else:
+    print("  (skipped: --no-wcl)")
+
+# ---------------------------------------------------------------- deaths
+print("\n== Deaths")
+if w:
+    verdict(death_problems, "stored deaths match WCL's Deaths + Spirit of Redemption on every pull",
+            "{n} pulls: stored deaths differ from WCL")
+problems = []
+for fid, ds in deaths.items():
+    f = by_id[fid]
+    for d in ds:
+        must = d.ability_id in WIPE_ABILITY_IDS or (f.lost_at_ms is not None and d.time_ms > f.lost_at_ms)
+        if d.is_wipe_wipe and not (must or f.is_wipe_wipe):
+            problems.append(f"{label(f)}: {raider_name[d.raider_id]} left out of the death counts for no reason")
+        if must and not d.is_wipe_wipe:
+            problems.append(f"{label(f)}: {raider_name[d.raider_id]} counted, but died to the enrage or after the pull was lost")
+verdict(problems, "deaths left out of the counts (mass wipe, enrage, after a wipe trigger) all have a reason, "
+        "and every death that must be left out is", "{n} deaths in the wrong count")
+verdict([f"{label(by_id[d.fight_id])}: {raider_name[d.raider_id]}" for ds in deaths.values() for d in ds if d.ability_id is None],
+        "every death has a killing ability", "{n} deaths with no killing ability (shown as Unknown)", "LOOK")
+
+# ---------------------------------------------------------------- wipes
+print("\n== Wipes (is each pull lost at the right moment?)")
+problems = []
+for f in fights:
+    if f.lost_at_ms is None:
+        continue
+    if f.is_kill:
+        problems.append(f"{label(f)}: a kill marked lost to {f.lost_to}")
+    if not f.start_time_ms <= f.lost_at_ms <= f.end_time_ms:
+        problems.append(f"{label(f)}: lost at {f.lost_at_ms}, outside the pull")
+    if second_death.get(f.id) is not None and second_death[f.id] <= f.lost_at_ms:
+        problems.append(f"{label(f)}: lost to {f.lost_to} at {sec(f, f.lost_at_ms)}, after the 2nd death ({sec(f, second_death[f.id])})")
+verdict(problems, "no kill marked lost; every wipe-trigger moment is inside its pull and before the 2nd death",
+        "{n} pulls with an impossible loss")
+if w:
+    problems = []
+    trigger_pulls = [f for f in fights if f.boss_name in WIPE_TRIGGERS and not f.is_kill]
+    for f in trigger_pulls:
+        exp, got = expected_lost.get(f.id), (f.lost_to, f.lost_at_ms) if f.lost_to else None
+        if exp and not got:
+            problems.append(f"{label(f)}: {exp[0]} at {sec(f, exp[1])} should lose the pull; not stored")
+        elif got and not exp:
+            problems.append(f"{label(f)}: stored lost to {got[0]} at {sec(f, got[1])}; raw events say no")
+        elif exp and (exp[0] != got[0] or not exp[1] - 3_000 <= got[1] <= exp[1]):
+            problems.append(f"{label(f)}: stored {got[0]} at {sec(f, got[1])}, raw events {exp[0]} at {sec(f, exp[1])}")
+    verdict(problems, f"wipe triggers recomputed from raw WCL events match the stored ones ({len(trigger_pulls)} wipes, "
+            f"{len(expected_lost)} lost to a trigger: {dict(Counter(k for k, _ in expected_lost.values()))})",
+            "{n} pulls: stored wipe trigger differs from WCL")
+    verdict(trigger_kills, "no kill had a wipe trigger in its phases",
+            "{n} kills had a wipe trigger in its phases (the rule says that loses the pull)", "LOOK")
+no_cause = []
+for f in fights:
+    if f.is_kill or f.lost_at_ms is not None or f.is_wipe_wipe or second_death.get(f.id) is not None \
+            or any(d.ability_id in WIPE_ABILITY_IDS for d in deaths[f.id]):
+        continue
+    pct = f"{f.fight_pct:.0f}% left" if f.fight_pct is not None else "? left"
+    raw = f", WCL deaths {sum(not e[2] for e in raw_deaths[f.id])}" if f.id in raw_deaths else ""
+    no_cause.append(f"{label(f)}: {f.duration_ms // 1000}s, {pct}, stored deaths {len(deaths[f.id])}{raw}")
+verdict(no_cause, "every wipe is lost by its 2nd death, a wipe trigger, a mass wipe or the enrage",
+        "{n} wipes with fewer than 2 deaths and no trigger (wipe called / reset, or a trigger missed?)", "LOOK")
+cut = pull_cutoffs(db, fids)
+verdict([f"{label(by_id[c.fight_id])}: {raider_name[c.raider_id]} {c.ability_name} at {sec(by_id[c.fight_id], c.time_ms)}"
+         for c in db.query(CastEvent).filter(CastEvent.fight_id.in_(fids)) if c.fight_id in cut and c.time_ms > cut[c.fight_id]],
+        "no defensive or potion stored after its pull was lost", "{n} defensives/potions stored after the pull was lost")
+
+# ---------------------------------------------------------------- mechanics
+print("\n== Mechanics")
+if w:
+    verdict(mech_problems, f"stored mechanic events match a recount of WCL's raw events ({mech_pulls} pulls)",
+            "{n} pull/mechanic/player rows differ from WCL's raw events")
+
+# What the app counts, the way the Mechanics page does (cutoff, per-pull rules, excluded roles).
+counts = mechanic_cutoff(db, fids)
+keep = pull_rules_filter(db, fids, counts)
+role = {(fp.fight_id, fp.raider_id): fp.role for fp in db.query(FightPlayer).filter(FightPlayer.fight_id.in_(fids))}
+main_role = dict(db.query(Raider.id, Raider.role))
+active = {rid for (rid,) in db.query(Raider.id).filter(Raider.is_active == True)}
+stored_ev = db.query(MechanicEvent).filter(MechanicEvent.fight_id.in_(fids)).all()
+counted = []   # MechanicEvent rows the app counts
+for e in stored_ev:
+    m = next((m for m in BOSS_MECHANICS.get(by_id[e.fight_id].boss_name, []) if m.key == e.mechanic), None)
+    if m and counts(e.fight_id, e.raider_id, e.time_ms) and keep(e.fight_id, e.mechanic, e.ability_id, e.raider_id, e.time_ms) \
+            and (role.get((e.fight_id, e.raider_id)) or main_role.get(e.raider_id)) not in m.exclude_roles:
+        counted.append(e)
+times = defaultdict(list)
+for e in counted:
+    times[(e.fight_id, e.raider_id, e.mechanic)].append(e.time_ms)
+hits = {k: count_hits(ts) for k, ts in times.items()}
+
+# The rules, checked on what's counted (docs/data-rules.md, Mechanics).
+problems = []
+cut_by_fight = pull_cutoffs(db, fids)
+blamed = {(b.fight_id, b.raider_id) for b in db.query(WipeBlame).filter(WipeBlame.fight_id.in_(fids))}
+soaks = {f.id: json.loads(f.soak_times) for f in fights if f.soak_times}
+for e in counted:
+    f = by_id[e.fight_id]
+    limit = cut_by_fight.get(f.id)
+    if limit is not None and e.time_ms > limit + (500 if (f.id, e.raider_id) in blamed and f.lost_at_ms == limit else 0):
+        problems.append(f"{label(f)}: {e.mechanic} {raider_name[e.raider_id]} at {sec(f, e.time_ms)}, after the pull was lost")
+    m = next(m for m in BOSS_MECHANICS[f.boss_name] if m.key == e.mechanic)
+    if m.soak and e.ability_id in m.soak[1] and any(s - SOAK_BEFORE_MS <= e.time_ms <= s + SOAK_AFTER_MS for s in soaks.get(f.id, ())):
+        problems.append(f"{label(f)}: {e.mechanic} {raider_name[e.raider_id]} at {sec(f, e.time_ms)}, inside the soak")
+firsts = defaultdict(set)
+for e in counted:
+    m = next(m for m in BOSS_MECHANICS[by_id[e.fight_id].boss_name] if m.key == e.mechanic)
+    if any(aid == e.ability_id for aid, _ in m.first_players):
+        firsts[(e.fight_id, e.mechanic, e.ability_id)].add(e.raider_id)
+for (fid, key, aid), who in firsts.items():
+    m = next(m for m in BOSS_MECHANICS[by_id[fid].boss_name] if m.key == key)
+    n = dict(m.first_players)[aid]
+    if len(who) > n:
+        problems.append(f"{label(by_id[fid])}: {key} counts {len(who)} players for ability {aid}, rule says first {n}")
+for ms in BOSS_MECHANICS.values():
+    for m in ms:
+        if m.counted_in:
+            other_key, other_aid = m.counted_in
+            starts = defaultdict(list)
+            for e in stored_ev:
+                if e.mechanic == other_key and e.ability_id == other_aid:
+                    starts[(e.fight_id, e.raider_id)].append(e.time_ms)
+            for e in counted:
+                if e.mechanic == m.key and any(s <= e.time_ms <= s + HIT_MERGE_MS for s in starts[(e.fight_id, e.raider_id)]):
+                    problems.append(f"{label(by_id[e.fight_id])}: {m.key} {raider_name[e.raider_id]} at "
+                                    f"{sec(by_id[e.fight_id], e.time_ms)} also counted under {other_key}")
+verdict(problems, "counted hits follow the rules: nothing after the pull was lost, no soak, first-n players, "
+        "one mistake one column", "{n} counted hits break a rule")
+
+# Mechanics page totals = the count above (same rules, the page's own code).
+problems, page_rows = [], {}
+for boss in sorted({f.boss_name for f in fights if f.boss_name in BOSS_MECHANICS}, key=boss_order_key):
+    rows = _mechanic_rows(db, tier.id, boss, args.night)
+    page_rows[boss] = rows
+    for r in rows:
+        for m in BOSS_MECHANICS[boss]:
+            if m.sources[0][0] == "death" or r["counts"][m.key] is None:
+                continue
+            mine = sum(n for (fid, rid, key), n in hits.items() if rid == r["raider"].id and key == m.key
+                       and by_id[fid].boss_name == boss)
+            if mine != r["counts"][m.key]:
+                problems.append(f"{boss} {m.label}, {r['raider'].name}: page {r['counts'][m.key]}, recount {mine}")
+if not args.boss or args.boss in BOSS_MECHANICS:
+    verdict(problems, "Mechanics page totals = a recount of the stored events with the rules",
+            "{n} Mechanics page cells differ from the recount")
+
+# Ula'tek's eggs per raid night: what's counted, and how pulls were lost.
+egg_fights = [f for f in fights if f.boss_name == EGG_BOSS]
+if egg_fights:
+    print(f"\n  {EGG_BOSS} eggs per night (counted hits; collisions = moments 2+ eggs cracked together)")
+    print(f"  {'night':11}{'pulls':>6}{'wipes':>6}{'splashed':>9}{'collisions':>11}{'3+ players':>11}"
+          f"{'hatched by waves':>17}{'lost to viper':>14}  causes")
+    for n in sorted({night[f.id] for f in egg_fights}):
+        nf = [f for f in egg_fights if night[f.id] == n]
+        ids = {f.id for f in nf}
+        ev = [e for e in counted if e.fight_id in ids and e.mechanic == EGG_KEY]
+        splashed = sum(1 for (fid, rid, key) in {(e.fight_id, e.raider_id, e.mechanic) for e in ev
+                                                 if e.ability_id == SPLASH and not (e.detail or "").startswith("collided")})
+        groups = Counter((e.fight_id, e.time_ms) for e in ev if (e.detail or "").startswith("collided"))
+        hatched = len({(e.fight_id, e.raider_id) for e in ev if e.ability_id == WAVES})
+        vipers = [f for f in nf if f.lost_to == "viper"]
+        causes = Counter(f.lost_cause or "unknown" for f in vipers)
+        print(f"  {n:11}{len(nf):>6}{sum(not f.is_kill for f in nf):>6}{splashed:>9}{len(groups):>11}"
+              f"{sum(c >= 3 for c in groups.values()):>11}{hatched:>17}{len(vipers):>14}  "
+              + ", ".join(f"{k} {v}" for k, v in causes.most_common()))
+    big = [f"{label(by_id[fid])}: {c} players at {sec(by_id[fid], t)}"
+           for (fid, t), c in Counter((e.fight_id, e.time_ms) for e in stored_ev
+                                      if e.mechanic == EGG_KEY and (e.detail or "").startswith("collided")).items() if c >= 3]
+    verdict(big, "no egg collision involves 3+ players", "{n} egg collisions with 3+ players (possible, but rare)", "LOOK")
+
+# ---------------------------------------------------------------- outliers per night
+print("\n== Outliers per night (hits per pull vs the boss's tier rate; 5+ pulls that night)")
+problems = []
+pulls_by = Counter((f.boss_name, night[f.id]) for f in fights)
+wipes_by = Counter((f.boss_name, night[f.id]) for f in fights if not f.is_kill)
+furthest = defaultdict(int)
+for f in fights:
+    furthest[(f.boss_name, night[f.id])] = max(furthest[(f.boss_name, night[f.id])], f.last_phase or 0)
+enc = {f.boss_name: f.encounter_id for f in fights}
+for boss in sorted({f.boss_name for f in fights}, key=boss_order_key):
+    per_night = defaultdict(Counter)   # mechanic label -> night -> hits
+    for (fid, rid, key), n in hits.items():
+        if by_id[fid].boss_name == boss:
+            per_night[key][night[fid]] += n
+    deaths_n = Counter(night[d.fight_id] for ds in deaths.values() for d in ds
+                       if by_id[d.fight_id].boss_name == boss and not d.is_wipe_wipe and not by_id[d.fight_id].is_kill)
+    series = [(m.label, per_night[m.key], pulls_by) for m in BOSS_MECHANICS.get(boss, []) if m.sources[0][0] != "death"]
+    series.append(("deaths", deaths_n, wipes_by))
+    nights_b = sorted(n for b, n in pulls_by if b == boss)
+    for name, by_night, base in series:
+        total, pulls = sum(by_night.values()), sum(base[(boss, n)] for n in nights_b)
+        if not pulls or not total:
+            continue
+        rate = total / pulls
+        for n in nights_b:
+            p = base[(boss, n)]
+            if p < 5:
+                continue
+            r = by_night[n] / p
+            ph = phase_name.get((enc[boss], furthest[(boss, n)]), f"phase {furthest[(boss, n)]}")
+            if by_night[n] >= 5 and r >= 2 * rate:
+                problems.append(f"{boss} {n}, {name}: {r:.2f}/pull vs {rate:.2f} usual ({by_night[n]} in {p} pulls)")
+            elif by_night[n] == 0 and rate * p >= 5:
+                problems.append(f"{boss} {n}, {name}: none in {p} pulls, ~{rate * p:.0f} usual "
+                                f"(reached {ph}: data missing, or not that far?)")
+verdict(problems, "no night is far from its boss's usual rate", "{n} nights stand out", "LOOK")
+
+# ---------------------------------------------------------------- pages
+print("\n== Pages (Mechanics page vs each raider's Mechanics tab)")
+try:
+    httpx.get(f"{APP}/dashboard", timeout=5)
+    up = True
+except httpx.HTTPError:
+    up = False
+if not up:
+    print("  (skipped: the app isn't running)")
+else:
+    problems, pages = [], {}
+    for boss, rows in page_rows.items():
+        boss_html = re.escape(boss.replace("'", "&#39;"))
+        for r in rows:
+            rid = r["raider"].id
+            if rid not in pages:
+                html = httpx.get(f"{APP}/raiders/{rid}?tier_id={tier.id}", timeout=30).text
+                pages[rid] = re.search(r'id="mechanicsTab".*?<!-- Tool Usage -->', html, re.S).group(0)
+            tab = sum(len(re.findall(r'class="mech-hit"', g)) for g in re.findall(
+                rf'<tbody class="mech-group" data-boss="{boss_html}"[^>]*>.*?</tbody>\s*</table>', pages[rid], re.S))
+            if not args.night and tab != r["total"]:
+                problems.append(f"{boss}, {r['raider'].name}: tab {tab}, page {r['total']}")
+    if args.night:
+        print("  (skipped with --night: the raider tab shows the whole tier)")
+    else:
+        verdict(problems, f"every raider's Mechanics tab matches the Mechanics page ({len(pages)} raiders)",
+                "{n} raider tabs differ from the Mechanics page")
+
+print(f"\nSummary: {totals['OK']} OK, {totals['FAIL']} FAIL, {totals['LOOK']} LOOK")
+if w:
+    print(f"WCL points: {points(w)[0] - p0 - 2:.0f} spent by this check")
