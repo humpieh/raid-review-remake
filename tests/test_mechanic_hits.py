@@ -320,7 +320,8 @@ def test_splashes_at_the_soak_cast_dont_count_or_take_a_first_place(db):
     db.flush()
     for r in (alice, bob, carl, dave):
         db.add(FightPlayer(fight_id=f.id, raider_id=r.id))
-    ev = lambda r, t: MechanicEvent(fight_id=f.id, raider_id=r.id, mechanic="egg", ability_id=3, time_ms=t)
+    ev = lambda r, t, detail=None: MechanicEvent(fight_id=f.id, raider_id=r.id, mechanic="egg", ability_id=3,
+                                                 time_ms=t, detail=detail)
     db.add_all([
         ev(alice, 37_600),   # 2.4 s before the slam -> soak
         ev(bob, 40_400),     # 0.4 s after -> soak
@@ -332,6 +333,23 @@ def test_splashes_at_the_soak_cast_dont_count_or_take_a_first_place(db):
     with patch("app.routers.mechanics.BOSS_MECHANICS", mechs), patch("app.mechanics.BOSS_MECHANICS", mechs):
         rows = {r["raider"].name: r["counts"]["egg"] for r in _mechanic_rows(db, tier.id, "Gnarlroot")}
     assert rows == {"Alice": 0, "Bob": 0, "Carl": 1, "Dave": 1}
+
+    # Owner (2026-10-26): a collision at the slam isn't the soak — both count (pull 2, its own firsts).
+    f2 = Fight(report_id=rep.id, wcl_fight_id=2, boss_name="Gnarlroot", soak_times=json.dumps([40_000]))
+    db.add(f2)
+    db.flush()
+    db.add_all([FightPlayer(fight_id=f2.id, raider_id=r.id) for r in (alice, bob, carl, dave)])
+    ev2 = lambda r, t, detail=None: MechanicEvent(fight_id=f2.id, raider_id=r.id, mechanic="egg", ability_id=3,
+                                                  time_ms=t, detail=detail)
+    db.add_all([
+        ev2(carl, 38_900),                                    # solo splash at the slam -> soak
+        ev2(alice, 38_900), ev2(bob, 38_900, "collided with Alice"), ev2(alice, 38_900, "collided with Bob"),
+        ev2(bob, 38_950),
+    ])
+    db.commit()
+    with patch("app.routers.mechanics.BOSS_MECHANICS", mechs), patch("app.mechanics.BOSS_MECHANICS", mechs):
+        rows = {r["raider"].name: r["counts"]["egg"] for r in _mechanic_rows(db, tier.id, "Gnarlroot")}
+    assert rows == {"Alice": 1, "Bob": 1, "Carl": 1, "Dave": 1}
 
 
 def test_a_hit_in_two_columns_counts_once_in_the_total(db):

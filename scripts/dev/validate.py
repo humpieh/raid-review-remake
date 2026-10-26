@@ -327,13 +327,19 @@ problems = []
 cut_by_fight = pull_cutoffs(db, fids)
 blamed = {(b.fight_id, b.raider_id) for b in db.query(WipeBlame).filter(WipeBlame.fight_id.in_(fids))}
 soaks = {f.id: json.loads(f.soak_times) for f in fights if f.soak_times}
+# Collisions inside the soak window count (owner, 2026-10-26): their players' events up to HIT_MERGE_MS after.
+collisions = defaultdict(list)
+for e in stored_ev:
+    if e.detail and e.detail.startswith("collided"):
+        collisions[(e.fight_id, e.raider_id, e.mechanic, e.ability_id)].append(e.time_ms)
+collided_at = lambda e: any(c <= e.time_ms <= c + HIT_MERGE_MS for c in collisions[(e.fight_id, e.raider_id, e.mechanic, e.ability_id)])
 for e in counted:
     f = by_id[e.fight_id]
     limit = cut_by_fight.get(f.id)
     if limit is not None and e.time_ms > limit + (500 if (f.id, e.raider_id) in blamed and f.lost_at_ms == limit else 0):
         problems.append(f"{label(f)}: {e.mechanic} {raider_name[e.raider_id]} at {sec(f, e.time_ms)}, after the pull was lost")
     m = next(m for m in BOSS_MECHANICS[f.boss_name] if m.key == e.mechanic)
-    if m.soak and e.ability_id in m.soak[1] and any(s - SOAK_BEFORE_MS <= e.time_ms <= s + SOAK_AFTER_MS for s in soaks.get(f.id, ())):
+    if m.soak and e.ability_id in m.soak[1] and not collided_at(e) and any(s - SOAK_BEFORE_MS <= e.time_ms <= s + SOAK_AFTER_MS for s in soaks.get(f.id, ())):
         problems.append(f"{label(f)}: {e.mechanic} {raider_name[e.raider_id]} at {sec(f, e.time_ms)}, inside the soak")
 firsts = defaultdict(set)
 for e in counted:

@@ -22,7 +22,7 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   (`fetch_first_hits`), compared with the 2nd death for every pull. Nothing after `fights.lost_at_ms` counts
   (defensives at import, mechanics via `pull_cutoffs`, later deaths flagged `is_wipe_wipe`). **Blame only a verified
   cause** (`pull_lost`: Caustic Waves on the carrier; two eggs ending together where the viper appeared → both
-  carriers, via player positions); egg ran out / Spawn alive at Toxic Incubation = cause shown, nobody blamed (owner);
+  carriers, via player positions — at the slam too, owner 2026-10-26, unless more eggs ended with them); egg ran out / Spawn alive at Toxic Incubation = cause shown, nobody blamed (owner);
   the rest is "cause unknown" — never guess. Blames live in `wipe_blames` (several per pull). **Blame by hand** (owner,
   2026-10-25): on the Bosses page the owner can add players to any pull lost to a wipe trigger, for causes the log can't
   prove (10-25 pull 3: Emberly's Wild Charge past Jorvik broke only his egg). Kept in `manual_blames` (log code +
@@ -43,7 +43,8 @@ judged **per pull** (`fight_players.role` from WCL playerDetails) — players sw
   `exclude_roles` (default **tanks not counted**), `carrier_debuff`, `first_players` (per pull only the
   first n players hit by an ability count — Ula'tek: first 2 Noxious Splash, first Caustic Waves hatch),
   `soak` (enemy cast id + ability ids: events from 2.5 s before to 0.5 s after that cast are the
-  planned soak; cast times stored in `fights.soak_times` — Ula'tek's slam).
+  planned soak; cast times stored in `fights.soak_times` — Ula'tek's slam). **Except a collision** (owner,
+  2026-10-26): 2 eggs cracking together (stored "collided with …") in the window count; a solo splash there is the soak.
   `same_as` (owner, 2026-10-26, replaces "one mistake, one column"): Ula'tek: every Caustic Waves hit counts
   under Caustic Waves, egg or not. One that hatched an egg is also "egg hatched" (first player per pull); a hit in
   both columns counts **once** in the player's total, damage total, hits/pull and per-night trend. The raider tab

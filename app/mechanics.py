@@ -37,7 +37,8 @@ class Mechanic:
     # isn't on the next players. Players hit at the same ms keep WCL's event order.
     first_players: tuple = ()
     # (enemy cast id, (stored ability ids, ...)): events of those abilities from SOAK_BEFORE_MS
-    # before to SOAK_AFTER_MS after that cast are the planned soak, not a mistake.
+    # before to SOAK_AFTER_MS after that cast are the planned soak, not a mistake — except a collision
+    # (stored "collided with ..."): its players' events from it to HIT_MERGE_MS after count.
     soak: tuple = ()
     # (other mechanic key, stored ability id): a hit of this mechanic with an event from such a counted
     # event of the player's to HIT_MERGE_MS after is the same mistake: both columns show it, totals count it once.
@@ -107,11 +108,12 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
         # The soak: Gore Rattle's slam (logged as the Spectral Coils' cast 1299010, twice ~3.6 s
         # apart) breaks the eggs on purpose. Splashes from 2.5 s before it to 0.5 s after are the
         # soak, not counted (the log's cast trails the on-screen hit by up to ~2 s; the owner
-        # checked 10-18 pull 35 against the VOD).
+        # checked 10-18 pull 35 against the VOD). Except a collision (owner, 2026-10-26: 2 eggs cracking
+        # together is a viper, not the soak — 10-26 pull 17): it counts, a solo splash there doesn't.
         Mechanic("egg-hatched", "Noxious Splash / egg hatched",
                  "Hit by Noxious Splash (your egg or a neighbour's; first 2 players per pull), or hatched your egg "
                  "by getting hit by Caustic Waves (first player per pull). Later ones don't count (it's a wipe), "
-                 "nor do splashes at the slam (the soak).",
+                 "nor do solo splashes at the slam (the soak; a collision there counts).",
                  (("debuff", 1307635), ("damage", 1307635), ("collision", 1307635), ("carrier-hit", 1292403)),
                  carrier_debuff=1307612, skip_ticks=True, first_players=((1307635, 2), (1292403, 1)),
                  soak=(1299010, (1307635,))),
@@ -258,7 +260,7 @@ SOAK_AFTER_MS = 500
 
 def pull_rules_filter(db, fight_ids, counts):
     """keep(fight_id, mechanic, ability_id, raider_id, time_ms) -> bool, for the per-pull rules:
-    `soak` events (around the boss's soak cast) never count; for `first_players` only the first
+    `soak` events (around the boss's soak cast) don't count unless they're a collision; for `first_players` only the first
     n players per pull hit by that ability count (anyone's events before the 2nd death, soaks
     left out, decide who was first), each within HIT_MERGE_MS of their own first hit.
     `counts` is mechanic_cutoff's (fight_id, raider_id, time_ms) -> bool."""
@@ -270,9 +272,20 @@ def pull_rules_filter(db, fight_ids, counts):
         soaks = {fid: json.loads(times) for fid, times in db.query(Fight.id, Fight.soak_times)
                  .filter(Fight.id.in_(fight_ids), Fight.soak_times.isnot(None))}
 
-    def in_soak(fight_id, key, aid, t) -> bool:
-        return (key, aid) in soak_ids and any(s - SOAK_BEFORE_MS <= t <= s + SOAK_AFTER_MS
-                                              for s in soaks.get(fight_id, ()))
+    collided: dict[tuple, list[int]] = {}   # (fight, mechanic, ability, raider) -> collision times
+    if soaks:
+        for fight_id, key, aid, raider_id, t in (
+            db.query(MechanicEvent.fight_id, MechanicEvent.mechanic, MechanicEvent.ability_id,
+                     MechanicEvent.raider_id, MechanicEvent.time_ms)
+            .filter(MechanicEvent.fight_id.in_(soaks), MechanicEvent.detail.like("collided%"))
+        ):
+            collided.setdefault((fight_id, key, aid, raider_id), []).append(t)
+
+    def in_soak(fight_id, key, aid, t, raider_id=None) -> bool:
+        if (key, aid) not in soak_ids or not any(s - SOAK_BEFORE_MS <= t <= s + SOAK_AFTER_MS
+                                                 for s in soaks.get(fight_id, ())):
+            return False
+        return not any(c <= t <= c + HIT_MERGE_MS for c in collided.get((fight_id, key, aid, raider_id), ()))
 
     limits = {(m.key, aid): n for ms in BOSS_MECHANICS.values() for m in ms for aid, n in m.first_players}
     allowed: dict[tuple, int] = {}   # (fight, mechanic, ability, raider) -> events before this time count
@@ -284,14 +297,14 @@ def pull_rules_filter(db, fight_ids, counts):
             .filter(MechanicEvent.fight_id.in_(fight_ids), MechanicEvent.mechanic.in_({k for k, _ in limits}))
             .order_by(MechanicEvent.time_ms, MechanicEvent.id)
         ):
-            if (key, aid) in limits and counts(fight_id, raider_id, t) and not in_soak(fight_id, key, aid, t):
+            if (key, aid) in limits and counts(fight_id, raider_id, t) and not in_soak(fight_id, key, aid, t, raider_id):
                 firsts.setdefault((fight_id, key, aid), {}).setdefault(raider_id, t)
         for (fight_id, key, aid), by_raider in firsts.items():
             for raider_id, t in list(by_raider.items())[:limits[(key, aid)]]:
                 allowed[(fight_id, key, aid, raider_id)] = t + HIT_MERGE_MS
 
     def keep(fight_id, key, aid, raider_id, t) -> bool:
-        if in_soak(fight_id, key, aid, t):
+        if in_soak(fight_id, key, aid, t, raider_id):
             return False
         if (key, aid) not in limits:
             return True
@@ -330,7 +343,8 @@ class WipeTrigger:
 # attack 3.5-6.6 s after). A viper appears where its egg ended: 0-4 yd from the carrier's last egg tick
 # (Noxious Shell 1307617 damage, includeResources). Causes of the pull-ending viper (see pull_lost):
 #  - Caustic Waves 1292403 hit the carrier as their egg ended -> the carrier (every such hit hatched the egg)
-#  - two eggs ended together where it appeared, no slam -> both carriers (their eggs collided)
+#  - two eggs ended together where it appeared -> both carriers (their eggs collided; at the slam too,
+#    owner 2026-10-26, unless more eggs ended with them)
 #  - one egg ran out where it appeared, no slam -> cause shown, nobody blamed (owner: could be the slam)
 #  - right after Toxic Incubation with no egg near -> a Blightscale Spawn still alive became it (it
 #    appears exactly where a Spawn stood; the raid's add kill, nobody blamed)
@@ -360,6 +374,7 @@ BLAME_BEFORE_MS, BLAME_AFTER_MS, NEAR_AFTER_MS = 500, 2_500, 3_000
 BLAME_HIT_MS = 600          # the blame ability lands within this of the carrier debuff ending
 NEAR_YD = 8                 # the NPC appears this close to where the debuff ended
 TOGETHER_MS = 1_000         # two debuffs ending this close together = one collision
+SAME_MOMENT_MS = 200        # more eggs ending this close to a pair's = the slam ending them all
 SOAK_BEFORE_SLAM_MS, SOAK_AFTER_SLAM_MS = 4_000, 1_500   # an end in this window around a soak cast is the soak
 ADD_CAST_WINDOW_MS = 6_000  # the NPC appears within this after an add cast
 
@@ -428,11 +443,14 @@ def pull_lost(trigger: WipeTrigger, first_hit, phase_starts: list, carrier_event
     at_soak = lambda e: any(-SOAK_BEFORE_SLAM_MS <= e["timestamp"] - s <= SOAK_AFTER_SLAM_MS for s in soak_casts)
     near = [e for e in ends if -BLAME_BEFORE_MS <= t - e["timestamp"] <= NEAR_AFTER_MS
             and (w := where(e)) and ((w[0] - pos[0]) ** 2 + (w[1] - pos[1]) ** 2) ** 0.5 <= NEAR_YD]
-    if near and not any(hit(e) or at_soak(e) for e in near):
+    if near and not any(hit(e) for e in near):
         first_end = min(e["timestamp"] for e in near)
-        if len(near) == 2 and abs(near[0]["timestamp"] - near[1]["timestamp"]) <= TOGETHER_MS:
+        # Two eggs ending together are a collision, even at the slam (owner, 2026-10-26) — unless more
+        # eggs ended at that same moment (the slam ending them all; a collision just before it ends first).
+        if len(near) == 2 and abs(near[0]["timestamp"] - near[1]["timestamp"]) <= TOGETHER_MS \
+                and not any(e not in near and abs(e["timestamp"] - first_end) <= SAME_MOMENT_MS for e in ends):
             return PullLoss(min(t, first_end), "collision", tuple(e["targetID"] for e in near))
-        if len(near) == 1:
+        if len(near) == 1 and not at_soak(near[0]):
             return PullLoss(min(t, first_end), "ran-out")
     # 3. No egg near, right after an add cast: an add still alive became it.
     if not near and any(0 <= t - c <= ADD_CAST_WINDOW_MS for c in add_casts):

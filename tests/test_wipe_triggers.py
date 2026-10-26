@@ -48,8 +48,14 @@ def test_two_eggs_ending_together_where_it_appeared_blames_both():
     ends = [_break(7, 99_000), _break(8, 99_400)]
     pos = [_at(7, 98_700, (11, 1501)), _at(8, 99_300, (9, 1503))]
     assert pull_lost(VIPER, (100_000, SPOT), PHASES, ends, [], pos) == PullLoss(99_000, "collision", (7, 8))
-    # Same, but at a slam: that's the soak — cause unknown.
-    assert pull_lost(VIPER, (100_000, SPOT), PHASES, ends, [], pos, soak_casts=[100_500]) == PullLoss(100_000)
+    # Same, at a slam: still a collision (owner, 2026-10-26: two eggs together are a viper, not the soak)…
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, ends, [], pos, soak_casts=[100_500]) == PullLoss(99_000, "collision", (7, 8))
+    # …also when the slam ends the other eggs 0.4 s later (10-18 pull 18)…
+    later = ends + [_break(9, 99_400), _break(10, 99_400)]
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, later, [], pos, soak_casts=[100_500]).cause == "collision"
+    # …but not when more eggs ended at that same moment: the slam ending them all — cause unknown.
+    slam = ends + [_break(9, 99_000), _break(10, 99_100)]
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, slam, [], pos, soak_casts=[100_500]) == PullLoss(100_000)
     # The two ended 2 s apart: not one collision.
     apart = [_break(7, 97_400), _break(8, 99_400)]
     assert pull_lost(VIPER, (100_000, SPOT), PHASES, apart, [], pos + [_at(7, 97_300, (11, 1501))]) == PullLoss(100_000)
@@ -61,6 +67,10 @@ def test_one_egg_running_out_where_it_appeared_is_shown_but_not_blamed():
     # 20 yd away: not that egg.
     far = pull_lost(VIPER, (100_000, SPOT), PHASES, [_break(7, 99_000)], [], [_at(7, 98_800, (30, 1500))])
     assert far == PullLoss(100_000)
+    # At a slam: a solo egg is the soak — cause unknown.
+    soak = pull_lost(VIPER, (100_000, SPOT), PHASES, [_break(7, 99_000)], [], [_at(7, 98_800, (12, 1499))],
+                     soak_casts=[100_500])
+    assert soak == PullLoss(100_000)
 
 
 def test_viper_right_after_toxic_incubation_with_no_egg_near_is_a_spawn_left_alive():
