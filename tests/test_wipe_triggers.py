@@ -42,6 +42,10 @@ def test_caustic_waves_hatching_the_one_egg_that_ended_blames_its_carrier():
     assert pull_lost(VIPER, (100_000, None), PHASES, [_break(7, 99_200)], []) == PullLoss(100_000)
     # Another egg ended in the window too: can't be sure from timing alone.
     assert pull_lost(VIPER, (100_000, None), PHASES, [_break(7, 99_200), _break(8, 99_500)], [hit]).blamed == ()
+    # …unless Caustic Waves hatched that one too: both carriers (owner, 2026-10-27; 10-22 pull 42).
+    hit8 = {"targetID": 8, "timestamp": 98_500, "abilityGameID": CAUSTIC}
+    assert pull_lost(VIPER, (100_000, None), PHASES, [_break(7, 99_200), _break(8, 98_500)], [hit, hit8]) \
+        == PullLoss(98_500, "caustic", (7, 8))
 
 
 def test_eggs_the_slam_ended_dont_hide_the_one_caustic_waves_hatched():

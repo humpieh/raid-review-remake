@@ -21,7 +21,7 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   the 1st comes on every kill; nobody blamed). Two triggers in one pull: the earlier counts. Moment = the viper's first hit
   (`fetch_first_hits`), compared with the 2nd death for every pull. Nothing after `fights.lost_at_ms` counts
   (defensives at import, mechanics via `pull_cutoffs`, later deaths flagged `is_wipe_wipe`). **Blame only a verified
-  cause** (`pull_lost`: Caustic Waves on the carrier; two eggs ending together where the viper appeared → both
+  cause** (`pull_lost`: Caustic Waves on the carrier — one wave hatching two eggs blames both, owner 2026-10-27; two eggs ending together where the viper appeared → both
   carriers, via player positions — at the slam too, owner 2026-10-26, unless more eggs ended with them); egg ran out / Spawn alive at Toxic Incubation / Clutch hatched on its spawn spot (Stage Two) = cause shown, nobody blamed (owner); "at the slam" = ± 100 ms of its cast, and slam-ended eggs never hide a Caustic Waves hatch or a collision;
   the rest is "cause unknown" — never guess. Blames live in `wipe_blames` (several per pull). **Blame by hand** (owner,
   2026-10-25): on the Bosses page the owner can add players to any pull lost to a wipe trigger, for causes the log can't

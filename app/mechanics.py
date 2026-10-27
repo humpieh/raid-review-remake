@@ -437,11 +437,12 @@ def pull_lost(trigger: WipeTrigger, first_hit, phase_starts: list, carrier_event
     hit = lambda e: any(h.get("targetID") == e["targetID"] and abs(h["timestamp"] - e["timestamp"]) <= BLAME_HIT_MS
                         for h in blame_hits)
     at_soak = lambda e: any(-SOAK_BEFORE_SLAM_MS <= e["timestamp"] - s <= SOAK_AFTER_SLAM_MS for s in soak_casts)
-    # 1. The only egg that ended around the first hit was broken by the blame ability (timing alone).
+    # 1. Every egg that ended around the first hit was broken by the blame ability (timing alone) -> all
+    # their carriers (one Caustic Waves hatching two eggs blames both, owner 2026-10-27).
     # Eggs the slam ended (not hit) don't count: the slam ends them without a viper.
     timed = [e for e in ends if -BLAME_BEFORE_MS <= t - e["timestamp"] <= BLAME_AFTER_MS and (hit(e) or not at_soak(e))]
-    if len(timed) == 1 and hit(timed[0]):
-        return PullLoss(min(t, timed[0]["timestamp"]), "caustic", (timed[0]["targetID"],))
+    if timed and all(hit(e) for e in timed):
+        return PullLoss(min(t, *(e["timestamp"] for e in timed)), "caustic", tuple(e["targetID"] for e in timed))
     if pos is None:
         return PullLoss(t)
     # 2. Eggs that ended where the NPC appeared (carrier's last position before the end).
