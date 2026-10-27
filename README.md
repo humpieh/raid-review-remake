@@ -51,7 +51,7 @@ Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_r
 | Page | What it shows |
 |---|---|
 | Dashboard | Per raider: pulls, deaths, **deaths per wipe pull** (colour-ranked vs the raid; grey under 10 wipe pulls), defensives and HP pots with per-pull rates |
-| Bosses | Per boss: progression chart (boss % left per pull, best-so-far line, night markers; the plot is split into equal shaded bands, one per phase, labelled P1, P2, … top right, intermissions in grey as "Intermission"), per-night best/average/furthest phase, wipes ended and deaths per phase (WCL phase names), first death of each wipe by killing ability, who dies first (first **two** deaths of each wipe, per wipe played) |
+| Bosses | Per boss: progression chart (boss % left per pull, best-so-far line, night markers; the plot is split into equal shaded bands, one per phase, labelled P1, P2, … top right, intermissions in grey as "Intermission"; on bosses that go through their phases in order each dot sits in the band of the phase its pull ended in, ordered by boss % left within it, with that band's % range on the left), per-night best/average/furthest phase, wipes ended and deaths per phase (WCL phase names), first death of each wipe by killing ability, who dies first (first **two** deaths of each wipe, per wipe played) |
 | Defensives | Defensive CDs / HP pots per raider; **Interrupts & dispels** view (what they interrupted/dispelled most) |
 | Mechanics | Per boss: hits per mechanic, hits per pull, **avoidable damage** (total and per pull) |
 | Raider | Overview (per boss: pulls, deaths, deaths/pull vs raid average; **per-night trend**), Parses (WCL parse % per kill), Death Timeline, Mechanics (per hit), Defensives & Pots |

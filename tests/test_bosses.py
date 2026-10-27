@@ -78,6 +78,25 @@ def test_intermission_gets_its_own_band(db):
     assert [(b["label"], b["cls"]) for b in bands] == [("P1", 1), ("Intermission", "int"), ("P2", 2)]
 
 
+def test_dots_sit_in_the_phase_they_ended_in(db):
+    # Same % left, different phases: an intermission wipe and a P3 wipe at about the same HP land in their own band.
+    tier = _seed(db)
+    db.add(EncounterPhase(encounter_id=9, phase_id=3, name="Stage Three"))
+    rep = db.query(Report).first()
+    path = lambda *ids: json.dumps([[pid, i] for i, pid in enumerate(ids)])
+    db.add_all([Fight(report_id=rep.id, wcl_fight_id=20 + i, boss_name="Boss", pull_number=20 + i, encounter_id=9,
+                      fight_pct=pct, last_phase=1, start_time_ms=100_000 + i, duration_ms=1, phase_starts=ps)
+                for i, (pct, ps) in enumerate([(40.0, path(1, 2)), (34.0, path(1, 2, 3)), (31.0, path(1, 2, 3))])])
+    db.commit()
+    c = boss_report(db, tier.id, "Boss")["chart"]
+    assert c["by_phase"]
+    band = lambda y: next(b["label"] for b in c["bands"] if b["y"] <= y <= b["y"] + b["h"])
+    pts = {(p["night"], p["pull"]): p for p in c["points"]}
+    assert band(pts[("2026-10-01", 20)]["y"]) == "P2" and band(pts[("2026-10-01", 21)]["y"]) == "P3"
+    assert pts[("2026-10-01", 21)]["y"] < pts[("2026-10-01", 22)]["y"]          # 34% above 31% within P3
+    assert pts[("2026-10-08", 2)]["y"] == c["bottom"]                           # the kill at the very bottom
+
+
 def test_phase_path_uses_transitions_not_last_phase():
     # WCL lastPhase skips intermissions: Stage Three = 3, but its phase id is 4.
     f = Fight(last_phase=3, phase_starts=json.dumps([[1, 0], [3, 90], [2, 50], [4, 120]]))

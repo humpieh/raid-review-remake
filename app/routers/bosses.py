@@ -40,34 +40,64 @@ def phase_path(f: Fight) -> list[int]:
     return path or ([f.last_phase] if f.last_phase else [])
 
 
-def _chart(pulls: list[dict], phases: list[tuple[str, str]]) -> dict:
-    """SVG coordinates for the progression chart: x = pull order, y = boss % left (100% at the top, 0% — the
-    kill — at the bottom). The plot is split into equal bands, one per phase (phases = [(label, full name, is intermission)]),
-    P1 at the top."""
+def _chart(pulls: list[dict], phases: list[tuple], by_phase: bool) -> dict:
+    """SVG coordinates for the progression chart: x = pull order, y = how far the pull got (lower = further).
+    The plot is split into equal bands, one per phase (phases = [(phase id, label, full name, is intermission)]),
+    P1 at the top. by_phase (bosses that go through their phases in order): each dot sits in the band of the
+    phase its pull ended in, ordered by boss % left within the band (from the most to the least HP a pull
+    ended that phase with; P1 starts at 100%, the last phase ends at 0% = the kill). Otherwise, and without
+    bands, y = boss % left (100% at the top, 0% at the bottom)."""
     n = len(pulls)
     plot_w, plot_h = CHART_W - PAD_L - PAD_R, CHART_H - PAD_T - PAD_B
     x = lambda i: PAD_L + (plot_w * i / (n - 1) if n > 1 else plot_w / 2)
-    y = lambda pct: PAD_T + plot_h * (1 - pct / 100)      # 100% at the top, 0% (kill) at the bottom
+    hp_y = lambda pct: PAD_T + plot_h * (1 - pct / 100)
+    band_h = plot_h / len(phases) if len(phases) > 1 else 0
+    band_of = {ph[0]: i for i, ph in enumerate(phases)} if band_h else {}
+    by_phase = by_phase and bool(band_of)
+    pct_of = lambda p: p["pct"] if p["pct"] is not None else 100.0
+    ranges = {}   # band -> (most, least) % left
+    if by_phase:
+        for i in range(len(phases)):
+            pcts = [pct_of(p) for p in pulls if band_of.get(p["end_phase"]) == i]
+            if pcts:
+                ranges[i] = (100.0 if i == 0 else max(pcts), 0.0 if i == len(phases) - 1 else min(pcts))
+
+    def y(p):
+        i = band_of.get(p["end_phase"]) if by_phase else None
+        if i is None:
+            return hp_y(pct_of(p))
+        if p["kill"]:
+            return PAD_T + plot_h
+        hi, lo = ranges[i]
+        frac = 0.5 if hi <= lo else min(1.0, max(0.0, (hi - pct_of(p)) / (hi - lo)))
+        return PAD_T + band_h * (i + 0.1 + 0.8 * frac)    # kept off the band's edges
+
     points, best_line, nights = [], [], []
-    best = 100.0
+    best = PAD_T
     for i, p in enumerate(pulls):
-        pct = p["pct"] if p["pct"] is not None else 100.0
-        best = min(best, pct)
-        points.append({**p, "x": round(x(i), 1), "y": round(y(pct), 1)})
-        best_line.append(f"{x(i):.1f},{y(best):.1f}")
+        py = y(p)
+        best = max(best, py)
+        points.append({**p, "x": round(x(i), 1), "y": round(py, 1)})
+        best_line.append(f"{x(i):.1f},{best:.1f}")
         if i == 0 or p["night"] != pulls[i - 1]["night"]:
             nights.append({"x": round(x(i), 1), "label": p["night"][5:]})   # MM-DD
-    grid = [{"pct": g, "y": round(y(g), 1)} for g in (0, 25, 50, 75, 100)]
-    band_h = plot_h / len(phases) if phases else 0
+    if by_phase:   # the most % left a pull ended each band with, at its top (0% = the kill at the bottom)
+        grid = [{"label": f"{hi:.0f}%", "y": round(PAD_T + band_h * (i + (0.5 if hi - lo < 1 else 0)) + 9, 1),
+                 "line": False} for i, (hi, lo) in sorted(ranges.items())]
+        if len(phases) - 1 in ranges:
+            grid.append({"label": "0%", "y": round(PAD_T + plot_h, 1), "line": False})
+    else:
+        grid = [{"label": f"{g}%", "y": round(hp_y(g) + 4, 1), "line_y": round(hp_y(g), 1), "line": True}
+                for g in (0, 25, 50, 75, 100)]
     stage = 0
     bands = []
-    for i, (label, name, inter) in enumerate(phases):
+    for i, (_, label, name, inter) in enumerate(phases):
         stage += not inter
         bands.append({"label": label, "name": name, "cls": "int" if inter else (stage - 1) % 4 + 1,
                       "y": round(PAD_T + band_h * i, 1), "h": round(band_h, 1)})
-    bands = bands if len(bands) > 1 else []
     return {"w": CHART_W, "h": CHART_H, "points": points, "best": " ".join(best_line), "nights": nights,
-            "grid": grid, "bands": bands, "left": PAD_L, "right": CHART_W - PAD_R, "bottom": CHART_H - PAD_B}
+            "grid": grid, "bands": bands if band_h else [], "by_phase": by_phase, "top": PAD_T,
+            "left": PAD_L, "right": CHART_W - PAD_R, "bottom": CHART_H - PAD_B}
 
 
 def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = None) -> dict:
@@ -114,7 +144,8 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
                 "cause": (t.causes.get(f.lost_cause) if t else None) or f.lost_cause}
 
     pulls = [{"night": str(date.date()) if date else "", "pull": f.pull_number, "kill": f.is_kill,
-              "pct": f.fight_pct, "phase": step_name(paths[f.id], len(paths[f.id])), "duration": (f.duration_ms or 0) // 1000,
+              "pct": f.fight_pct, "phase": step_name(paths[f.id], len(paths[f.id])),
+              "end_phase": paths[f.id][-1] if paths[f.id] else None, "duration": (f.duration_ms or 0) // 1000,
               "lost": lost_info(f, date)}
              for f, date in rows]
     lost_pulls = [p["lost"] for p in pulls if p["lost"]]
@@ -132,7 +163,8 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
     for pid in phase_ids:
         inter = phase_names.get(pid, ("", False))[1]
         stage += not inter
-        phases.append(("Intermission" if inter else f"P{stage}", name_of(pid), inter))
+        phases.append((pid, "Intermission" if inter else f"P{stage}", name_of(pid), inter))
+    in_order = all(len(set(path)) == len(path) for path in paths.values())   # no phase comes back
 
     per_night: dict[str, list[dict]] = defaultdict(list)
     for p in pulls:
@@ -176,7 +208,7 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
         "boss": boss, "pulls": len(pulls), "kills": len(kills), "best": best,
         "furthest": step_name(longest, len(longest)),
         "first_kill": next((f"{p['night']} (pull {p['pull']})" for p in kills), None),
-        "chart": _chart(pulls, phases), "nights": nights,
+        "chart": _chart(pulls, phases, in_order), "nights": nights,
         "end_phase": [(name_of(pid), end_phase.get(name_of(pid), 0)) for pid in phase_order],
         "wipes": len(wipes),
         "first_deaths": [{"ability": a, "ability_id": aid, "count": c, "share": c / total_first}
