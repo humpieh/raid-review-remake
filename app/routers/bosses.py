@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import pop_flash
-from app.mechanics import WIPE_TRIGGERS, boss_order_key
+from app.mechanics import WIPE_TRIGGERS, boss_order_key, cause_text
 from app.models import Death, EncounterPhase, Fight, FightPlayer, Raider, Report, Tier, WipeBlame
 from app.services.manual_blames import add_blames, remove_blame
 from app.templating import templates
@@ -141,7 +141,7 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
         return {"fight_id": f.id, "night": str(date.date()) if date else "", "pull": f.pull_number,
                 "at": f"{sec // 60}:{sec % 60:02d}", "trigger": t.label if t else f.lost_to, "raiders": blamed.get(f.id, []),
                 "by_hand": {rid: note for (fid, rid), note in by_hand.items() if fid == f.id},
-                "cause": (t.causes.get(f.lost_cause) if t else None) or f.lost_cause}
+                "cause": cause_text(t, f.lost_cause)}
 
     pulls = [{"night": str(date.date()) if date else "", "pull": f.pull_number, "kill": f.is_kill,
               "pct": f.fight_pct, "phase": step_name(paths[f.id], len(paths[f.id])),

@@ -509,6 +509,36 @@ def pull_lost(trigger: WipeTrigger, first_hit, phase_starts: list, carrier_event
     return PullLoss(t)
 
 
+# Several NPCs first hit within this of the first one appeared together (10-18 #29: 3 vipers in 0.09 s, one
+# from Garrowind's egg, one from Perrin and Dellaris colliding 19 yd away). Owner, 2026-10-27: each is
+# judged on its own (pull_lost) and every proven cause is blamed (merge_losses).
+NPCS_TOGETHER_MS = 1_000
+
+
+def merge_losses(losses) -> "PullLoss | None":
+    """One PullLoss from those of NPCs that appeared together: lost at the earliest, every blamed player,
+    causes joined with "," in NPC order ("unknown" for one without a cause, unless none has one: None)."""
+    losses = [l for l in losses if l]
+    if not losses:
+        return None
+    causes = list(dict.fromkeys(l.cause or "unknown" for l in losses))
+    return PullLoss(min(l.lost_at for l in losses), None if causes == ["unknown"] else ",".join(causes),
+                    tuple(dict.fromkeys(a for l in losses for a in l.blamed)))
+
+
+def cause_keys(cause) -> list:
+    """Fight.lost_cause as its cause keys (merge_losses joins several)."""
+    return cause.split(",") if cause else []
+
+
+def cause_text(trigger, cause):
+    """What a stored lost_cause says, e.g. "their eggs collided; cause unknown"; None = cause unknown."""
+    if not cause:
+        return None
+    causes = trigger.causes if trigger else {}
+    return "; ".join("cause unknown" if k == "unknown" else causes.get(k, k) for k in cause_keys(cause))
+
+
 def pull_cutoffs(db, fight_ids) -> dict[int, int]:
     """{fight id: ms} — when each pull counts as lost: its 2nd death (stored death_order 2) or a wipe
     trigger (Fight.lost_at_ms), whichever came first. Nothing after it counts. Pulls with neither
@@ -602,10 +632,11 @@ def counted_events(db, fight_ids, raider_id=None) -> list[CountedEvent]:
             out.append(CountedEvent(fid, rid, key, aid, t, amount, detail))
     for fid, who in blames.items():
         trigger, at, cause = lost[fid]
-        aid = {"caustic": trigger.blame_ability, "venom": trigger.break_debuff}.get(cause) or trigger.carrier_debuff
+        aid = next((trigger.blame_ability if k == "caustic" else trigger.break_debuff for k in cause_keys(cause)
+                    if k in ("caustic", "venom")), trigger.carrier_debuff)
         for rid, by_hand in who.items():
             out.extend(own.get((fid, rid)) or [CountedEvent(fid, rid, trigger.mechanic, aid, at, None,
-                                                             by_hand or trigger.causes.get(cause), True)])
+                                                             by_hand or cause_text(trigger, cause), True)])
     out.sort(key=lambda e: (e.fight_id, e.time_ms))
     return out
 

@@ -333,7 +333,7 @@ for e in stored_ev:
 for fid, key in blame_col.items():   # one hit per blamed player, at the loss
     for rid in blamed_by_fight[fid]:
         counted.append(MechanicEvent(fight_id=fid, raider_id=rid, mechanic=key, time_ms=by_id[fid].lost_at_ms,
-                                     ability_id=WAVES if by_id[fid].lost_cause == "caustic" else 0))
+                                     ability_id=WAVES if "caustic" in (by_id[fid].lost_cause or "").split(",") else 0))
 times = defaultdict(list)
 for e in counted:
     times[(e.fight_id, e.raider_id, e.mechanic)].append(e.time_ms)

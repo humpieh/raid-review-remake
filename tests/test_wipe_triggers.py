@@ -299,3 +299,14 @@ def test_viper_where_a_spawn_stood_is_its_egg_left_on_the_ground():
     # 1.4 yd off isn't it (10-18 pull 3: that egg was still being hit after the viper appeared).
     off = {**spawn, "x": 1140}
     assert pull_lost(VIPER, (100_000, SPOT), PHASES, [], [], add_positions=[off]) == PullLoss(100_000)
+
+
+def test_vipers_together_are_each_judged_and_merged():
+    """Owner, 2026-10-27 (10-18 #29): several vipers at once -> every proven cause blamed, causes joined."""
+    from app.mechanics import PullLoss, cause_text, merge_losses
+    t = WIPE_TRIGGERS["Ula'tek"][0]
+    m = merge_losses([PullLoss(37_122, "ran-out"), PullLoss(37_225), PullLoss(36_909, "collision", (5, 6)), None])
+    assert m == PullLoss(36_909, "ran-out,unknown,collision", (5, 6))
+    assert cause_text(t, m.cause) == "an egg ran out away from the slam; cause unknown; their eggs collided"
+    assert merge_losses([PullLoss(1_000), PullLoss(1_200)]) == PullLoss(1_000, None, ())
+    assert merge_losses([None]) is None
