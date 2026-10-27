@@ -8,7 +8,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.mechanics import (BOSS_MECHANICS, IGNORED_BOSSES, WIPE_TRIGGERS, carrier_hits, collisions, mechanic_for,
-                           PullLoss, cast_trigger_at, pull_lost)
+                           ADD_POSITIONS_BEFORE_MS, PullLoss, cast_trigger_at, pull_lost)
 from app.models import (
     CastEvent,
     Death,
@@ -340,6 +340,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                     "positions": t.position_ability and pool.submit(wcl.fetch_positions, code, boss_fight_ids, t.position_ability),
                     "soak_casts": t.soak_cast and pool.submit(wcl.fetch_enemy_casts, code, boss_fight_ids, [t.soak_cast]),
                     "add_casts": t.add_cast_ids and pool.submit(wcl.fetch_enemy_casts, code, boss_fight_ids, list(t.add_cast_ids)),
+                    "break_events": t.break_debuff and pool.submit(wcl.fetch_debuff_applications, code, boss_fight_ids, [t.break_debuff]),
                 }
                 first = (pool.submit(wcl.fetch_enemy_casts, code, boss_fight_ids, [t.cast_id]) if t.cast_id
                          else pool.submit(wcl.fetch_first_hits, code, boss_fight_ids, npc_actors))
@@ -562,14 +563,25 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
         if not isinstance(first_hits, dict):   # defensive: e.g. a mocked client in tests
             continue
         inputs = {k: _by_fight(job.result()) for k, job in input_jobs.items()}
-        for fid in boss_fight_ids:
-            fight = fight_map[fid]
-            if fight.is_kill:
-                continue
+
+        def judge(fid, add_positions=()):
             got = lambda k: inputs.get(k, {}).get(fid, [])
-            lost = pull_lost(t, first_hits.get(fid), _json.loads(fight.phase_starts or "[]"),
+            return pull_lost(t, first_hits.get(fid), _json.loads(fight_map[fid].phase_starts or "[]"),
                              got("carrier_events"), got("blame_hits"), got("positions"),
-                             [e["timestamp"] for e in got("soak_casts")], [e["timestamp"] for e in got("add_casts")])
+                             [e["timestamp"] for e in got("soak_casts")], [e["timestamp"] for e in got("add_casts")],
+                             got("break_events"), add_positions)
+        losses = {fid: judge(fid) for fid in boss_fight_ids if not fight_map[fid].is_kill}
+        # Still no cause, NPC position known: where the adds stood before it appeared (fetched only for these
+        # pulls, ADD_POSITIONS_BEFORE_MS before it — ~1 WCL point each).
+        unknown = [fid for fid, lost in losses.items() if lost and lost.cause is None and first_hits[fid][1]]
+        add_actors = [aid for aid, a in actors.items() if a.get("gameID") in t.add_npc_ids]
+        if add_actors and unknown:
+            windows = {fid: (first_hits[fid][0] - ADD_POSITIONS_BEFORE_MS, first_hits[fid][0] + 1_000) for fid in unknown}
+            add_positions = _by_fight(wcl.fetch_enemy_positions(code, windows, add_actors))
+            for fid in unknown:
+                losses[fid] = judge(fid, add_positions.get(fid, []))
+        for fid, lost in losses.items():
+            fight = fight_map[fid]
             if lost and t.cast_id:
                 lost = PullLoss(lost.lost_at, "cast")
             if not lost:

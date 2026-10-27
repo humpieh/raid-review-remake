@@ -45,7 +45,7 @@ def test_caustic_waves_hatching_the_one_egg_that_ended_blames_its_carrier():
     # …unless Caustic Waves hatched that one too: both carriers (owner, 2026-10-27; 10-22 pull 42).
     hit8 = {"targetID": 8, "timestamp": 98_500, "abilityGameID": CAUSTIC}
     assert pull_lost(VIPER, (100_000, None), PHASES, [_break(7, 99_200), _break(8, 98_500)], [hit, hit8]) \
-        == PullLoss(98_500, "caustic", (7, 8))
+        == PullLoss(98_500, "caustic", (8, 7))
 
 
 def test_eggs_the_slam_ended_dont_hide_the_one_caustic_waves_hatched():
@@ -265,3 +265,37 @@ def test_warden_second_writhing_gestation_loses_the_pull():
     assert cast_trigger_at(WARDEN, first_casts + [cast(229_000, 2)], {999}) is None   # someone else's actor
     assert pull_lost(WARDEN, (229_000, None), [[1, 0], [2, 174_000]], [], []) == PullLoss(229_000)
     assert pull_lost(WARDEN, (330_000, None), [[1, 0], [2, 174_000], [3, 319_000]], [], []) is None
+
+
+def test_venom_landing_on_the_carrier_as_their_egg_ended_blames_them():
+    # 10-18 pull 36: Deadly Venom (the pool around the platform) 49 ms before Mirelle's egg ended.
+    venom = {"type": "applydebuff", "abilityGameID": VIPER.break_debuff, "targetID": 7, "timestamp": 99_408}
+    got = pull_lost(VIPER, (100_000, SPOT), PHASES, [_break(7, 99_457)], [], [_at(7, 98_700, (25, 1500))],
+                    break_events=[venom])
+    assert got == PullLoss(99_457, "venom", (7,))
+
+
+def test_a_viper_nobody_hit_for_5_s_is_still_the_waves_hatch():
+    # 10-22 pull 30: Caustic Waves hatched Alderan's egg 5.2 s before anyone hit the viper; no other egg ended.
+    hit = {"targetID": 7, "timestamp": 94_801, "abilityGameID": CAUSTIC}
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, [_break(7, 94_800)], [hit]) == PullLoss(94_800, "caustic", (7,))
+    # Not when it ended longer ago, or another egg ended in between.
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, [_break(7, 93_000)], [{**hit, "timestamp": 93_001}]).cause is None
+    assert pull_lost(VIPER, (100_000, None), PHASES, [_break(7, 94_800), _break(8, 97_000)], [hit]).blamed == ()
+
+
+def test_two_eggs_together_away_from_a_slam_collide_whatever_ends_elsewhere():
+    # 10-25 pull 27 (Stage Two, no slam): eggs ending at that moment 200 yd away don't make it a slam.
+    ends = [_break(7, 99_000), _break(8, 99_270), _break(9, 99_030), _break(10, 99_040)]
+    pos = [_at(7, 98_700, (11, 1501)), _at(8, 99_100, (9, 1503)), _at(9, 98_900, (210, 1500)), _at(10, 98_900, (215, 1500))]
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, ends, [], pos) == PullLoss(99_000, "collision", (7, 8))
+
+
+def test_viper_where_a_spawn_stood_is_its_egg_left_on_the_ground():
+    # 10-22 pulls 7, 13, 18: the viper appears exactly where a Blightscale Spawn (an egg at 1 HP) was.
+    spawn = {"targetID": 60, "targetInstance": 3, "timestamp": 97_000, "x": 1000, "y": 150000, "hitPoints": 1}
+    other = {"targetID": 60, "targetInstance": 4, "timestamp": 98_000, "x": 3000, "y": 150000, "hitPoints": 1}
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, [], [], add_positions=[spawn, other]) == PullLoss(100_000, "spawn-egg")
+    # 1.4 yd off isn't it (10-18 pull 3: that egg was still being hit after the viper appeared).
+    off = {**spawn, "x": 1140}
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, [], [], add_positions=[off]) == PullLoss(100_000)

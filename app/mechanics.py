@@ -331,6 +331,8 @@ class WipeTrigger:
     soak_cast: int = 0
     add_cast_ids: tuple = ()
     spawn_spots: tuple = ()  # (x, y) yd where an add that becomes the NPC spawns (it hatches right there)
+    break_debuff: int = 0    # a debuff that breaks the carrier's debuff when it lands on them (standing in something)
+    add_npc_ids: tuple = ()  # adds (game ids) the NPC hatches from where they stand (positions fetched when needed)
     causes: dict = field(default_factory=dict)   # cause key -> text shown on the pull
     cast_id: int = 0
     nth_cast: int = 0
@@ -349,6 +351,10 @@ class WipeTrigger:
 #  - one egg ran out where it appeared, no slam -> cause shown, nobody blamed (owner: could be the slam)
 #  - right after Toxic Incubation with no egg near -> a Blightscale Spawn still alive became it (it
 #    appears exactly where a Spawn stood; the raid's add kill, nobody blamed)
+#  - Deadly Venom 1297338 (the venom pool around the platform) landed on the carrier as their egg ended
+#    -> the carrier (10-18 #36: 49 ms apart; owner saw it on the VOD)
+#  - no egg near, where a Blightscale Spawn stood -> its egg was left on the ground (Spawns drop to 1 HP as
+#    eggs; 10-22 #7, #13, #18: 0.0 yd; owner saw nobody pick it up on the VOD). Nobody blamed.
 #  - Stage Two, no egg near, on a Blightscale Clutch's spawn spot -> that Clutch wasn't killed and
 #    hatched (2026-10-27: 10-22 #3 and 10-26 #18 appeared on the same spot to 0.01 yd, its Clutch left
 #    at 111k HP; the 5 spots are fixed). The raid's add kill, nobody blamed.
@@ -365,7 +371,10 @@ WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
                             "collision": "their eggs collided",
                             "ran-out": "an egg ran out away from the slam",
                             "add": "a Blightscale Spawn was still alive at Toxic Incubation",
-                            "clutch": "a Blightscale Clutch hatched before it died"}),
+                            "clutch": "a Blightscale Clutch hatched before it died",
+                            "venom": "they stepped into the venom",
+                            "spawn-egg": "a Blightscale Spawn's egg wasn't picked up"},
+                    break_debuff=1297338, add_npc_ids=(265644, 268121)),
         # Owner's rule (2026-10-25): a Doomscale Warden finishing a 2nd Writhing Gestation 1302950 loses the
         # pull. Its 1st, ~3 s into Stage Two, comes on every kill (12 top-guild kills: both Wardens cast it at
         # 179-187 s and die at 214-224 s, before the 2nd would start at ~226 s). Nobody blamed (DPS check).
@@ -376,8 +385,9 @@ WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
 }
 
 # A viper is first hit from 0.5 s before (log order) to 2.5 s after its egg's end is logged
-# (3 s for the position rules, which don't rely on the exact moment).
-BLAME_BEFORE_MS, BLAME_AFTER_MS, NEAR_AFTER_MS = 500, 2_500, 3_000
+# (3 s for the position rules, which don't rely on the exact moment). Sometimes nobody hits it for longer
+# (10-22 #30: 5.2 s after Caustic Waves hatched the egg): up to LATE_HIT_MS when no other egg ended.
+BLAME_BEFORE_MS, BLAME_AFTER_MS, NEAR_AFTER_MS, LATE_HIT_MS = 500, 2_500, 3_000, 6_000
 BLAME_HIT_MS = 600          # the blame ability lands within this of the carrier debuff ending
 NEAR_YD = 8                 # the NPC appears this close to where the debuff ended
 TOGETHER_MS = 1_000         # two debuffs ending this close together = one collision
@@ -385,6 +395,9 @@ SAME_MOMENT_MS = 200        # more eggs ending this close to a pair's = the slam
 SOAK_BEFORE_SLAM_MS, SOAK_AFTER_SLAM_MS = 100, 100   # an end in this window around a soak cast is the soak
 ADD_CAST_WINDOW_MS = 6_000  # the NPC appears within this after an add cast
 SPAWN_SPOT_YD = 3           # the NPC appears this close to a spawn_spot = that add hatched
+ADD_SPOT_YD = 1             # ... or this close to an add's last position (0.0 yd in all 4 seen; an egg 1.4 yd
+                            # off was still being hit 0.5 s later, so it hadn't hatched: 10-18 #3)
+ADD_POSITIONS_BEFORE_MS = 45_000   # add positions fetched from this long before the NPC's first hit (after Toxic Incubation)
 
 
 def cast_trigger_at(trigger: WipeTrigger, casts: list[dict], actor_ids) -> "int | None":
@@ -419,13 +432,14 @@ class PullLoss:
 
 def pull_lost(trigger: WipeTrigger, first_hit, phase_starts: list, carrier_events: list[dict],
               blame_hits: list[dict], positions: list[dict] = (), soak_casts: list[int] = (),
-              add_casts: list[int] = ()):
+              add_casts: list[int] = (), break_events: list[dict] = (), add_positions: list[dict] = ()):
     """How the trigger lost the pull — or None if it didn't.
 
     first_hit: (ms, (x, y) yd or None) of the NPC's first hit this pull, or None (never appeared).
     carrier_events: the pull's `carrier_debuff` events; blame_hits: `blame_ability` damage;
     positions: `position_ability` damage on carriers with x/y (WCL hundredths of a yard); soak_casts /
-    add_casts: cast times. lost_at is the first hit, or the cause's debuff end if that was logged earlier
+    add_casts: cast times. break_events: `break_debuff` applications on players; add_positions: damage
+    on `add_npc_ids` with x/y (pass them only for a pull still without a cause: they're fetched then). lost_at is the first hit, or the cause's debuff end if that was logged earlier
     (so the hit that caused it still counts as a mechanic hit).
     """
     if first_hit is None:
@@ -434,15 +448,21 @@ def pull_lost(trigger: WipeTrigger, first_hit, phase_starts: list, carrier_event
     if phase_id_at(phase_starts, t) not in trigger.phases:
         return None
     ends = [e for e in carrier_events if e.get("type") == "removedebuff" and e.get("abilityGameID") == trigger.carrier_debuff]
-    hit = lambda e: any(h.get("targetID") == e["targetID"] and abs(h["timestamp"] - e["timestamp"]) <= BLAME_HIT_MS
-                        for h in blame_hits)
+    near_in_time = lambda e, events: any(h.get("targetID") == e["targetID"] and abs(h["timestamp"] - e["timestamp"]) <= BLAME_HIT_MS
+                                         for h in events)
+    broke = lambda e: "caustic" if near_in_time(e, blame_hits) else "venom" if near_in_time(e, break_events) else None
+    hit = lambda e: broke(e) is not None
     at_soak = lambda e: any(-SOAK_BEFORE_SLAM_MS <= e["timestamp"] - s <= SOAK_AFTER_SLAM_MS for s in soak_casts)
-    # 1. Every egg that ended around the first hit was broken by the blame ability (timing alone) -> all
-    # their carriers (one Caustic Waves hatching two eggs blames both, owner 2026-10-27).
+    # 1. Every egg that ended around the first hit was broken by the blame ability or debuff (timing alone)
+    # -> all their carriers (one Caustic Waves hatching two eggs blames both, owner 2026-10-27). If none
+    # ended in that window, look further back for broken ones (a viper nobody hit at once).
     # Eggs the slam ended (not hit) don't count: the slam ends them without a viper.
     timed = [e for e in ends if -BLAME_BEFORE_MS <= t - e["timestamp"] <= BLAME_AFTER_MS and (hit(e) or not at_soak(e))]
+    if not timed:
+        timed = [e for e in ends if -BLAME_BEFORE_MS <= t - e["timestamp"] <= LATE_HIT_MS and (hit(e) or not at_soak(e))]
     if timed and all(hit(e) for e in timed):
-        return PullLoss(min(t, *(e["timestamp"] for e in timed)), "caustic", tuple(e["targetID"] for e in timed))
+        timed.sort(key=lambda e: e["timestamp"])
+        return PullLoss(min(t, timed[0]["timestamp"]), broke(timed[0]), tuple(e["targetID"] for e in timed))
     if pos is None:
         return PullLoss(t)
     # 2. Eggs that ended where the NPC appeared (carrier's last position before the end).
@@ -458,8 +478,10 @@ def pull_lost(trigger: WipeTrigger, first_hit, phase_starts: list, carrier_event
         first_end = min(e["timestamp"] for e in near)
         # Two eggs ending together are a collision, even at the slam (owner, 2026-10-26) — unless more
         # eggs ended at that same moment (the slam ending them all; a collision just before it ends first).
+        # (Without a slam, other eggs ending then elsewhere don't matter: 10-25 #27.)
         if len(near) == 2 and abs(near[0]["timestamp"] - near[1]["timestamp"]) <= TOGETHER_MS \
-                and not any(e not in near and abs(e["timestamp"] - first_end) <= SAME_MOMENT_MS for e in ends):
+                and not (any(at_soak(e) for e in near)
+                         and any(e not in near and abs(e["timestamp"] - first_end) <= SAME_MOMENT_MS for e in ends)):
             return PullLoss(min(t, first_end), "collision", tuple(e["targetID"] for e in near))
         if len(near) == 1 and not at_soak(near[0]):
             return PullLoss(min(t, first_end), "ran-out")
@@ -469,6 +491,15 @@ def pull_lost(trigger: WipeTrigger, first_hit, phase_starts: list, carrier_event
     # 4. No egg near, on an add's spawn spot: that add hatched.
     if not near and any(((x - pos[0]) ** 2 + (y - pos[1]) ** 2) ** 0.5 <= SPAWN_SPOT_YD for x, y in trigger.spawn_spots):
         return PullLoss(t, "clutch")
+    # 5. No egg near, where an add stood (its last position): it hatched there.
+    last: dict = {}
+    for e in add_positions:
+        if "x" in e and e["timestamp"] <= t + BLAME_HIT_MS:
+            k = (e.get("targetID"), e.get("targetInstance"))
+            if k not in last or e["timestamp"] >= last[k]["timestamp"]:
+                last[k] = e
+    if not near and any(((e["x"] / 100 - pos[0]) ** 2 + (e["y"] / 100 - pos[1]) ** 2) ** 0.5 <= ADD_SPOT_YD for e in last.values()):
+        return PullLoss(t, "spawn-egg")
     return PullLoss(t)
 
 

@@ -337,6 +337,27 @@ query GetFirstDamageTo($code: String!, $fightIds: [Int]!, $targetId: Int!) {
 """
 
 
+GET_ENEMY_POSITIONS_QUERY = """
+query GetEnemyPositions($code: String!, $fightIds: [Int]!, $targetId: Int!, $startTime: Float, $endTime: Float) {
+  reportData {
+    report(code: $code) {
+      events(
+        fightIDs: $fightIds
+        dataType: DamageDone
+        targetID: $targetId
+        includeResources: true
+        limit: 10000
+        startTime: $startTime
+        endTime: $endTime
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
 GET_POSITIONS_QUERY = """
 query GetPositions($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: Float) {
   reportData {
@@ -527,7 +548,7 @@ class WCLClient:
         if not variables_list:
             return []
         events: list[list[dict]] = [[] for _ in variables_list]
-        next_page = {i: None for i in range(len(variables_list))}   # query index -> startTime
+        next_page = {i: v.get("startTime") for i, v in enumerate(variables_list)}   # query index -> startTime
         while next_page:
             todo = list(next_page)
             pages = self._query_many(variables_list[0]["code"],
@@ -680,6 +701,16 @@ class WCLClient:
         events = self._paged_events_per_fight(GET_POSITIONS_QUERY, {
             fid: {"code": code, "fightIds": [fid], "filter": f"ability.id = {ability_id}"} for fid in fight_ids})
         return [{k: e[k] for k in ("fight", "timestamp", "targetID", "x", "y") if k in e} for e in events]
+
+    def fetch_enemy_positions(self, code: str, windows: dict, actor_ids: List[int]) -> List[dict]:
+        """Damage done to the given NPCs (report actor ids: targetID works on DamageDone only, a
+        filterExpression on target.gameID matches nothing) with their position (x/y, WCL hundredths of a yard), per fight in a window
+        {fight id: (start ms, end ms)}, one query per fight and actor. Slimmed to the fields used."""
+        events = self._paged_events_per_fight(GET_ENEMY_POSITIONS_QUERY, {
+            (fid, aid): {"code": code, "fightIds": [fid], "targetId": aid, "startTime": start, "endTime": end}
+            for fid, (start, end) in windows.items() for aid in actor_ids})
+        return [{k: e[k] for k in ("fight", "timestamp", "targetID", "targetInstance", "x", "y", "hitPoints") if k in e}
+                for e in events]
 
     def fetch_damage_taken_by_ability(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """DamageTaken events for the given ability IDs (boss mechanics), one query per
