@@ -37,7 +37,7 @@
       <svg viewBox="0 0 {{ c.w }} {{ c.h }}" preserveAspectRatio="none" role="img"
            aria-label="Boss % remaining per pull — lower is better">
         {% for b in c.bands %}
-        <rect x="{{ c.left }}" y="{{ b.y }}" width="{{ c.right - c.left }}" height="{{ b.h }}" class="band band-{{ b.n }}"><title>{{ b.label }}: {{ b.name }}</title></rect>
+        <rect x="{{ c.left }}" y="{{ b.y }}" width="{{ c.right - c.left }}" height="{{ b.h }}" class="band band-{{ b.cls }}"><title>{{ b.label }}: {{ b.name }}</title></rect>
         {% endfor %}
         {% for g in c.grid %}
         <line x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ g.y }}" y2="{{ g.y }}" class="grid"/>
@@ -59,7 +59,7 @@
         {% endfor %}
       </svg>
       <div class="rr-hint">Boss % left at the end of each pull, in pull order — the lower the dot, the closer to a kill; the line is the best so far.
-        {% if c.bands %}The shaded bands are the boss's phases, P1 at the top (hover a label for its name; intermissions left out).{% endif %}
+        {% if c.bands %}The shaded bands are the boss's phases, P1 at the top, intermissions in grey (hover a label for its name).{% endif %}
         {% if s.first_kill %}First kill: {{ s.first_kill }}.{% endif %} Hover a dot for details.</div>
     </div>
 

@@ -42,7 +42,7 @@ def phase_path(f: Fight) -> list[int]:
 
 def _chart(pulls: list[dict], phases: list[tuple[str, str]]) -> dict:
     """SVG coordinates for the progression chart: x = pull order, y = boss % left (100% at the top, 0% — the
-    kill — at the bottom). The plot is split into equal bands, one per phase (phases = [(label, full name)]),
+    kill — at the bottom). The plot is split into equal bands, one per phase (phases = [(label, full name, is intermission)]),
     P1 at the top."""
     n = len(pulls)
     plot_w, plot_h = CHART_W - PAD_L - PAD_R, CHART_H - PAD_T - PAD_B
@@ -59,8 +59,13 @@ def _chart(pulls: list[dict], phases: list[tuple[str, str]]) -> dict:
             nights.append({"x": round(x(i), 1), "label": p["night"][5:]})   # MM-DD
     grid = [{"pct": g, "y": round(y(g), 1)} for g in (0, 25, 50, 75, 100)]
     band_h = plot_h / len(phases) if phases else 0
-    bands = [{"label": label, "name": name, "n": i % 4 + 1, "y": round(PAD_T + band_h * i, 1), "h": round(band_h, 1)}
-             for i, (label, name) in enumerate(phases)] if len(phases) > 1 else []
+    stage = 0
+    bands = []
+    for i, (label, name, inter) in enumerate(phases):
+        stage += not inter
+        bands.append({"label": label, "name": name, "cls": "int" if inter else (stage - 1) % 4 + 1,
+                      "y": round(PAD_T + band_h * i, 1), "h": round(band_h, 1)})
+    bands = bands if len(bands) > 1 else []
     return {"w": CHART_W, "h": CHART_H, "points": points, "best": " ".join(best_line), "nights": nights,
             "grid": grid, "bands": bands, "left": PAD_L, "right": CHART_W - PAD_R, "bottom": CHART_H - PAD_B}
 
@@ -121,10 +126,13 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
     wipes = [f for f in fights if not f.is_kill]
     best = min((p["pct"] for p in pulls if p["pct"] is not None), default=None)
     longest = max(paths.values(), key=len)
-    # Chart bands: the boss's phases without intermissions (P1, P2, ...), in WCL's order.
-    stage_ids = (sorted(pid for pid, (_, inter) in phase_names.items() if not inter)
-                 or sorted({pid for path in paths.values() for pid in path}))
-    phases = [(f"P{i}", name_of(pid)) for i, pid in enumerate(stage_ids, 1)]
+    # Chart bands: the boss's phases in WCL's order; stages are P1, P2, ..., intermissions "Intermission".
+    phase_ids = sorted(phase_names) or sorted({pid for path in paths.values() for pid in path})
+    phases, stage = [], 0
+    for pid in phase_ids:
+        inter = phase_names.get(pid, ("", False))[1]
+        stage += not inter
+        phases.append(("Intermission" if inter else f"P{stage}", name_of(pid), inter))
 
     per_night: dict[str, list[dict]] = defaultdict(list)
     for p in pulls:

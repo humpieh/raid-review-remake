@@ -68,6 +68,16 @@ def test_boss_report(db):
     assert b1["h"] == b2["h"] and b2["y"] == round(b1["y"] + b1["h"], 1)
 
 
+def test_intermission_gets_its_own_band(db):
+    tier = _seed(db)
+    db.query(EncounterPhase).filter(EncounterPhase.phase_id == 2).delete()
+    db.add_all([EncounterPhase(encounter_id=9, phase_id=2, name="Intermission: Break", is_intermission=True),
+                EncounterPhase(encounter_id=9, phase_id=3, name="Stage Two")])
+    db.commit()
+    bands = boss_report(db, tier.id, "Boss")["chart"]["bands"]
+    assert [(b["label"], b["cls"]) for b in bands] == [("P1", 1), ("Intermission", "int"), ("P2", 2)]
+
+
 def test_phase_path_uses_transitions_not_last_phase():
     # WCL lastPhase skips intermissions: Stage Three = 3, but its phase id is 4.
     f = Fight(last_phase=3, phase_starts=json.dumps([[1, 0], [3, 90], [2, 50], [4, 120]]))

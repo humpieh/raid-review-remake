@@ -257,6 +257,7 @@ th.sortable:hover { color: var(--rr-text); }
 .rr-chart .band-2 { fill: rgba(31, 138, 76, 0.09); }
 .rr-chart .band-3 { fill: rgba(214, 140, 30, 0.11); }
 .rr-chart .band-4 { fill: rgba(190, 60, 60, 0.09); }
+.rr-chart .band-int { fill: rgba(77, 64, 0, 0.13); }
 .rr-chart .band-line { stroke: var(--rr-muted); stroke-width: 1.5; opacity: 0.6; }
 .rr-chart .band-label { fill: var(--rr-muted); font-size: 12px; font-weight: 600; }
 .rr-chart .night { stroke: rgba(77, 64, 0, 0.25); stroke-width: 1; stroke-dasharray: 3 4; }
