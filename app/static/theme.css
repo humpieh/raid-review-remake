@@ -253,6 +253,12 @@ th.sortable:hover { color: var(--rr-text); }
   color: var(--rr-muted); margin: 6px 0 8px; }
 .rr-chart svg { width: 100%; height: 230px; display: block; }
 .rr-chart .grid { stroke: var(--rr-border); stroke-width: 1; }
+.rr-chart .band-1 { fill: rgba(88, 101, 242, 0.08); }     /* phase bands: P1, P2, ... */
+.rr-chart .band-2 { fill: rgba(31, 138, 76, 0.09); }
+.rr-chart .band-3 { fill: rgba(214, 140, 30, 0.11); }
+.rr-chart .band-4 { fill: rgba(190, 60, 60, 0.09); }
+.rr-chart .band-line { stroke: var(--rr-muted); stroke-width: 1.5; opacity: 0.6; }
+.rr-chart .band-label { fill: var(--rr-muted); font-size: 12px; font-weight: 600; }
 .rr-chart .night { stroke: rgba(77, 64, 0, 0.25); stroke-width: 1; stroke-dasharray: 3 4; }
 .rr-chart .axis { fill: var(--rr-muted); font-size: 11px; }
 .rr-chart .best { fill: none; stroke: var(--rr-accent); stroke-width: 2; opacity: 0.8; }

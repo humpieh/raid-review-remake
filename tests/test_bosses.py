@@ -62,10 +62,10 @@ def test_boss_report(db):
     # Who dies first: 1st or 2nd death of a wipe (Bob was 2nd on pull 1 and 1st on night 2's wipe).
     assert sorted((p["raider"].name, p["count"], p["wipe_pulls"]) for p in s["first_dyers"]) == [("Alice", 2, 3), ("Bob", 2, 3)]
     assert len(s["chart"]["points"]) == 4 and len(s["chart"]["nights"]) == 2
-    # Phase chart: one row per phase reached plus the kill, the lower the further.
-    pc = s["phase_chart"]
-    assert [g["label"] for g in pc["grid"]] == ["Stage One", "Stage Two", "Kill"]
-    assert [p["y"] for p in pc["points"]] == [pc["grid"][i]["y"] for i in (0, 1, 1, 2)]
+    # Two phases: two equal bands, P1 on top.
+    b1, b2 = s["chart"]["bands"]
+    assert (b1["label"], b1["name"], b2["label"], b2["name"]) == ("P1", "Stage One", "P2", "Stage Two")
+    assert b1["h"] == b2["h"] and b2["y"] == round(b1["y"] + b1["h"], 1)
 
 
 def test_phase_path_uses_transitions_not_last_phase():
@@ -84,7 +84,6 @@ def test_repeated_phases_are_numbered(db):
     db.commit()
     s = boss_report(db, tier.id, "Boss")
     assert s["furthest"] == "Stage Two #2"
-    assert [g["label"] for g in s["phase_chart"]["grid"]] == ["Stage One", "Stage Two", "Stage One #2", "Stage Two #2", "Kill"]
 
 
 def test_bosses_page_renders(db):
@@ -95,4 +94,4 @@ def test_bosses_page_renders(db):
     finally:
         app.dependency_overrides.clear()
     assert re.findall(r'rr-section-title mb-0">([^<]+)<', html) == ["Boss"]
-    assert html.count('class="pull"') == 6 and html.count('class="kill"') == 2 and "Killed" in html
+    assert html.count('class="pull"') == 3 and html.count('class="kill"') == 1 and "Killed" in html
