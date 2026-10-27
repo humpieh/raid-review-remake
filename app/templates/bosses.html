@@ -141,7 +141,7 @@
             {% endfor %}
             {% for cause, n in s.lost_no_player %}
             <tr>
-              <td class="text-muted">{{ cause[:1]|upper ~ cause[1:] ~ ' (nobody blamed)' if cause else 'Cause unknown' }}</td>
+              <td class="text-muted">{{ cause[:1]|upper ~ cause[1:] ~ ' (nobody blamed)' if cause else 'Cause unknown, check VOD' }}</td>
               <td class="text-center">{{ n }}</td>
             </tr>
             {% endfor %}
@@ -159,7 +159,7 @@
               <td class="text-center">{{ l.pull }}</td>
               <td class="text-end font-monospace">{{ l.at }}</td>
               <td>{% for r in l.raiders %}<span class="text-nowrap">{{ ui.player(r.id, r.name, r.class_name)|trim }}{% if r.id in l.by_hand %}<span class="badge rr-by-hand ms-1" title="Blamed by hand{{ ': ' ~ l.by_hand[r.id] if l.by_hand[r.id] }}">by hand</span><button type="button" class="btn btn-link btn-sm p-0 ms-1 text-muted js-unblame" data-raider="{{ r.id }}" title="Remove this blame">×</button>{% endif %}</span>{{ ', ' if not loop.last }}{% endfor %}
-                  <span class="text-muted">{% if l.raiders %}— {{ l.cause or 'cause unknown' }}{% elif l.cause %}{{ l.cause[:1]|upper ~ l.cause[1:] }}{% else %}Cause unknown{% endif %}</span>
+                  <span class="text-muted">{% if l.raiders %}— {{ l.cause or 'cause unknown' }}{% elif l.cause %}{{ l.cause[:1]|upper ~ l.cause[1:] }}{% else %}Cause unknown, check VOD{% endif %}</span>
                   {% set notes = l.by_hand.values()|select|unique|list %}{% if notes %}<div class="text-muted fst-italic">Your note: {{ notes|join('; ') }}</div>{% endif %}</td>
               <td class="text-end"><button type="button" class="btn btn-link btn-sm p-0 text-nowrap js-blame">+ Blame</button></td>
             </tr>

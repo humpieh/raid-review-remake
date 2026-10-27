@@ -13,7 +13,7 @@ def _pull(db, code="M" * 16, lost=True):
     db.add(rep)
     db.flush()
     f = Fight(report_id=rep.id, wcl_fight_id=3, boss_name="Ula'tek", lost_at_ms=114_806 if lost else None,
-              lost_to="viper" if lost else None, lost_cause="ran-out" if lost else None)
+              lost_to="viper" if lost else None, lost_cause=None)
     a, b = Raider(name="Emberly"), Raider(name="Jorvik")
     db.add_all([f, a, b])
     db.flush()

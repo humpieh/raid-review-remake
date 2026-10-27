@@ -354,7 +354,8 @@ class WipeTrigger:
 #  - Caustic Waves 1292403 hit the carrier as their egg ended -> the carrier (every such hit hatched the egg)
 #  - two eggs ended together where it appeared -> both carriers (their eggs collided; at the slam too,
 #    owner 2026-10-26, unless more eggs ended with them)
-#  - one egg ran out where it appeared, no slam -> cause shown, nobody blamed (owner: could be the slam)
+#  - one egg ended alone where it appeared, no slam -> cause unknown (owner, 2026-10-27: eggs last up to 43 s, so it
+#    broke for a reason the log doesn't show, e.g. a wave WCL didn't log, 10-26 #9) — the owner checks the VOD
 #  - right after Toxic Incubation with no egg near -> a Blightscale Spawn still alive became it (it
 #    appears exactly where a Spawn stood; the raid's add kill, nobody blamed)
 #  - Deadly Venom 1297338 (the venom pool around the platform) landed on the carrier as their egg ended
@@ -366,7 +367,7 @@ class WipeTrigger:
 #    at 111k HP; the 5 spots are fixed). The raid's add kill, nobody blamed.
 # Eggs ended at a slam (Spectral Coils 1299010, the soak) and anything else: cause unknown. The slam
 # ends eggs within 50 ms of its cast (2,006 ends in our logs); eggs ending further from it aren't the slam's.
-# In our 2026-10 logs: 51 pulls lost to a viper — Caustic Waves 13, collisions 12, Spawn 6, ran out 2.
+# In our 2026-10 logs: 51 pulls lost to a viper — Caustic Waves 13, collisions 12, Spawn 6.
 WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
     "Ula'tek": [
         WipeTrigger("viper", "Viper spawned", npc_game_id=261915, phases=(1, 2),
@@ -375,7 +376,6 @@ WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
                     spawn_spots=((-80.41, 1612.52), (-81.89, 1608.86), (-76.17, 1612.74), (93.77, 1607.67), (90.31, 1615.62)),
                     causes={"caustic": "Caustic Waves hatched their egg",
                             "collision": "their eggs collided",
-                            "ran-out": "an egg ran out away from the slam",
                             "add": "a Blightscale Spawn was still alive at Toxic Incubation",
                             "clutch": "a Blightscale Clutch hatched before it died",
                             "venom": "they stepped into the venom",
@@ -489,8 +489,8 @@ def pull_lost(trigger: WipeTrigger, first_hit, phase_starts: list, carrier_event
                 and not (any(at_soak(e) for e in near)
                          and any(e not in near and abs(e["timestamp"] - first_end) <= SAME_MOMENT_MS for e in ends)):
             return PullLoss(min(t, first_end), "collision", tuple(e["targetID"] for e in near))
-        if len(near) == 1 and not at_soak(near[0]):
-            return PullLoss(min(t, first_end), "ran-out")
+        if len(near) == 1 and not at_soak(near[0]):   # its egg, cause unknown (cut from its end)
+            return PullLoss(min(t, first_end))
     # 3. No egg near, right after an add cast: an add still alive became it.
     if not near and any(0 <= t - c <= ADD_CAST_WINDOW_MS for c in add_casts):
         return PullLoss(t, "add")
@@ -531,12 +531,16 @@ def cause_keys(cause) -> list:
     return cause.split(",") if cause else []
 
 
+# What a pull lost to an unknown cause shows (owner, 2026-10-27): those go to the VOD.
+UNKNOWN_TEXT = "cause unknown, check VOD"
+
+
 def cause_text(trigger, cause):
-    """What a stored lost_cause says, e.g. "their eggs collided; cause unknown"; None = cause unknown."""
+    """What a stored lost_cause says, e.g. "their eggs collided; cause unknown, check VOD"; None = cause unknown."""
     if not cause:
         return None
     causes = trigger.causes if trigger else {}
-    return "; ".join("cause unknown" if k == "unknown" else causes.get(k, k) for k in cause_keys(cause))
+    return "; ".join(UNKNOWN_TEXT if k == "unknown" else causes.get(k, k) for k in cause_keys(cause))
 
 
 def pull_cutoffs(db, fight_ids) -> dict[int, int]:

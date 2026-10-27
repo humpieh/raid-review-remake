@@ -78,9 +78,10 @@ def test_two_eggs_ending_together_where_it_appeared_blames_both():
     assert pull_lost(VIPER, (100_000, SPOT), PHASES, apart, [], pos + [_at(7, 97_300, (11, 1501))]) == PullLoss(100_000)
 
 
-def test_one_egg_running_out_where_it_appeared_is_shown_but_not_blamed():
+def test_one_egg_ending_alone_where_it_appeared_is_cause_unknown_cut_from_its_end():
+    # Owner, 2026-10-27: not "ran out" (eggs last up to 43 s; 10-26 #9 was a wave WCL didn't log): check the VOD.
     got = pull_lost(VIPER, (100_000, SPOT), PHASES, [_break(7, 99_000)], [], [_at(7, 98_800, (12, 1499))])
-    assert got == PullLoss(99_000, "ran-out")
+    assert got == PullLoss(99_000)
     # 20 yd away: not that egg.
     far = pull_lost(VIPER, (100_000, SPOT), PHASES, [_break(7, 99_000)], [], [_at(7, 98_800, (30, 1500))])
     assert far == PullLoss(100_000)
@@ -88,10 +89,10 @@ def test_one_egg_running_out_where_it_appeared_is_shown_but_not_blamed():
     soak = pull_lost(VIPER, (100_000, SPOT), PHASES, [_break(7, 99_000)], [], [_at(7, 98_800, (12, 1499))],
                      soak_casts=[99_050])
     assert soak == PullLoss(100_000)
-    # 4 s before the slam isn't the slam (it ends eggs within 50 ms of its cast; 10-26 pull 25): ran out.
+    # 4 s before the slam isn't the slam (it ends eggs within 50 ms of its cast; 10-26 pull 25): its egg.
     early = pull_lost(VIPER, (100_000, SPOT), PHASES, [_break(7, 99_000)], [], [_at(7, 98_800, (12, 1499))],
                       soak_casts=[103_000])
-    assert early == PullLoss(99_000, "ran-out")
+    assert early == PullLoss(99_000)
 
 
 def test_viper_right_after_toxic_incubation_with_no_egg_near_is_a_spawn_left_alive():
@@ -105,7 +106,7 @@ def test_viper_on_a_clutch_spawn_spot_with_no_egg_near_is_a_clutch_left_alive():
     assert pull_lost(VIPER, (230_000, (clutch[0] + 10, clutch[1])), PHASES, [], []) == PullLoss(230_000)
     # An egg ending there instead: that egg.
     got = pull_lost(VIPER, (230_000, clutch), PHASES, [_break(7, 229_000)], [], [_at(7, 228_800, clutch)])
-    assert got.cause == "ran-out"
+    assert got == PullLoss(229_000)
 
 
 def _fights(db):
@@ -237,7 +238,7 @@ def test_pages_show_who_caused_lost_pulls(db):
     finally:
         app.dependency_overrides.clear()
     assert stats["wipes_caused"] == {str(raider.id): 1}
-    assert "Lost before the 2nd death" in page and "Cause unknown" in page and "Viper spawned" in page
+    assert "Lost before the 2nd death" in page and "Cause unknown, check VOD" in page and "Viper spawned" in page
     assert "their eggs collided" in page and "A Blightscale Spawn was still alive at Toxic Incubation (nobody blamed)" in page
     assert 'data-total-caused="1"' in raider_page
 
@@ -305,8 +306,9 @@ def test_vipers_together_are_each_judged_and_merged():
     """Owner, 2026-10-27 (10-18 #29): several vipers at once -> every proven cause blamed, causes joined."""
     from app.mechanics import PullLoss, cause_text, merge_losses
     t = WIPE_TRIGGERS["Ula'tek"][0]
-    m = merge_losses([PullLoss(37_122, "ran-out"), PullLoss(37_225), PullLoss(36_909, "collision", (5, 6)), None])
-    assert m == PullLoss(36_909, "ran-out,unknown,collision", (5, 6))
-    assert cause_text(t, m.cause) == "an egg ran out away from the slam; cause unknown; their eggs collided"
+    m = merge_losses([PullLoss(37_122, "add"), PullLoss(37_225), PullLoss(36_909, "collision", (5, 6)), None])
+    assert m == PullLoss(36_909, "add,unknown,collision", (5, 6))
+    assert cause_text(t, m.cause) == ("a Blightscale Spawn was still alive at Toxic Incubation; cause unknown, check VOD; "
+                                      "their eggs collided")
     assert merge_losses([PullLoss(1_000), PullLoss(1_200)]) == PullLoss(1_000, None, ())
     assert merge_losses([None]) is None
