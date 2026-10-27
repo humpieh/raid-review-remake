@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app.templating import templates
 from app.dependencies import flash, pop_flash
-from app.mechanics import (BOSS_MECHANICS, boss_order_key, death_ability_ids, find_mechanic, mechanic_cutoff,
-                           pull_rules_filter, hit_clusters, same_mistake)
+from app.mechanics import (BOSS_MECHANICS, boss_order_key, counted_events, death_ability_ids, find_mechanic,
+                           hit_clusters, same_mistake)
 from app.models import (CastEvent, Death, Fight, FightPlayer, KillParse, MechanicEvent, Raider, RaiderNote, RaiderStatus,
                         Report, Tier, WipeBlame, ImproveAnalysis, ImprovePullStats)
 
@@ -221,45 +221,38 @@ def raider_view(
     # --- Mechanics timeline: one row per hit (same counting rules as the Mechanics page) ---
     mechanic_timeline: list[dict] = []
     if current_tier:
-        mech_rows = (
-            db.query(MechanicEvent.fight_id, MechanicEvent.mechanic, MechanicEvent.ability_id,
-                     MechanicEvent.time_ms, MechanicEvent.amount, MechanicEvent.detail,
-                     Fight.boss_name, Fight.pull_number, Fight.wcl_fight_id, Fight.start_time_ms,
-                     Report.report_date, Report.wcl_code)
-            .join(Fight, MechanicEvent.fight_id == Fight.id)
-            .join(Report, Fight.report_id == Report.id)
-            .filter(Report.tier_id == current_tier.id, MechanicEvent.raider_id == raider_id)
-            .all()
-        )
-        fight_ids = {r.fight_id for r in mech_rows}
-        counts = mechanic_cutoff(db, fight_ids)   # 2nd death or a wipe trigger, whichever came first
-        keep = pull_rules_filter(db, fight_ids, counts)
+        # The pulls they were in, and the same counted events as the Mechanics page (counted_events).
+        theirs = (db.query(FightPlayer.fight_id).filter(FightPlayer.raider_id == raider_id)
+                  .union(db.query(MechanicEvent.fight_id).filter(MechanicEvent.raider_id == raider_id)))
+        pull_info = {f.id: (f, rp) for f, rp in (
+            db.query(Fight, Report).join(Report, Fight.report_id == Report.id)
+            .filter(Report.tier_id == current_tier.id, Fight.id.in_(theirs)).all())}
         # Role they played in each pull (falls back to their main role).
         pull_role = dict(db.query(FightPlayer.fight_id, FightPlayer.role)
-                         .filter(FightPlayer.fight_id.in_(fight_ids), FightPlayer.raider_id == raider_id).all()) if fight_ids else {}
+                         .filter(FightPlayer.fight_id.in_(pull_info), FightPlayer.raider_id == raider_id).all()) if pull_info else {}
         groups: dict[tuple, list] = {}
-        for r in mech_rows:
-            if counts(r.fight_id, raider_id, r.time_ms) and keep(r.fight_id, r.mechanic, r.ability_id, raider_id, r.time_ms):
-                groups.setdefault((r.fight_id, r.mechanic), []).append(r)
+        for e in counted_events(db, pull_info, raider_id):
+            groups.setdefault((e.fight_id, e.mechanic), []).append(e)
+        judged = lambda m, fight_id, evs: any(e.blamed for e in evs) or (pull_role.get(fight_id) or raider.role) not in m.exclude_roles
         for (fight_id, key), evs in groups.items():
-            first = evs[0]
-            mechanic = find_mechanic(first.boss_name, key)
-            their_role = pull_role.get(fight_id) or raider.role
-            if not mechanic or their_role in mechanic.exclude_roles:
+            f, rp = pull_info[fight_id]
+            mechanic = find_mechanic(f.boss_name, key)
+            if not mechanic or not judged(mechanic, fight_id, evs):
                 continue
             # `same_as`: a hit also counted in another column shows in both, but totals count it once.
-            other = mechanic.same_as and find_mechanic(first.boss_name, mechanic.same_as[0])
-            others = ([e for e in groups.get((fight_id, other.key), ()) if e.ability_id == mechanic.same_as[1]]
-                      if other and their_role not in other.exclude_roles else [])
+            other = mechanic.same_as and find_mechanic(f.boss_name, mechanic.same_as[0])
+            other_evs = groups.get((fight_id, other.key), []) if other else []
+            others = ([e for e in other_evs if e.ability_id == mechanic.same_as[1]]
+                      if other and judged(other, fight_id, other_evs) else [])
             for hit in hit_clusters([(e.time_ms, e) for e in evs]):
                 copies = [e for e in others if same_mistake([t for t, _ in hit], [e.time_ms])]
                 start_ms = hit[0][0]
                 amounts = [e.amount for _, e in hit if e.amount is not None]
-                offset = max(0, (start_ms - (first.start_time_ms or 0)) // 1000)
+                offset = max(0, (start_ms - (f.start_time_ms or 0)) // 1000)
                 mechanic_timeline.append({
-                    "date": first.report_date,
-                    "boss": first.boss_name,
-                    "pull": first.pull_number,
+                    "date": rp.report_date,
+                    "boss": f.boss_name,
+                    "pull": f.pull_number,
                     "key": key,
                     "mechanic": mechanic.label,
                     "note": mechanic.note,
@@ -270,10 +263,10 @@ def raider_view(
                     # Several events can merge into one hit: show "collided with ..." first.
                     "detail": next((e.detail for _, e in hit if e.detail and e.detail.startswith("collided")),
                                    next((e.detail for _, e in hit if e.detail), None)),
-                    "link": _deep_link(first.wcl_code, first.wcl_fight_id, start_ms),
+                    "link": _deep_link(rp.wcl_code, f.wcl_fight_id, start_ms),
                     # Also in the other column: totals skip the hit and its copy's damage there.
                     "twice": bool(copies), "copy_damage": sum(e.amount or 0 for e in copies),
-                    "_sort": (str(first.report_date or ""), first.start_time_ms or 0, start_ms),
+                    "_sort": (str(rp.report_date or ""), f.start_time_ms or 0, start_ms),
                 })
 
         # "death" mechanics: this raider's deaths whose killing blow was the ability.

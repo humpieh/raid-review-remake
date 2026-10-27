@@ -110,8 +110,11 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
         # soak, not counted (the log's cast trails the on-screen hit by up to ~2 s; the owner
         # checked 10-18 pull 35 against the VOD). Except a collision (owner, 2026-10-26: 2 eggs cracking
         # together is a viper, not the soak — 10-26 pull 17): it counts, a solo splash there doesn't.
+        # Owner's rule (2026-10-27): on a pull lost to a viper, this column = exactly the players blamed for
+        # it ("wipes caused", by hand too, tanks included) — counted_events. The rules below are for the rest.
         Mechanic("egg-hatched", "Noxious Splash / egg hatched",
-                 "Hit by Noxious Splash (your egg or a neighbour's; first 2 players per pull), or hatched your egg "
+                 "On a pull lost to a viper: the players blamed for it (same as Wipes caused, by hand too). "
+                 "Other pulls: hit by Noxious Splash (your egg or a neighbour's; first 2 players per pull), or hatched your egg "
                  "by getting hit by Caustic Waves (first player per pull). Later ones don't count (it's a wipe), "
                  "nor do solo splashes at the slam (the soak; a collision there counts).",
                  (("debuff", 1307635), ("damage", 1307635), ("collision", 1307635), ("carrier-hit", 1292403)),
@@ -334,6 +337,9 @@ class WipeTrigger:
     break_debuff: int = 0    # a debuff that breaks the carrier's debuff when it lands on them (standing in something)
     add_npc_ids: tuple = ()  # adds (game ids) the NPC hatches from where they stand (positions fetched when needed)
     causes: dict = field(default_factory=dict)   # cause key -> text shown on the pull
+    # The Mechanics column for this mistake: on a pull it lost, the column counts exactly the players
+    # blamed for it (wipe_blames, by hand too) — see counted_events.
+    mechanic: str = ""
     cast_id: int = 0
     nth_cast: int = 0
 
@@ -374,7 +380,7 @@ WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
                             "clutch": "a Blightscale Clutch hatched before it died",
                             "venom": "they stepped into the venom",
                             "spawn-egg": "a Blightscale Spawn's egg wasn't picked up"},
-                    break_debuff=1297338, add_npc_ids=(265644, 268121)),
+                    break_debuff=1297338, add_npc_ids=(265644, 268121), mechanic="egg-hatched"),
         # Owner's rule (2026-10-25): a Doomscale Warden finishing a 2nd Writhing Gestation 1302950 loses the
         # pull. Its 1st, ~3 s into Stage Two, comes on every kill (12 top-guild kills: both Wardens cast it at
         # 179-187 s and die at 214-224 s, before the 2nd would start at ~226 s). Nobody blamed (DPS check).
@@ -536,6 +542,72 @@ def mechanic_cutoff(db, fight_ids):
     def counts(fight_id, raider_id, t) -> bool:
         return t <= blamed.get((fight_id, raider_id), cutoff.get(fight_id, float("inf")))
     return counts
+
+
+@dataclass(frozen=True)
+class CountedEvent:
+    fight_id: int
+    raider_id: int
+    mechanic: str
+    ability_id: int
+    time_ms: int
+    amount: int = None       # damage, None for a debuff
+    detail: str = None
+    blamed: bool = False     # stands for a wipe blame: counts whatever role they played that pull
+
+
+def counted_events(db, fight_ids, raider_id=None) -> list[CountedEvent]:
+    """The mechanic events every page counts (Mechanics page, raider tab, dashboard): before the pull's
+    cutoff (mechanic_cutoff) and through pull_rules_filter. Roles aren't applied here (callers do,
+    except for `blamed` events).
+
+    One rule with "wipes caused" (owner, 2026-10-27): on a pull lost to a wipe trigger with a `mechanic`
+    (Ula'tek's viper -> egg hatched), that column counts exactly the players blamed for it (wipe_blames,
+    by hand too), whatever their role, and nobody else. A blamed player's own events of it from
+    BLAME_BEFORE_MS before the loss stand for the hit (damage, detail); without any, one event at the loss."""
+    from app.models import Fight, MechanicEvent, WipeBlame
+    fight_ids = list(fight_ids)
+    if not fight_ids:
+        return []
+    counts = mechanic_cutoff(db, fight_ids)
+    keep = pull_rules_filter(db, fight_ids, counts)
+    cutoff = pull_cutoffs(db, fight_ids)
+    lost: dict[int, tuple] = {}   # fight -> (trigger, lost_at, cause)
+    for fid, boss, key, at, cause in (db.query(Fight.id, Fight.boss_name, Fight.lost_to, Fight.lost_at_ms, Fight.lost_cause)
+                                      .filter(Fight.id.in_(fight_ids), Fight.lost_at_ms.isnot(None))):
+        t = next((t for t in WIPE_TRIGGERS.get(boss, []) if t.key == key), None)
+        if t and t.mechanic and cutoff.get(fid) == at:
+            lost[fid] = (t, at, cause)
+    blames: dict[int, dict] = {}  # fight -> {raider: "by hand" note or None}
+    if lost:
+        q = db.query(WipeBlame.fight_id, WipeBlame.raider_id, WipeBlame.manual, WipeBlame.note).filter(WipeBlame.fight_id.in_(lost))
+        if raider_id is not None:
+            q = q.filter(WipeBlame.raider_id == raider_id)
+        for fid, rid, manual, note in q:
+            blames.setdefault(fid, {})[rid] = (f"blamed by hand: {note}" if note else "blamed by hand") if manual else None
+
+    q = (db.query(MechanicEvent.fight_id, MechanicEvent.raider_id, MechanicEvent.mechanic, MechanicEvent.ability_id,
+                  MechanicEvent.time_ms, MechanicEvent.amount, MechanicEvent.detail)
+         .filter(MechanicEvent.fight_id.in_(fight_ids)))
+    if raider_id is not None:
+        q = q.filter(MechanicEvent.raider_id == raider_id)
+    out: list[CountedEvent] = []
+    own: dict[tuple, list] = {}   # (fight, raider) -> their events of the blamed mechanic at the loss
+    for fid, rid, key, aid, t, amount, detail in q.order_by(MechanicEvent.time_ms, MechanicEvent.id):
+        if fid in lost and key == lost[fid][0].mechanic:
+            if rid in blames.get(fid, {}) and t >= lost[fid][1] - BLAME_BEFORE_MS and counts(fid, rid, t):
+                own.setdefault((fid, rid), []).append(CountedEvent(fid, rid, key, aid, t, amount, detail, True))
+            continue
+        if counts(fid, rid, t) and keep(fid, key, aid, rid, t):
+            out.append(CountedEvent(fid, rid, key, aid, t, amount, detail))
+    for fid, who in blames.items():
+        trigger, at, cause = lost[fid]
+        aid = {"caustic": trigger.blame_ability, "venom": trigger.break_debuff}.get(cause) or trigger.carrier_debuff
+        for rid, by_hand in who.items():
+            out.extend(own.get((fid, rid)) or [CountedEvent(fid, rid, trigger.mechanic, aid, at, None,
+                                                             by_hand or trigger.causes.get(cause), True)])
+    out.sort(key=lambda e: (e.fight_id, e.time_ms))
+    return out
 
 
 def avoidable_mechanics(boss_name: str) -> list:

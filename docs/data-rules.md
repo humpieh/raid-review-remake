@@ -27,7 +27,10 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   2026-10-25): on the Bosses page the owner can add players to any pull lost to a wipe trigger, for causes the log can't
   prove (10-25 pull 3: Emberly's Wild Charge past Jorvik broke only his egg). Kept in `manual_blames` (log code +
   WCL fight id + name, survives re-imports), copied into `wipe_blames` with `manual`; counted like automatic ones, shown
-  "by hand". Automatic blames can't be removed; Mechanics still counts only log events.
+  "by hand". Automatic blames can't be removed. **One rule on every page** (owner, 2026-10-27): on a pull lost to
+  a trigger with a `mechanic` (Ula'tek viper -> *egg hatched*), that Mechanics column counts exactly the pull's
+  `wipe_blames` (by hand too, tanks included) and nobody else; its other rules apply only to the other pulls.
+  All pages count mechanics through `counted_events` (Mechanics page, raider tab, dashboard).
   Use `pull_cutoffs` (not just `death_order == 2`) for any new per-pull cutoff. **Blamed players' own hit counts**
   (owner, 2026-10-25): WCL logs the splash / Caustic Waves hit 1-98 ms after the egg's end (= `lost_at_ms`), so a
   blamed player's mechanic events up to 0.5 s after it still count (`mechanic_cutoff`); nobody else's.

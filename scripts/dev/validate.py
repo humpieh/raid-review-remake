@@ -28,7 +28,7 @@ import httpx
 from scripts.dev.wcltool import client, points
 from app.database import SessionLocal
 from app.mechanics import (BOSS_MECHANICS, HIT_MERGE_MS, IGNORED_BOSSES, LATE_HIT_MS, SOAK_AFTER_MS, SOAK_BEFORE_MS, WIPE_TRIGGERS,
-                           boss_order_key, carrier_hits, count_hits, mechanic_cutoff, phase_id_at, pull_cutoffs,
+                           boss_order_key, carrier_hits, count_hits, counted_events, mechanic_cutoff, phase_id_at, pull_cutoffs,
                            hit_clusters, pull_rules_filter)
 from app.models import CastEvent, Death, EncounterPhase, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier, WipeBlame
 from app.routers.mechanics import _mechanic_rows
@@ -312,12 +312,28 @@ role = {(fp.fight_id, fp.raider_id): fp.role for fp in db.query(FightPlayer).fil
 main_role = dict(db.query(Raider.id, Raider.role))
 active = {rid for (rid,) in db.query(Raider.id).filter(Raider.is_active == True)}
 stored_ev = db.query(MechanicEvent).filter(MechanicEvent.fight_id.in_(fids)).all()
+# One rule with "wipes caused" (owner, 2026-10-27): on a pull lost to a trigger with a `mechanic` (the
+# viper -> egg hatched), that column = exactly the pull's wipe_blames (by hand too, any role).
+blame_col = {}   # fight -> mechanic key
+for f in fights:
+    t = next((t for t in WIPE_TRIGGERS.get(f.boss_name, []) if t.key == f.lost_to), None)
+    if t and t.mechanic and pull_cutoffs(db, [f.id]).get(f.id) == f.lost_at_ms:
+        blame_col[f.id] = t.mechanic
+blamed_by_fight = defaultdict(set)
+for b in db.query(WipeBlame).filter(WipeBlame.fight_id.in_(blame_col)):
+    blamed_by_fight[b.fight_id].add(b.raider_id)
 counted = []   # MechanicEvent rows the app counts
 for e in stored_ev:
     m = next((m for m in BOSS_MECHANICS.get(by_id[e.fight_id].boss_name, []) if m.key == e.mechanic), None)
+    if m and blame_col.get(e.fight_id) == e.mechanic:
+        continue   # replaced by the blames below
     if m and counts(e.fight_id, e.raider_id, e.time_ms) and keep(e.fight_id, e.mechanic, e.ability_id, e.raider_id, e.time_ms) \
             and (role.get((e.fight_id, e.raider_id)) or main_role.get(e.raider_id)) not in m.exclude_roles:
         counted.append(e)
+for fid, key in blame_col.items():   # one hit per blamed player, at the loss
+    for rid in blamed_by_fight[fid]:
+        counted.append(MechanicEvent(fight_id=fid, raider_id=rid, mechanic=key, time_ms=by_id[fid].lost_at_ms,
+                                     ability_id=WAVES if by_id[fid].lost_cause == "caustic" else 0))
 times = defaultdict(list)
 for e in counted:
     times[(e.fight_id, e.raider_id, e.mechanic)].append(e.time_ms)
@@ -345,7 +361,7 @@ for e in counted:
 firsts = defaultdict(set)
 for e in counted:
     m = next(m for m in BOSS_MECHANICS[by_id[e.fight_id].boss_name] if m.key == e.mechanic)
-    if any(aid == e.ability_id for aid, _ in m.first_players):
+    if blame_col.get(e.fight_id) != e.mechanic and any(aid == e.ability_id for aid, _ in m.first_players):
         firsts[(e.fight_id, e.mechanic, e.ability_id)].add(e.raider_id)
 for (fid, key, aid), who in firsts.items():
     m = next(m for m in BOSS_MECHANICS[by_id[fid].boss_name] if m.key == key)
@@ -354,6 +370,20 @@ for (fid, key, aid), who in firsts.items():
         problems.append(f"{label(by_id[fid])}: {key} counts {len(who)} players for ability {aid}, rule says first {n}")
 verdict(problems, "counted hits follow the rules: nothing after the pull was lost, no soak, first-n players",
         "{n} counted hits break a rule")
+
+# The app's own counted events (every page uses counted_events): on a pull lost to a viper, the egg column
+# names exactly the players blamed for it.
+problems = []
+app_col = defaultdict(set)
+for e in counted_events(db, list(blame_col)):
+    if e.mechanic == blame_col[e.fight_id]:
+        app_col[e.fight_id].add(e.raider_id)
+for fid in blame_col:
+    if app_col[fid] != blamed_by_fight[fid]:
+        problems.append(f"{label(by_id[fid])}: {blame_col[fid]} counts {sorted(raider_name[r] for r in app_col[fid])}, "
+                        f"blamed {sorted(raider_name[r] for r in blamed_by_fight[fid])}")
+verdict(problems, f"on {len(blame_col)} pulls lost to a wipe trigger, its Mechanics column = the players blamed",
+        "{n} pulls where the Mechanics column and the wipe blames differ")
 
 # `same_as` (owner, 2026-10-26): a hit in both columns (Caustic Waves hatching an egg) counts once in the total.
 twice = defaultdict(int)   # (fight, raider) -> hits counted in two columns

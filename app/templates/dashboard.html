@@ -31,7 +31,7 @@
         <th class="sortable text-center" data-col="6" title="Total, and per pull">Def. CDs <span class="sort-icon">⇅</span></th>
         <th class="sortable text-center" data-col="7" title="Total, and per pull">HP Pots <span class="sort-icon">⇅</span></th>
         <th class="sortable text-center" data-col="8" title="Damage taken from boss mechanics (the Mechanics page's counted hits: nothing after a pull's 2nd death, excluded roles left out) — total, and per pull">Avoidable dmg <span class="sort-icon">⇅</span></th>
-        <th class="sortable text-center" data-col="9" title="Pulls lost before the 2nd death to something this player caused (e.g. Caustic Waves hatching their egg on Ula'tek). Only causes the log proves; the Bosses page lists the rest as 'cause unknown'">Wipes caused <span class="sort-icon">⇅</span></th>
+        <th class="sortable text-center" data-col="9" title="Pulls lost before the 2nd death to something this player caused (e.g. Caustic Waves hatching their egg on Ula'tek). Causes the log proves plus blames added by hand on the Bosses page, which lists the rest as 'cause unknown'. On Ula'tek the Mechanics egg column counts the same players">Wipes caused <span class="sort-icon">⇅</span></th>
       </tr>
     </thead>
     <tbody>
@@ -57,7 +57,7 @@
 <div class="rr-hint">
   Rates are per pull the raider was in (deaths: per wipe pull, since deaths on kills don't count). Avoidable damage
   is the Mechanics page's count, summed over the bosses shown. Wipes caused = pulls lost before the 2nd death to
-  something the log proves this player caused (e.g. a viper on Ula'tek). Deaths/pull colour ranks the raid:
+  something this player caused (e.g. a viper on Ula'tek): proven by the log or blamed by hand on the Bosses page. Deaths/pull colour ranks the raid:
   top 20% red, next 30% yellow, rest green; grey = under {{ min_pulls }} wipe pulls, too few to judge. Raiders who weren't in any pull of the selected tier / night / boss aren't listed. Click a header to sort.
 </div>
 <script id="initialStats" type="application/json">{{ s|tojson }}</script>

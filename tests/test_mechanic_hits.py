@@ -380,3 +380,37 @@ def test_a_hit_in_two_columns_counts_once_in_the_total(db):
     assert {n: r["counts"] for n, r in rows.items()} == {"Alice": {"waves": 2, "egg": 1}, "Bob": {"waves": 1, "egg": 0}}
     assert {n: r["total"] for n, r in rows.items()} == {"Alice": 2, "Bob": 1}
     assert {n: r["damage"] for n, r in rows.items()} == {"Alice": 300, "Bob": 100}   # the egg's 100 not twice
+
+
+def test_egg_column_on_a_viper_pull_is_the_wipe_blames(db):
+    """Owner, 2026-10-27: on a pull lost to the viper, egg hatched = exactly the blamed players (by hand
+    too, tanks included); a neighbour's splash doesn't count there. Other pulls keep the event rules."""
+    from app.models import WipeBlame
+    tier = Tier(name="Zone", wcl_zone_id=1, is_current=True)
+    db.add(tier)
+    db.flush()
+    rep = Report(wcl_code="B" * 16, tier_id=tier.id, report_date=datetime(2026, 10, 1), ingested_at=datetime.utcnow())
+    db.add(rep)
+    db.flush()
+    lost = Fight(report_id=rep.id, wcl_fight_id=1, boss_name="Ula'tek", pull_number=1, start_time_ms=0,
+                 lost_at_ms=60_000, lost_to="viper", lost_cause="caustic")
+    other = Fight(report_id=rep.id, wcl_fight_id=2, boss_name="Ula'tek", pull_number=2, start_time_ms=100_000)
+    carrier, tank, bystander, manual = (Raider(name="Carrier", role="dps"), Raider(name="Tank", role="tank"),
+                                        Raider(name="Bystander", role="dps"), Raider(name="Manual", role="dps"))
+    db.add_all([lost, other, carrier, tank, bystander, manual])
+    db.flush()
+    db.add_all([FightPlayer(fight_id=f.id, raider_id=r.id, role=r.role)
+                for f in (lost, other) for r in (carrier, tank, bystander, manual)])
+    ev = lambda f, r, aid, t, detail=None: MechanicEvent(fight_id=f.id, raider_id=r.id, mechanic="egg-hatched",
+                                                         ability_id=aid, time_ms=t, amount=100, detail=detail)
+    db.add_all([
+        ev(lost, carrier, 1292403, 60_050, "hit by Caustic Waves"),   # their egg: the blamed hit
+        ev(lost, bystander, 1307635, 60_060),                          # splashed next to it: not on them
+        ev(other, bystander, 1307635, 150_000),                        # no viper here: event rules
+        WipeBlame(fight_id=lost.id, raider_id=carrier.id), WipeBlame(fight_id=lost.id, raider_id=tank.id),
+        WipeBlame(fight_id=lost.id, raider_id=manual.id, manual=True, note="VOD"),   # no event of their own
+    ])
+    db.commit()
+
+    rows = {r["raider"].name: r["counts"]["egg-hatched"] for r in _mechanic_rows(db, tier.id, "Ula'tek")}
+    assert rows == {"Carrier": 1, "Tank": 1, "Bystander": 1, "Manual": 1}
