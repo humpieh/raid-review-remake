@@ -44,18 +44,31 @@ def test_caustic_waves_hatching_the_one_egg_that_ended_blames_its_carrier():
     assert pull_lost(VIPER, (100_000, None), PHASES, [_break(7, 99_200), _break(8, 99_500)], [hit]).blamed == ()
 
 
+def test_eggs_the_slam_ended_dont_hide_the_one_caustic_waves_hatched():
+    # 10-26 pulls 28 and 30: Caustic Waves broke one egg, the slam ended three others in the same 2.5 s.
+    hit = {"targetID": 7, "timestamp": 99_215, "abilityGameID": CAUSTIC}
+    ends = [_break(7, 99_200)] + [_break(w, 99_500) for w in (8, 9, 10)]
+    assert pull_lost(VIPER, (99_300, None), PHASES, ends, [hit], soak_casts=[99_500]) == PullLoss(99_200, "caustic", (7,))
+    # Without the slam those are eggs ending too: can't tell from timing.
+    assert pull_lost(VIPER, (99_300, None), PHASES, ends, [hit]).blamed == ()
+
+
 def test_two_eggs_ending_together_where_it_appeared_blames_both():
     ends = [_break(7, 99_000), _break(8, 99_400)]
     pos = [_at(7, 98_700, (11, 1501)), _at(8, 99_300, (9, 1503))]
     assert pull_lost(VIPER, (100_000, SPOT), PHASES, ends, [], pos) == PullLoss(99_000, "collision", (7, 8))
     # Same, at a slam: still a collision (owner, 2026-10-26: two eggs together are a viper, not the soak)…
-    assert pull_lost(VIPER, (100_000, SPOT), PHASES, ends, [], pos, soak_casts=[100_500]) == PullLoss(99_000, "collision", (7, 8))
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, ends, [], pos, soak_casts=[99_400]) == PullLoss(99_000, "collision", (7, 8))
     # …also when the slam ends the other eggs 0.4 s later (10-18 pull 18)…
     later = ends + [_break(9, 99_400), _break(10, 99_400)]
-    assert pull_lost(VIPER, (100_000, SPOT), PHASES, later, [], pos, soak_casts=[100_500]).cause == "collision"
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, later, [], pos, soak_casts=[99_400]).cause == "collision"
     # …but not when more eggs ended at that same moment: the slam ending them all — cause unknown.
     slam = ends + [_break(9, 99_000), _break(10, 99_100)]
-    assert pull_lost(VIPER, (100_000, SPOT), PHASES, slam, [], pos, soak_casts=[100_500]) == PullLoss(100_000)
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, slam, [], pos, soak_casts=[99_000]) == PullLoss(100_000)
+    # A slam ending another egg there after the viper's first hit doesn't spoil it (10-18 pull 18).
+    after = ends + [_break(9, 100_300)]
+    assert pull_lost(VIPER, (100_000, SPOT), PHASES, after, [], pos + [_at(9, 100_100, (10, 1500))],
+                     soak_casts=[100_300]) == PullLoss(99_000, "collision", (7, 8))
     # The two ended 2 s apart: not one collision.
     apart = [_break(7, 97_400), _break(8, 99_400)]
     assert pull_lost(VIPER, (100_000, SPOT), PHASES, apart, [], pos + [_at(7, 97_300, (11, 1501))]) == PullLoss(100_000)
@@ -69,13 +82,26 @@ def test_one_egg_running_out_where_it_appeared_is_shown_but_not_blamed():
     assert far == PullLoss(100_000)
     # At a slam: a solo egg is the soak — cause unknown.
     soak = pull_lost(VIPER, (100_000, SPOT), PHASES, [_break(7, 99_000)], [], [_at(7, 98_800, (12, 1499))],
-                     soak_casts=[100_500])
+                     soak_casts=[99_050])
     assert soak == PullLoss(100_000)
+    # 4 s before the slam isn't the slam (it ends eggs within 50 ms of its cast; 10-26 pull 25): ran out.
+    early = pull_lost(VIPER, (100_000, SPOT), PHASES, [_break(7, 99_000)], [], [_at(7, 98_800, (12, 1499))],
+                      soak_casts=[103_000])
+    assert early == PullLoss(99_000, "ran-out")
 
 
 def test_viper_right_after_toxic_incubation_with_no_egg_near_is_a_spawn_left_alive():
     assert pull_lost(VIPER, (86_000, SPOT), PHASES, [], [], [], add_casts=[84_000]) == PullLoss(86_000, "add")
     assert pull_lost(VIPER, (95_000, SPOT), PHASES, [], [], [], add_casts=[84_000]) == PullLoss(95_000)
+
+
+def test_viper_on_a_clutch_spawn_spot_with_no_egg_near_is_a_clutch_left_alive():
+    clutch = VIPER.spawn_spots[2]
+    assert pull_lost(VIPER, (230_000, clutch), PHASES, [], []) == PullLoss(230_000, "clutch")
+    assert pull_lost(VIPER, (230_000, (clutch[0] + 10, clutch[1])), PHASES, [], []) == PullLoss(230_000)
+    # An egg ending there instead: that egg.
+    got = pull_lost(VIPER, (230_000, clutch), PHASES, [_break(7, 229_000)], [], [_at(7, 228_800, clutch)])
+    assert got.cause == "ran-out"
 
 
 def _fights(db):
