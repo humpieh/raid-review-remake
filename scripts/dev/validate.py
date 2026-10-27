@@ -27,7 +27,7 @@ import httpx
 
 from scripts.dev.wcltool import client, points
 from app.database import SessionLocal
-from app.mechanics import (BOSS_MECHANICS, HIT_MERGE_MS, IGNORED_BOSSES, SOAK_AFTER_MS, SOAK_BEFORE_MS, WIPE_TRIGGERS,
+from app.mechanics import (BOSS_MECHANICS, HIT_MERGE_MS, IGNORED_BOSSES, LATE_HIT_MS, SOAK_AFTER_MS, SOAK_BEFORE_MS, WIPE_TRIGGERS,
                            boss_order_key, carrier_hits, count_hits, mechanic_cutoff, phase_id_at, pull_cutoffs,
                            hit_clusters, pull_rules_filter)
 from app.models import CastEvent, Death, EncounterPhase, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier, WipeBlame
@@ -276,7 +276,8 @@ if w:
             problems.append(f"{label(f)}: {exp[0]} at {sec(f, exp[1])} should lose the pull; not stored")
         elif got and not exp:
             problems.append(f"{label(f)}: stored lost to {got[0]} at {sec(f, got[1])}; raw events say no")
-        elif exp and (exp[0] != got[0] or not exp[1] - 3_000 <= got[1] <= exp[1]):
+        # Stored may be earlier than the first hit: at the cause's egg end (up to LATE_HIT_MS before it).
+        elif exp and (exp[0] != got[0] or not exp[1] - LATE_HIT_MS <= got[1] <= exp[1]):
             problems.append(f"{label(f)}: stored {got[0]} at {sec(f, got[1])}, raw events {exp[0]} at {sec(f, exp[1])}")
     verdict(problems, f"wipe triggers recomputed from raw WCL events match the stored ones ({len(trigger_pulls)} wipes, "
             f"{len(expected_lost)} lost to a trigger: {dict(Counter(k for k, _ in expected_lost.values()))})",
