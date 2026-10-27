@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.database import get_db
 from app.main import app
 from app.models import Death, EncounterPhase, Fight, FightPlayer, Raider, Report, Tier
-from app.routers.bosses import boss_report, phase_at
+from app.routers.bosses import boss_report, phase_at, phase_path
 
 
 def test_phase_at():
@@ -62,6 +62,29 @@ def test_boss_report(db):
     # Who dies first: 1st or 2nd death of a wipe (Bob was 2nd on pull 1 and 1st on night 2's wipe).
     assert sorted((p["raider"].name, p["count"], p["wipe_pulls"]) for p in s["first_dyers"]) == [("Alice", 2, 3), ("Bob", 2, 3)]
     assert len(s["chart"]["points"]) == 4 and len(s["chart"]["nights"]) == 2
+    # Phase chart: one row per phase reached plus the kill, the lower the further.
+    pc = s["phase_chart"]
+    assert [g["label"] for g in pc["grid"]] == ["Stage One", "Stage Two", "Kill"]
+    assert [p["y"] for p in pc["points"]] == [pc["grid"][i]["y"] for i in (0, 1, 1, 2)]
+
+
+def test_phase_path_uses_transitions_not_last_phase():
+    # WCL lastPhase skips intermissions: Stage Three = 3, but its phase id is 4.
+    f = Fight(last_phase=3, phase_starts=json.dumps([[1, 0], [3, 90], [2, 50], [4, 120]]))
+    assert phase_path(f) == [1, 2, 3, 4]
+    assert phase_path(Fight(last_phase=1, phase_starts="[]")) == [1]
+    assert phase_path(Fight(last_phase=0, phase_starts=None)) == []
+
+
+def test_repeated_phases_are_numbered(db):
+    tier = _seed(db)
+    rep = db.query(Report).first()
+    db.add(Fight(report_id=rep.id, wcl_fight_id=9, boss_name="Boss", pull_number=9, encounter_id=9, fight_pct=20.0,
+                 last_phase=2, start_time_ms=0, duration_ms=1, phase_starts=json.dumps([[1, 0], [2, 1], [1, 2], [2, 3]])))
+    db.commit()
+    s = boss_report(db, tier.id, "Boss")
+    assert s["furthest"] == "Stage Two #2"
+    assert [g["label"] for g in s["phase_chart"]["grid"]] == ["Stage One", "Stage Two", "Stage One #2", "Stage Two #2", "Kill"]
 
 
 def test_bosses_page_renders(db):
@@ -72,4 +95,4 @@ def test_bosses_page_renders(db):
     finally:
         app.dependency_overrides.clear()
     assert re.findall(r'rr-section-title mb-0">([^<]+)<', html) == ["Boss"]
-    assert html.count('class="pull"') == 3 and html.count('class="kill"') == 1 and "Killed" in html
+    assert html.count('class="pull"') == 6 and html.count('class="kill"') == 2 and "Killed" in html

@@ -5,6 +5,25 @@
 
 {% macro pct(v) %}{{ '%.1f%%'|format(v) if v is not none else '—' }}{% endmacro %}
 
+{% macro chart(c, label) %}
+<svg viewBox="0 0 {{ c.w }} {{ c.h }}" preserveAspectRatio="none" role="img" aria-label="{{ label }}">
+  {% for g in c.grid %}
+  <line x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ g.y }}" y2="{{ g.y }}" class="grid"/>
+  <text x="{{ c.left - 6 }}" y="{{ g.y + 4 }}" class="axis" text-anchor="end">{{ g.label }}</text>
+  {% endfor %}
+  {% for n in c.nights %}
+  <line x1="{{ n.x }}" x2="{{ n.x }}" y1="{{ c.top }}" y2="{{ c.bottom }}" class="night"/>
+  <text x="{{ n.x + 3 }}" y="{{ c.bottom + 18 }}" class="axis">{{ n.label }}</text>
+  {% endfor %}
+  <polyline points="{{ c.best }}" class="best"/>
+  {% for p in c.points %}
+  <circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 6 if p.kill else 3.5 }}" class="{{ 'kill' if p.kill else 'pull' }}">
+    <title>{{ p.night }} pull {{ p.pull }}: {{ 'KILL' if p.kill else pct(p.pct) ~ ' left' }} · {{ p.phase }} · {{ p.duration // 60 }}:{{ '%02d'|format(p.duration % 60) }}{% if p.lost %} · lost at {{ p.lost.at }}: {{ p.lost.trigger }}{% if p.lost.raiders %} ({{ p.lost.raiders|map(attribute='name')|join(', ') }}){% elif p.lost.cause %} ({{ p.lost.cause }}){% endif %}{% endif %}</title>
+  </circle>
+  {% endfor %}
+</svg>
+{% endmacro %}
+
 {% block content %}
 {% call ui.page_header("Bosses", "Progression per pull and what's wiping the raid") %}
   {{ ui.filter_bar(all_tiers, selected_tier_id, raid_nights, selected_night, boss_names, selected_boss) }}
@@ -31,28 +50,24 @@
   <div class="collapse {% if open %}show{% endif %}" id="boss-{{ loop.index }}">
   <div class="mech-boss-body">
 
-    {# --- Progression chart --- #}
-    {% set c = s.chart %}
+    {# --- Progression chart: boss HP or phase reached (toggle remembered in rr_boss_chart) --- #}
     <div class="rr-chart mb-3" data-ui="progression-chart">
-      <svg viewBox="0 0 {{ c.w }} {{ c.h }}" preserveAspectRatio="none" role="img"
-           aria-label="Boss % remaining per pull — lower is better">
-        {% for g in c.grid %}
-        <line x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ g.y }}" y2="{{ g.y }}" class="grid"/>
-        <text x="{{ c.left - 6 }}" y="{{ g.y + 4 }}" class="axis" text-anchor="end">{{ g.pct }}%</text>
-        {% endfor %}
-        {% for n in c.nights %}
-        <line x1="{{ n.x }}" x2="{{ n.x }}" y1="{{ c.grid[-1].y }}" y2="{{ c.bottom }}" class="night"/>
-        <text x="{{ n.x + 3 }}" y="{{ c.bottom + 18 }}" class="axis">{{ n.label }}</text>
-        {% endfor %}
-        <polyline points="{{ c.best }}" class="best"/>
-        {% for p in c.points %}
-        <circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 6 if p.kill else 3.5 }}" class="{{ 'kill' if p.kill else 'pull' }}">
-          <title>{{ p.night }} pull {{ p.pull }}: {{ 'KILL' if p.kill else pct(p.pct) ~ ' left' }} · {{ p.phase }} · {{ p.duration // 60 }}:{{ '%02d'|format(p.duration % 60) }}{% if p.lost %} · lost at {{ p.lost.at }}: {{ p.lost.trigger }}{% if p.lost.raiders %} ({{ p.lost.raiders|map(attribute='name')|join(', ') }}){% elif p.lost.cause %} ({{ p.lost.cause }}){% endif %}{% endif %}</title>
-        </circle>
-        {% endfor %}
-      </svg>
-      <div class="rr-hint">Boss % left at the end of each pull, in pull order — the lower the dot, the closer to a kill; the line is the best so far.
-        {% if s.first_kill %}First kill: {{ s.first_kill }}.{% endif %} Hover a dot for details.</div>
+      <div class="btn-group btn-group-sm mb-2" role="group" aria-label="Chart shows" data-ui="chart-mode">
+        <button type="button" class="btn btn-outline-primary active js-chart-mode" data-mode="hp">Boss HP</button>
+        <button type="button" class="btn btn-outline-primary js-chart-mode" data-mode="phase"{% if loop.first %} id="chartModePhase"{% endif %}>Phase reached</button>
+      </div>
+      <div class="js-chart" data-mode="hp">
+        {{ chart(s.chart, "Boss % remaining per pull — lower is better") }}
+        <div class="rr-hint">Boss % left at the end of each pull, in pull order — the lower the dot, the closer to a kill; the line is the best so far.
+          {% if s.first_kill %}First kill: {{ s.first_kill }}.{% endif %} Hover a dot for details.</div>
+      </div>
+      <div class="js-chart" data-mode="phase" hidden>
+        {% if s.phase_chart %}
+        {{ chart(s.phase_chart, "Phase reached per pull — lower is further") }}
+        <div class="rr-hint">Phase each pull ended in, in the order the fight goes through them — the lower the dot, the further we got; the line is the furthest so far.
+          {% if s.first_kill %}First kill: {{ s.first_kill }}.{% endif %} Hover a dot for details.</div>
+        {% else %}<div class="rr-hint">Warcraft Logs has no phases for this boss.</div>{% endif %}
+      </div>
     </div>
 
     <div class="row g-3">
@@ -194,6 +209,23 @@
 {% block scripts %}
 <script src="{{ asset('page-common.js') }}" data-base="/bosses"></script>
 <script>
+// Progression chart: Boss HP or Phase reached, the same for every boss, kept for the session.
+(function () {
+  const show = (mode) => {
+    document.querySelectorAll('.js-chart-mode').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+    document.querySelectorAll('.js-chart').forEach((c) => { c.hidden = c.dataset.mode !== mode; });
+  };
+  let saved = 'hp';
+  try { saved = sessionStorage.getItem('rr_boss_chart') || 'hp'; } catch (e) {}
+  show(saved);
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.js-chart-mode');
+    if (!b) return;
+    show(b.dataset.mode);
+    try { sessionStorage.setItem('rr_boss_chart', b.dataset.mode); } catch (e) {}
+  });
+})();
+
 // Blame by hand (app/services/manual_blames.py): "+ Blame" opens a row with the pull's players, egg
 // carriers at the moment it was lost first; × removes a blame added by hand.
 (function () {

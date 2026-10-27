@@ -33,25 +33,48 @@ def phase_at(phase_starts: list, time_ms: int) -> Optional[int]:
     return current
 
 
-def _chart(pulls: list[dict]) -> dict:
-    """SVG coordinates for the progression chart: x = pull order, y = boss % left
-    (100% at the top, 0% — the kill — at the bottom)."""
+def phase_path(f: Fight) -> list[int]:
+    """Phase ids in the order the pull went through them (WCL phaseTransitions). WCL's lastPhase counts
+    stages without intermissions (Coiled Altar's Stage Three = 3, phase id 4), so it isn't a phase id."""
+    path = [pid for pid, _ in sorted(json.loads(f.phase_starts or "[]"), key=lambda p: p[1])]
+    return path or ([f.last_phase] if f.last_phase else [])
+
+
+def _chart(pulls: list[dict], level, grid: list[tuple], left: int = PAD_L) -> dict:
+    """SVG coordinates for a progression chart: x = pull order, y = level(pull) from 0 (top) to 1 (bottom,
+    the kill). grid = [(label, level), ...]; the line is the furthest so far."""
     n = len(pulls)
-    plot_w, plot_h = CHART_W - PAD_L - PAD_R, CHART_H - PAD_T - PAD_B
-    x = lambda i: PAD_L + (plot_w * i / (n - 1) if n > 1 else plot_w / 2)
-    y = lambda pct: PAD_T + plot_h * (1 - pct / 100)      # 100% at the top, 0% (kill) at the bottom
+    plot_w, plot_h = CHART_W - left - PAD_R, CHART_H - PAD_T - PAD_B
+    x = lambda i: left + (plot_w * i / (n - 1) if n > 1 else plot_w / 2)
+    y = lambda v: PAD_T + plot_h * v
     points, best_line, nights = [], [], []
-    best = 100.0
+    best = 0.0
     for i, p in enumerate(pulls):
-        pct = p["pct"] if p["pct"] is not None else 100.0
-        best = min(best, pct)
-        points.append({**p, "x": round(x(i), 1), "y": round(y(pct), 1)})
+        v = level(p)
+        best = max(best, v)
+        points.append({**p, "x": round(x(i), 1), "y": round(y(v), 1)})
         best_line.append(f"{x(i):.1f},{y(best):.1f}")
         if i == 0 or p["night"] != pulls[i - 1]["night"]:
             nights.append({"x": round(x(i), 1), "label": p["night"][5:]})   # MM-DD
-    grid = [{"pct": g, "y": round(y(g), 1)} for g in (0, 25, 50, 75, 100)]
     return {"w": CHART_W, "h": CHART_H, "points": points, "best": " ".join(best_line), "nights": nights,
-            "grid": grid, "left": PAD_L, "right": CHART_W - PAD_R, "bottom": CHART_H - PAD_B}
+            "grid": [{"label": g, "y": round(y(v), 1)} for g, v in grid], "top": PAD_T,
+            "left": left, "right": CHART_W - PAD_R, "bottom": CHART_H - PAD_B}
+
+
+def _hp_chart(pulls: list[dict]) -> dict:
+    """Boss % left: 100% at the top, 0% (the kill) at the bottom."""
+    return _chart(pulls, lambda p: 1 - (p["pct"] if p["pct"] is not None else 100.0) / 100,
+                  [(f"{g}%", 1 - g / 100) for g in (100, 75, 50, 25, 0)])
+
+
+def _phase_chart(pulls: list[dict], steps: list[str]) -> Optional[dict]:
+    """Phase reached: one row per phase in the order the fight goes through them, the kill at the bottom."""
+    if not steps:
+        return None
+    rows = steps + ["Kill"]
+    last = len(rows) - 1
+    return _chart(pulls, lambda p: 1.0 if p["kill"] else (max(p["steps"], 1) - 1) / last,
+                  [(r, i / last) for i, r in enumerate(rows)], left=PAD_L + 76)
 
 
 def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = None) -> dict:
@@ -67,6 +90,16 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
     phase_names = {p.phase_id: (p.name, p.is_intermission)
                    for p in db.query(EncounterPhase).filter(EncounterPhase.encounter_id == encounter)}
     name_of = lambda pid: phase_names.get(pid, (f"Phase {pid}" if pid else "—", False))[0]
+    paths = {f.id: phase_path(f) for f in fights}
+
+    def step_name(path: list[int], k: int, short: bool = False) -> str:
+        """Name of the k-th phase (1-based) of a pull; a phase seen before gets its count, e.g. "Howling Maelstrom #2".
+        short: only the part before ":" ("Stage Two: Usurper's Reprisal" -> "Stage Two")."""
+        if not path:
+            return "—"
+        seen = path[:k].count(path[k - 1])
+        name = name_of(path[k - 1])
+        return (name.split(":")[0] if short else name) + (f" #{seen}" if seen > 1 else "")
 
     # Pulls lost to a wipe trigger before their 2nd death (WIPE_TRIGGERS in app/mechanics.py).
     triggers = {t.key: t for t in WIPE_TRIGGERS.get(boss, [])}
@@ -90,7 +123,7 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
                 "cause": (t.causes.get(f.lost_cause) if t else None) or f.lost_cause}
 
     pulls = [{"night": str(date.date()) if date else "", "pull": f.pull_number, "kill": f.is_kill,
-              "pct": f.fight_pct, "phase": name_of(f.last_phase), "duration": (f.duration_ms or 0) // 1000,
+              "pct": f.fight_pct, "phase": step_name(paths[f.id], len(paths[f.id])), "steps": len(paths[f.id]), "duration": (f.duration_ms or 0) // 1000,
               "lost": lost_info(f, date)}
              for f, date in rows]
     lost_pulls = [p["lost"] for p in pulls if p["lost"]]
@@ -101,7 +134,8 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
     kills = [p for p in pulls if p["kill"]]
     wipes = [f for f in fights if not f.is_kill]
     best = min((p["pct"] for p in pulls if p["pct"] is not None), default=None)
-    furthest = max((f.last_phase or 0 for f in fights), default=0)
+    longest = max(paths.values(), key=len)
+    steps = [step_name(longest, k, short=True) for k in range(1, len(longest) + 1)]
 
     per_night: dict[str, list[dict]] = defaultdict(list)
     for p in pulls:
@@ -113,8 +147,8 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
                        "best": min(pcts) if pcts else None, "avg": sum(pcts) / len(pcts) if pcts else None,
                        "furthest": max(ps, key=lambda p: (p["pct"] is not None, -(p["pct"] or 100)))["phase"]})
 
-    end_phase = Counter(name_of(f.last_phase) for f in wipes)
-    phase_order = sorted({f.last_phase for f in fights if f.last_phase})
+    end_phase = Counter(name_of(paths[f.id][-1]) for f in wipes if paths[f.id])
+    phase_order = sorted({pid for path in paths.values() for pid in path})
 
     # Deaths (first 2 per pull, wipe-wipe cascades excluded), on wipes only.
     wipe_ids = {f.id: f for f in wipes}
@@ -143,9 +177,9 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
     total_first = sum(first_by_ability.values())
     return {
         "boss": boss, "pulls": len(pulls), "kills": len(kills), "best": best,
-        "furthest": name_of(furthest) if furthest else "—",
+        "furthest": step_name(longest, len(longest)),
         "first_kill": next((f"{p['night']} (pull {p['pull']})" for p in kills), None),
-        "chart": _chart(pulls), "nights": nights,
+        "chart": _hp_chart(pulls), "phase_chart": _phase_chart(pulls, steps), "nights": nights,
         "end_phase": [(name_of(pid), end_phase.get(name_of(pid), 0)) for pid in phase_order],
         "wipes": len(wipes),
         "first_deaths": [{"ability": a, "ability_id": aid, "count": c, "share": c / total_first}

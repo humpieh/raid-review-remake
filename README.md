@@ -51,7 +51,7 @@ Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_r
 | Page | What it shows |
 |---|---|
 | Dashboard | Per raider: pulls, deaths, **deaths per wipe pull** (colour-ranked vs the raid; grey under 10 wipe pulls), defensives and HP pots with per-pull rates |
-| Bosses | Per boss: progression chart (boss % left per pull, best-so-far line, night markers), per-night best/average/furthest phase, wipes ended and deaths per phase (WCL phase names), first death of each wipe by killing ability, who dies first (first **two** deaths of each wipe, per wipe played) |
+| Bosses | Per boss: progression chart (boss % left per pull, or the phase each pull ended in via the *Boss HP / Phase reached* toggle — kept for the session; furthest-so-far line, night markers), per-night best/average/furthest phase, wipes ended and deaths per phase (WCL phase names), first death of each wipe by killing ability, who dies first (first **two** deaths of each wipe, per wipe played) |
 | Defensives | Defensive CDs / HP pots per raider; **Interrupts & dispels** view (what they interrupted/dispelled most) |
 | Mechanics | Per boss: hits per mechanic, hits per pull, **avoidable damage** (total and per pull) |
 | Raider | Overview (per boss: pulls, deaths, deaths/pull vs raid average; **per-night trend**), Parses (WCL parse % per kill), Death Timeline, Mechanics (per hit), Defensives & Pots |
@@ -62,7 +62,7 @@ Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_r
 
 **Update** (on each imported log in the Ingest dropdown): for a log that's still being written to during the raid — imports only the Mythic pulls added since (`run_ingestion(..., update=True)`); stored pulls are kept, WCL is queried for the new pulls alone, and pull numbers continue. A few seconds for a handful of pulls. A full re-import (tick + Import selected) still replaces the log's data.
 
-Progression data per pull comes from WCL fights: `fightPercentage` (stored as `fights.fight_pct`, 0 on kills), `bossPercentage`, `lastPhase`, `phaseTransitions`; phase names from `report.phases` (`encounter_phases`). Interrupts/dispels: WCL `Interrupts`/`Dispels` events (friendly source) → `utility_events`.
+Progression data per pull comes from WCL fights: `fightPercentage` (stored as `fights.fight_pct`, 0 on kills), `bossPercentage`, `lastPhase`, `phaseTransitions`; phase names from `report.phases` (`encounter_phases`). The phase a pull reached is the last of its `phaseTransitions` (ids include intermissions); `lastPhase` counts stages *without* intermissions, so it isn't a phase id (Coiled Altar's Stage Three = 3, id 4). A phase seen again in the same pull is numbered, e.g. "Howling Maelstrom #2". Interrupts/dispels: WCL `Interrupts`/`Dispels` events (friendly source) → `utility_events`.
 
 ### Boss mechanics (Mechanics page)
 
