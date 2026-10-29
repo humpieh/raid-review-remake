@@ -1,5 +1,5 @@
 {# Shared UI pieces — every page uses these so headers and filters look the same.
-   Import with: {% import "_ui.html" as ui %} #}
+   Import with: {% import "_ui.html" as ui with context %} (filter_bar reads death_limit) #}
 
 {# Page title (left) and, via {% call %}, actions/filters (right). #}
 {% macro page_header(title, subtitle=None, title_class="") %}
@@ -44,6 +44,16 @@
       {% for name in boss_names %}
       <option value="{{ name }}" {% if selected_boss == name %}selected{% endif %}
               {% if boss_nights %}data-nights="{{ (boss_nights.get(name) or [])|join(',') }}"{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {# How many deaths lose a pull: the agreed 2, or 1-5 to see the stats that way (cookie, filters-nav.js). #}
+  <label class="rr-filter rr-filter-narrow {{ 'rr-filter-changed' if death_limit != default_death_limit else '' }}"
+         title="How many deaths lose a pull. The agreed rule is {{ default_death_limit }}.">
+    <span class="rr-filter-label">Wipe at</span>
+    <select class="form-select form-select-sm" id="deathFilter" autocomplete="off" data-current="{{ death_limit }}">
+      {% for n in death_limits %}
+      <option value="{{ n }}" {% if n == death_limit %}selected{% endif %}>{{ n }} death{{ 's' if n > 1 else '' }}</option>
       {% endfor %}
     </select>
   </label>

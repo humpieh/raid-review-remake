@@ -16,6 +16,8 @@ Adding/changing a damage/debuff mechanic needs a re-ingest of the affected repor
 """
 from dataclasses import dataclass, field
 
+from app.death_limit import DEFAULT_DEATH_LIMIT, trigger_counts
+
 
 @dataclass(frozen=True)
 class Mechanic:
@@ -543,16 +545,24 @@ def cause_text(trigger, cause):
     return "; ".join(UNKNOWN_TEXT if k == "unknown" else causes.get(k, k) for k in cause_keys(cause))
 
 
-def pull_cutoffs(db, fight_ids) -> dict[int, int]:
-    """{fight id: ms} — when each pull counts as lost: its 2nd death (stored death_order 2) or a wipe
-    trigger (Fight.lost_at_ms), whichever came first. Nothing after it counts. Pulls with neither
-    aren't in the dict."""
-    from app.models import Death, Fight
+def trigger_losses(db, fight_ids, limit=DEFAULT_DEATH_LIMIT) -> dict[int, int]:
+    """{fight id: Fight.lost_at_ms} for the pulls lost to a wipe trigger at this wipe limit."""
+    from app.models import Fight
+    if not fight_ids:
+        return {}
+    return dict(db.query(Fight.id, Fight.lost_at_ms).filter(Fight.id.in_(fight_ids), trigger_counts(limit)))
+
+
+def pull_cutoffs(db, fight_ids, limit=DEFAULT_DEATH_LIMIT) -> dict[int, int]:
+    """{fight id: ms} — when each pull counts as lost: its limit-th death (stored death_order == limit,
+    app/death_limit.py) or a wipe trigger that came before it (Fight.lost_at_ms), whichever came first.
+    Nothing after it counts. Pulls with neither aren't in the dict."""
+    from app.models import Death
     if not fight_ids:
         return {}
     cutoff = dict(db.query(Death.fight_id, Death.time_ms)
-                  .filter(Death.fight_id.in_(fight_ids), Death.death_order == 2).all())
-    for fid, lost in db.query(Fight.id, Fight.lost_at_ms).filter(Fight.id.in_(fight_ids), Fight.lost_at_ms.isnot(None)):
+                  .filter(Death.fight_id.in_(fight_ids), Death.death_order == limit).all())
+    for fid, lost in trigger_losses(db, fight_ids, limit).items():
         cutoff[fid] = min(cutoff.get(fid, lost), lost)
     return cutoff
 
@@ -563,13 +573,12 @@ def pull_cutoffs(db, fight_ids) -> dict[int, int]:
 BLAMED_HIT_GRACE_MS = 500
 
 
-def mechanic_cutoff(db, fight_ids):
+def mechanic_cutoff(db, fight_ids, limit=DEFAULT_DEATH_LIMIT):
     """counts(fight_id, raider_id, time_ms) -> bool: whether a mechanic event is before its pull's
     cutoff (pull_cutoffs), with BLAMED_HIT_GRACE_MS for players blamed for a wipe trigger that set it."""
-    from app.models import Fight, WipeBlame
-    cutoff = pull_cutoffs(db, fight_ids)
-    lost = {fid for fid, t in db.query(Fight.id, Fight.lost_at_ms).filter(Fight.id.in_(fight_ids), Fight.lost_at_ms.isnot(None))
-            if cutoff.get(fid) == t} if fight_ids else set()
+    from app.models import WipeBlame
+    cutoff = pull_cutoffs(db, fight_ids, limit)
+    lost = {fid for fid, t in trigger_losses(db, fight_ids, limit).items() if cutoff.get(fid) == t}
     blamed = {(fid, rid): cutoff[fid] + BLAMED_HIT_GRACE_MS
               for fid, rid in db.query(WipeBlame.fight_id, WipeBlame.raider_id).filter(WipeBlame.fight_id.in_(lost))} if lost else {}
 
@@ -590,7 +599,7 @@ class CountedEvent:
     blamed: bool = False     # stands for a wipe blame: counts whatever role they played that pull
 
 
-def counted_events(db, fight_ids, raider_id=None) -> list[CountedEvent]:
+def counted_events(db, fight_ids, raider_id=None, limit=DEFAULT_DEATH_LIMIT) -> list[CountedEvent]:
     """The mechanic events every page counts (Mechanics page, raider tab, dashboard): before the pull's
     cutoff (mechanic_cutoff) and through pull_rules_filter. Roles aren't applied here (callers do,
     except for `blamed` events).
@@ -603,12 +612,12 @@ def counted_events(db, fight_ids, raider_id=None) -> list[CountedEvent]:
     fight_ids = list(fight_ids)
     if not fight_ids:
         return []
-    counts = mechanic_cutoff(db, fight_ids)
+    counts = mechanic_cutoff(db, fight_ids, limit)
     keep = pull_rules_filter(db, fight_ids, counts)
-    cutoff = pull_cutoffs(db, fight_ids)
+    cutoff = pull_cutoffs(db, fight_ids, limit)
     lost: dict[int, tuple] = {}   # fight -> (trigger, lost_at, cause)
     for fid, boss, key, at, cause in (db.query(Fight.id, Fight.boss_name, Fight.lost_to, Fight.lost_at_ms, Fight.lost_cause)
-                                      .filter(Fight.id.in_(fight_ids), Fight.lost_at_ms.isnot(None))):
+                                      .filter(Fight.id.in_(fight_ids), trigger_counts(limit))):
         t = next((t for t in WIPE_TRIGGERS.get(boss, []) if t.key == key), None)
         if t and t.mechanic and cutoff.get(fid) == at:
             lost[fid] = (t, at, cause)

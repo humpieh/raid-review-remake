@@ -7,6 +7,7 @@ from sqlalchemy import case, func
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
+from app.death_limit import counted_casts, counted_deaths, death_limit, trigger_counts
 from app.templating import templates
 from app.dependencies import flash, pop_flash
 from app.mechanics import (BOSS_MECHANICS, boss_order_key, counted_events, death_ability_ids, find_mechanic,
@@ -29,6 +30,7 @@ def raider_view(
     request: Request,
     db: Session = Depends(get_db),
     tier_id: Optional[int] = Query(default=None),
+    limit: int = Depends(death_limit),
 ):
     raider = db.query(Raider).filter(Raider.id == raider_id).first()
     if not raider:
@@ -88,7 +90,7 @@ def raider_view(
             .filter(
                 Report.tier_id == current_tier.id,
                 Death.raider_id == raider_id,
-                Death.is_wipe_wipe == False,
+                counted_deaths(limit),
                 Fight.is_kill == False,   # same rule as the dashboard: wipes only
             )
             .group_by(Fight.boss_name, func.date(Report.report_date))
@@ -105,7 +107,7 @@ def raider_view(
         raid_deaths = dict(
             db.query(Fight.boss_name, func.count(Death.id)).join(Death, Death.fight_id == Fight.id)
             .join(Report, Fight.report_id == Report.id)
-            .filter(Report.tier_id == current_tier.id, Death.is_wipe_wipe == False, Fight.is_kill == False)
+            .filter(Report.tier_id == current_tier.id, counted_deaths(limit), Fight.is_kill == False)
             .group_by(Fight.boss_name).all())
         raid_wipe_pulls = dict(
             db.query(Fight.boss_name, func.count(FightPlayer.id)).join(FightPlayer, FightPlayer.fight_id == Fight.id)
@@ -119,7 +121,7 @@ def raider_view(
         for bn, night, cnt in (
             db.query(Fight.boss_name, func.date(Report.report_date), func.count(Fight.id))
             .join(WipeBlame, WipeBlame.fight_id == Fight.id).join(Report, Fight.report_id == Report.id)
-            .filter(Report.tier_id == current_tier.id, WipeBlame.raider_id == raider_id)
+            .filter(Report.tier_id == current_tier.id, WipeBlame.raider_id == raider_id, trigger_counts(limit))
             .group_by(Fight.boss_name, func.date(Report.report_date)).all()
         ):
             caused_by_boss[bn] = caused_by_boss.get(bn, 0) + cnt
@@ -168,7 +170,7 @@ def raider_view(
             .options(joinedload(Death.fight).joinedload(Fight.report))
             .join(Fight)
             .join(Report)
-            .filter(Report.tier_id == current_tier.id, Death.raider_id == raider_id, Death.is_wipe_wipe == False)
+            .filter(Report.tier_id == current_tier.id, Death.raider_id == raider_id, counted_deaths(limit))
             .order_by(Report.report_date, Fight.start_time_ms, Death.time_ms)
             .all()
         )
@@ -181,6 +183,7 @@ def raider_view(
                 Report.tier_id == current_tier.id,
                 CastEvent.raider_id == raider_id,
                 CastEvent.event_type == "defensive_cd",
+                counted_casts(limit),
             )
             .all()
         )
@@ -231,7 +234,7 @@ def raider_view(
         pull_role = dict(db.query(FightPlayer.fight_id, FightPlayer.role)
                          .filter(FightPlayer.fight_id.in_(pull_info), FightPlayer.raider_id == raider_id).all()) if pull_info else {}
         groups: dict[tuple, list] = {}
-        for e in counted_events(db, pull_info, raider_id):
+        for e in counted_events(db, pull_info, raider_id, limit):
             groups.setdefault((e.fight_id, e.mechanic), []).append(e)
         judged = lambda m, fight_id, evs: any(e.blamed for e in evs) or (pull_role.get(fight_id) or raider.role) not in m.exclude_roles
         for (fight_id, key), evs in groups.items():
@@ -276,7 +279,7 @@ def raider_view(
                 db.query(Death, Fight, Report)
                 .join(Fight, Death.fight_id == Fight.id).join(Report, Fight.report_id == Report.id)
                 .filter(Report.tier_id == current_tier.id, Death.raider_id == raider_id,
-                        Death.is_wipe_wipe == False, Death.ability_id.in_(death_mechs))
+                        counted_deaths(limit), Death.ability_id.in_(death_mechs))
                 .all()
             )
             death_roles = dict(db.query(FightPlayer.fight_id, FightPlayer.role).filter(
@@ -330,7 +333,7 @@ def raider_view(
             db.query(func.date(Report.report_date), func.count(Death.id)).join(Fight, Death.fight_id == Fight.id)
             .join(Report, Fight.report_id == Report.id)
             .filter(Report.tier_id == current_tier.id, Death.raider_id == raider_id,
-                    Death.is_wipe_wipe == False, Fight.is_kill == False)
+                    counted_deaths(limit), Fight.is_kill == False)
             .group_by(func.date(Report.report_date)).all()
         ):
             if str(night) in per_night:
@@ -358,13 +361,13 @@ def raider_view(
                                     .join(Fight, FightPlayer.fight_id == Fight.id)
                                     .filter(FightPlayer.raider_id == raider_id)).one()
         my_deaths = tier_q(db.query(func.count(Death.id)).join(Fight, Death.fight_id == Fight.id)
-                           .filter(Death.raider_id == raider_id, Death.is_wipe_wipe == False, Fight.is_kill == False)).scalar()
+                           .filter(Death.raider_id == raider_id, counted_deaths(limit), Fight.is_kill == False)).scalar()
         raid_deaths = tier_q(db.query(func.count(Death.id)).join(Fight, Death.fight_id == Fight.id)
-                             .filter(Death.is_wipe_wipe == False, Fight.is_kill == False)).scalar()
+                             .filter(counted_deaths(limit), Fight.is_kill == False)).scalar()
         raid_wipes = tier_q(db.query(func.count(FightPlayer.id)).join(Fight, FightPlayer.fight_id == Fight.id)
                             .filter(Fight.is_kill == False)).scalar()
         my_defs = tier_q(db.query(func.count(CastEvent.id)).join(Fight, CastEvent.fight_id == Fight.id)
-                         .filter(CastEvent.raider_id == raider_id, CastEvent.event_type == "defensive_cd")).scalar()
+                         .filter(CastEvent.raider_id == raider_id, CastEvent.event_type == "defensive_cd", counted_casts(limit))).scalar()
         rate = my_deaths / my_wipes if my_wipes else None
         raid_rate = raid_deaths / raid_wipes if raid_wipes else None
         header = {
@@ -396,7 +399,7 @@ def raider_view(
             )
             .join(Fight, CastEvent.fight_id == Fight.id)
             .join(Report, Fight.report_id == Report.id)
-            .filter(Report.tier_id == current_tier.id, CastEvent.raider_id == raider_id)
+            .filter(Report.tier_id == current_tier.id, CastEvent.raider_id == raider_id, counted_casts(limit))
             .order_by(Report.report_date, Fight.start_time_ms, CastEvent.ability_name, CastEvent.time_ms)
             .all()
         )

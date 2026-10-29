@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from app.death_limit import counted_casts, counted_deaths, trigger_counts
 from app.mechanics import BLAMED_HIT_GRACE_MS, WIPE_TRIGGERS, PullLoss, cast_trigger_at, mechanic_cutoff, pull_cutoffs, pull_lost
 from app.models import CastEvent, Death, Fight, Raider, Report, Tier, TrackedAbility, WipeBlame
 from app.services.ingestion import run_ingestion
@@ -126,10 +127,13 @@ def _fights(db):
 def test_pull_cutoff_is_the_2nd_death_or_the_trigger_whichever_came_first(db):
     rep, a, b, c, raider = _fights(db)
     a.lost_at_ms, b.lost_at_ms = 40_000, 90_000
+    a.lost_from_deaths, b.lost_from_deaths = 1, 3     # b's viper came after the 2nd death
     db.add_all([Death(fight_id=f.id, raider_id=raider.id, report_code=rep.wcl_code, death_order=2, time_ms=60_000)
                 for f in (a, b, c)])
     db.flush()
     assert pull_cutoffs(db, [a.id, b.id, c.id]) == {a.id: 40_000, b.id: 60_000, c.id: 60_000}
+    # Wipe at 3 deaths: no 3rd death, so b is lost to its viper and c isn't cut at all.
+    assert pull_cutoffs(db, [a.id, b.id, c.id], limit=3) == {a.id: 40_000, b.id: 90_000}
 
 
 def test_blamed_players_own_hit_just_after_the_cutoff_counts(db):
@@ -140,6 +144,7 @@ def test_blamed_players_own_hit_just_after_the_cutoff_counts(db):
     db.add(other)
     db.flush()
     a.lost_at_ms, b.lost_at_ms = 40_000, 90_000
+    a.lost_from_deaths, b.lost_from_deaths = 1, 3
     db.add_all([WipeBlame(fight_id=a.id, raider_id=raider.id), WipeBlame(fight_id=b.id, raider_id=raider.id),
                 Death(fight_id=b.id, raider_id=other.id, report_code=rep.wcl_code, death_order=2, time_ms=60_000)])
     db.flush()
@@ -149,6 +154,8 @@ def test_blamed_players_own_hit_just_after_the_cutoff_counts(db):
     assert counts(a.id, other.id, 40_000) and not counts(a.id, other.id, 40_028)
     assert not counts(b.id, raider.id, 60_028)          # cut at the 2nd death, not the viper
     assert counts(c.id, raider.id, 10**9)               # no cutoff
+    at3 = mechanic_cutoff(db, [a.id, b.id, c.id], limit=3)
+    assert at3(b.id, raider.id, 90_000 + BLAMED_HIT_GRACE_MS) and not at3(b.id, other.id, 90_028)   # cut at the viper
 
 
 FIXTURES = json.loads((Path(__file__).parent / "fixtures" / "sample_report.json").read_text())
@@ -187,15 +194,18 @@ def _import_with_viper(MockWCL, db, break_ms, first_hit_ms):
 
 @patch("app.services.ingestion.WCLClient")
 def test_import_cuts_the_pull_at_the_viper(MockWCL, db):
-    """Egg hatched at 29.5 s, viper hit at 30 s, 2nd death at 60 s: lost at 29.5 s, on Dpsmax; defensives
-    after that are dropped and the deaths after it leave the death counts."""
+    """Egg hatched at 29.5 s, viper hit at 30 s, 2nd death at 60 s: lost at 29.5 s, on Dpsmax, at every
+    wipe limit; defensives and deaths after that don't count."""
     pull1, pull2 = _import_with_viper(MockWCL, db, 29_500, 30_000)
-    assert (pull1.lost_at_ms, pull1.lost_to, pull1.lost_cause) == (29_500, "viper", "caustic")
+    assert (pull1.lost_at_ms, pull1.lost_to, pull1.lost_cause, pull1.lost_from_deaths) == (29_500, "viper", "caustic", 1)
     assert [db.get(Raider, b.raider_id).name for b in db.query(WipeBlame).filter(WipeBlame.fight_id == pull1.id)] == ["Dpsmax"]
     assert pull2.lost_at_ms is None                       # no viper in pull 2
-    assert db.query(CastEvent).filter(CastEvent.fight_id == pull1.id).count() == 0   # casts at 30-40 s: after it
-    assert all(d.is_wipe_wipe for d in db.query(Death).filter(Death.fight_id == pull1.id))
-    assert pull_cutoffs(db, [pull1.id])[pull1.id] == 29_500
+    for limit in (1, 2, 5):
+        casts = db.query(CastEvent).join(Fight).filter(CastEvent.fight_id == pull1.id, counted_casts(limit))
+        deaths = db.query(Death).join(Fight).filter(Death.fight_id == pull1.id, counted_deaths(limit))
+        assert casts.count() == 0 and deaths.count() == 0   # casts at 30-40 s, deaths from 50 s: after it
+        assert pull_cutoffs(db, [pull1.id], limit)[pull1.id] == 29_500
+    assert db.query(CastEvent).filter(CastEvent.fight_id == pull1.id).count() > 0   # stored, cut when counted
 
 
 def test_first_hits_ask_one_event_per_fight_and_actor():
@@ -224,7 +234,7 @@ def test_pages_show_who_caused_lost_pulls(db):
     from app.models import FightPlayer
     rep, a, b, c, raider = _fights(db)
     rep.report_date = datetime(2026, 10, 22)
-    a.lost_at_ms, a.lost_to, a.lost_cause = 120_000, "viper", "collision"
+    a.lost_at_ms, a.lost_to, a.lost_cause, a.lost_from_deaths = 120_000, "viper", "collision", 3   # after 2 deaths
     b.lost_at_ms, b.lost_to, b.lost_cause = 90_000, "viper", "add"     # known cause, nobody blamed
     c.lost_at_ms, c.lost_to = 80_000, "viper"                          # cause unknown
     db.add(WipeBlame(fight_id=a.id, raider_id=raider.id))
@@ -232,24 +242,32 @@ def test_pages_show_who_caused_lost_pulls(db):
     db.commit()
     app.dependency_overrides[get_db] = lambda: db
     try:
-        stats = TestClient(app).get("/dashboard/stats", params={"tier_id": rep.tier_id}).json()["stats"]
-        page = TestClient(app).get("/bosses", params={"tier_id": rep.tier_id, "boss": "Ula'tek"}).text
-        raider_page = TestClient(app).get(f"/raiders/{raider.id}", params={"tier_id": rep.tier_id}).text
+        client = TestClient(app, cookies={"rr_deaths": "3"})   # wipe at 3 deaths: a counts
+        stats = client.get("/dashboard/stats", params={"tier_id": rep.tier_id}).json()["stats"]
+        page = client.get("/bosses", params={"tier_id": rep.tier_id, "boss": "Ula'tek"}).text
+        raider_page = client.get(f"/raiders/{raider.id}", params={"tier_id": rep.tier_id}).text
+        at_2 = TestClient(app).get("/dashboard/stats", params={"tier_id": rep.tier_id}).json()["stats"]
     finally:
         app.dependency_overrides.clear()
     assert stats["wipes_caused"] == {str(raider.id): 1}
-    assert "Lost before the 2nd death" in page and "Cause unknown, check VOD" in page and "Viper spawned" in page
+    assert at_2["wipes_caused"] == {}                     # the agreed 2: a was lost to its 2nd death
+    assert "Lost before the 3rd death" in page and "Cause unknown, check VOD" in page and "Viper spawned" in page
     assert "their eggs collided" in page and "A Blightscale Spawn was still alive at Toxic Incubation (nobody blamed)" in page
     assert 'data-total-caused="1"' in raider_page
 
 
 @patch("app.services.ingestion.WCLClient")
 def test_close_call_is_judged_by_the_vipers_first_hit(MockWCL, db):
-    """Egg hatched at 59.5 s but the viper first hit at 60.2 s, after the 2nd death (60 s): the deaths
-    lost the pull (owner, 2026-10-24) — no blame, and both deaths still count."""
+    """Egg hatched at 59.5 s but the viper first hit at 60.2 s, after the 2nd death (60 s): at the agreed
+    limit the deaths lost the pull (owner, 2026-10-24) — no blame, and both deaths still count. Wiping at
+    3 deaths (3rd at 70 s), the viper lost it: cut at the egg's end, on Dpsmax."""
     pull1, _ = _import_with_viper(MockWCL, db, 59_500, 60_200)
-    assert pull1.lost_at_ms is None and db.query(WipeBlame).count() == 0
-    assert not any(d.is_wipe_wipe for d in db.query(Death).filter(Death.fight_id == pull1.id))
+    assert (pull1.lost_at_ms, pull1.lost_from_deaths) == (59_500, 3)
+    assert db.query(Fight).filter(trigger_counts(2)).count() == 0 and db.query(Fight).filter(trigger_counts(3)).count() == 1
+    counted = lambda limit: sorted(d.death_order for d in db.query(Death).join(Fight)
+                                   .filter(Death.fight_id == pull1.id, counted_deaths(limit)))
+    assert counted(2) == [1, 2] and counted(3) == [1]     # the 60 s death came after the egg ended at 3
+    assert pull_cutoffs(db, [pull1.id], 2)[pull1.id] == 60_000 and pull_cutoffs(db, [pull1.id], 3)[pull1.id] == 59_500
 
 
 WARDEN = next(t for t in WIPE_TRIGGERS["Ula'tek"] if t.key == "warden")

@@ -94,6 +94,9 @@ class Fight(Base):
     lost_at_ms = Column(BigInteger, nullable=True)
     lost_to = Column(String(50), nullable=True)
     lost_cause = Column(String(30), nullable=True)
+    # The trigger loses the pull only at a wipe limit of at least this many deaths (app/death_limit.py):
+    # 1 + the deaths before the NPC's first hit. Stored for every trigger, cut at query time.
+    lost_from_deaths = Column(Integer, nullable=True)
 
     __table_args__ = (UniqueConstraint("report_id", "wcl_fight_id", name="uq_fight_report_wcl"),)
 
@@ -103,14 +106,17 @@ class Fight(Base):
 
 
 class Death(Base):
-    """Only the first 2 deaths per fight are stored (remaining are noise from cascade wipes)."""
+    """The first 5 different players to die per pull (MAX_DEATH_LIMIT), plus any Spirit of Redemption
+    before the 5th; the wipe limit (app/death_limit.py) picks how many count."""
     __tablename__ = "deaths"
 
     id = Column(Integer, primary_key=True)
     fight_id = Column(Integer, ForeignKey("fights.id"), nullable=False, index=True)
     raider_id = Column(Integer, ForeignKey("raiders.id"), nullable=False, index=True)
     report_code = Column(String(50), nullable=False)    # denormalised for deep-link building
-    death_order = Column(Integer, nullable=False)        # 1 or 2 within the pull; 0 = Spirit of Redemption (not toward the 2)
+    death_order = Column(Integer, nullable=False)        # 1-5 within the pull; 0 = Spirit of Redemption (not toward the limit)
+    counts_from = Column(Integer, nullable=False,        # counted at a wipe limit >= this: death_order, or 1 + the deaths before a SoR
+                         default=lambda ctx: ctx.get_current_parameters()["death_order"] or 1)
     time_ms = Column(BigInteger, nullable=False)         # ms since report start (for deep link)
     ability_name = Column(String(200), nullable=True)
     ability_id = Column(Integer, nullable=True)
@@ -134,6 +140,7 @@ class CastEvent(Base):
     ability_id = Column(Integer, nullable=True)
     time_ms = Column(BigInteger, nullable=False)         # ms since report start (for deep link)
     heal_amount = Column(Integer, nullable=True)         # populated for hp_pot events only
+    deaths_before = Column(Integer, nullable=False, default=0)   # death events (SoR left out) before it in the pull
 
     fight = relationship("Fight", back_populates="cast_events")
     raider = relationship("Raider", back_populates="cast_events")

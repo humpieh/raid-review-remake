@@ -1,6 +1,7 @@
 import json as _json
 import logging
 import re
+from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Optional
@@ -31,6 +32,7 @@ from app.services.manual_blames import sync_manual_blames
 from app.services.wcl import WCLClient
 from app.services.wcl_cache import WCLCache
 from app.config import DATA_DIR, settings
+from app.death_limit import MAX_DEATH_LIMIT
 
 logger = logging.getLogger(__name__)
 
@@ -154,7 +156,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     """
     Full ingestion pipeline for a single WCL report.
 
-    Fetches report metadata, fights, deaths (first 2 per fight), and cast events
+    Fetches report metadata, fights, deaths (first 5 per fight), and cast events
     for tracked abilities. Raiders are resolved via an in-memory cache so we make
     at most one DB round-trip per unique player name.  All event rows are queued
     in the ORM identity map and written in a single commit.
@@ -376,7 +378,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
         raider_cache[name] = r
         return r
 
-    # --- 7. Deaths (first 2 per fight) ---
+    # --- 7. Deaths (first MAX_DEATH_LIMIT per fight) ---
     # Who died and when: WCL's death events. Killing ability: the death event's own
     # field if present, else the player's nearest overkill hit (within 1.5 s), else
     # filled in from the last hits further down.
@@ -398,7 +400,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     # Spirit of Redemption (Holy Priest): lethal damage turns the priest into an angel
     # instead of dying, and WCL logs no death (or only one when the angel ends).
     # Count it as a death at the moment it procs, replacing any death logged while
-    # the angel was up. It doesn't count toward the 2 deaths that lose the pull (owner, 2026-10-26):
+    # the angel was up. It doesn't count toward the deaths that lose the pull (owner, 2026-10-26):
     # stored with death_order 0 and left out of the cutoffs.
     sor_procs = sor_job.result()
     if not isinstance(sor_procs, list):   # defensive: e.g. a mocked client in tests
@@ -455,14 +457,10 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
             fight_map[fid].is_wipe_wipe = True
             wipe_wipe_keys_per_fight[fid] = clustered
 
-    # Build a cutoff timestamp per fight: the moment the 2nd death occurs (Spirit of Redemption left out).
-    # Any event (cast or heal) after this point is discarded — the pull is already lost.
-    # Fights with fewer than 2 deaths have no cutoff (float('inf')).
-    cutoff_per_fight: dict[int, float] = {}
-    for fid, evs in deaths_per_fight.items():
-        sorted_ts = sorted(ev["timestamp"] for ev in evs if not ev.get("sor"))
-        if len(sorted_ts) >= 2:
-            cutoff_per_fight[fid] = sorted_ts[1]
+    # Death events per fight (Spirit of Redemption left out), for the defensives cutoff: casts after the
+    # MAX_DEATH_LIMIT-th are discarded, the rest keep how many came before them (cut at query time).
+    death_ts_per_fight: dict[int, list[int]] = {
+        fid: sorted(ev["timestamp"] for ev in evs if not ev.get("sor")) for fid, evs in deaths_per_fight.items()}
 
     death_rows = []
     death_meta: list[tuple] = []  # (Death row, wcl_fight_id, actor_id, death_ts)
@@ -472,7 +470,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
         seen_raider_ids: set[int] = set()
         order = 0
         for ev in sorted(evs, key=lambda e: e["timestamp"]):
-            if order >= 2:
+            if order >= MAX_DEATH_LIMIT:
                 break
             actor = actors.get(ev.get("targetID"), {})
             raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
@@ -491,6 +489,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 raider_id=raider.id,
                 report_code=code,
                 death_order=0 if ev.get("sor") else order,
+                counts_from=order + 1 if ev.get("sor") else order,
                 time_ms=ev["timestamp"],
                 ability_name=ability_name,
                 ability_id=ability_id,
@@ -550,9 +549,9 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
         if death_row.ability_id in WIPE_ABILITY_IDS:
             death_row.is_wipe_wipe = True
 
-    # --- 7c. Wipe triggers: a pull lost before its 2nd death (e.g. a viper on Ula'tek, owner's rule
-    # 2026-10-24). Nothing after that moment counts: defensives are cut there (cutoff_per_fight),
-    # mechanics at query time (pull_cutoffs), and later deaths leave the death counts like wipe-wipes.
+    # --- 7c. Wipe triggers: a pull lost before its limit-th death (e.g. a viper on Ula'tek, owner's rule
+    # 2026-10-24). Stored for every pull with lost_from_deaths (the smallest wipe limit it loses the pull
+    # at); nothing after it counts at those limits: deaths, defensives and mechanics, all at query time.
     wipe_blames = []
     for t, boss_fight_ids, npc_actors, first_job, input_jobs in trigger_jobs:
         first_hits = first_job.result()
@@ -605,26 +604,24 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 lost = PullLoss(lost.lost_at, "cast")
             if not lost:
                 continue
-            # Only if the NPC was first hit before the 2nd different player's death (death_order 2) — else
-            # that death lost the pull. Judged by the first hit for every pull, blamed or not (owner, 2026-10-24),
-            # though a pull with a known cause is cut from its egg's end, so the hit that caused it still counts.
-            second = next((r.time_ms for r in death_rows if r.fight_id == fight.id and r.death_order == 2), None)
-            if second is not None and second <= first_hits[fid][0]:
+            # Only at limits whose last death came after the NPC's first hit — else that death lost the pull.
+            # Judged by the first hit for every pull, blamed or not (owner, 2026-10-24), though a pull with a
+            # known cause is cut from its egg's end, so the hit that caused it still counts.
+            lost_from = 1 + sum(1 for r in death_rows
+                                if r.fight_id == fight.id and r.death_order > 0 and r.time_ms <= first_hits[fid][0])
+            if lost_from > MAX_DEATH_LIMIT:
                 continue
             if fight.lost_at_ms is not None:   # another trigger lost it too: the earlier one counts
                 if fight.lost_at_ms <= lost.lost_at:
                     continue
                 wipe_blames = [b for b in wipe_blames if b.fight_id != fight.id]
             fight.lost_at_ms, fight.lost_to, fight.lost_cause = lost.lost_at, t.key, lost.cause
+            fight.lost_from_deaths = lost_from
             for actor_id in lost.blamed:
                 actor = actors.get(actor_id, {})
                 raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
                 if raider:
                     wipe_blames.append(WipeBlame(fight_id=fight.id, raider_id=raider.id))
-            cutoff_per_fight[fid] = min(cutoff_per_fight.get(fid, float("inf")), lost.lost_at)
-            for death_row in death_rows:
-                if death_row.fight_id == fight.id and death_row.time_ms > lost.lost_at:
-                    death_row.is_wipe_wipe = True
     db.add_all(wipe_blames)
 
     # Role/spec each player played in each pull (used by spec filters below and step 9).
@@ -643,8 +640,9 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
             fid = ev.get("fight")
             if fid not in fight_map:
                 return None
-            # Discard anything that happened after the 2nd death in this pull
-            if ev["timestamp"] > cutoff_per_fight.get(fid, float("inf")):
+            # Discard anything after the MAX_DEATH_LIMIT-th death event; the rest is cut at query time
+            deaths_before = bisect_left(death_ts_per_fight.get(fid, []), ev["timestamp"])
+            if deaths_before >= MAX_DEATH_LIMIT:
                 return None
             actor = actors.get(ev.get("sourceID"), {})
             if actor.get("type") != "Player":
@@ -667,6 +665,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 ability_id=ability_id,
                 time_ms=ev["timestamp"],
                 heal_amount=heal_amount,
+                deaths_before=deaths_before,
             )
 
         if cast_ids:

@@ -57,15 +57,31 @@ def test_spirit_of_redemption_counts_as_a_death_when_it_procs(db):
 
 
 def test_spirit_of_redemption_does_not_count_toward_the_two_deaths(db):
-    # SoR at 10s, then Tankzilla 20s, Dpsmax 30s (the pull is lost here), Moredps 40s (after: not stored).
+    # SoR at 10s, then Tankzilla 20s, Dpsmax 30s (lost here at the agreed limit 2), Moredps 40s.
     deaths = _ingest(db, deaths=[_death(1, 1, 20_000), _death(1, 3, 30_000), _death(1, 4, 40_000)], overkill=[],
                      sor=[{"fight": 1, "targetID": 2, "timestamp": 10_000, "type": "applybuff", "abilityGameID": 27827}])
+    # All stored (up to MAX_DEATH_LIMIT); counts_from = the wipe limit from which each one counts.
+    assert {k: d.counts_from for k, d in deaths.items()} == {
+        ("Healbot", 0): 1, ("Tankzilla", 1): 1, ("Dpsmax", 2): 2, ("Moredps", 3): 3}
+
+
+def test_deaths_stored_up_to_the_max_limit(db):
+    with patch("app.services.ingestion.MAX_DEATH_LIMIT", 2):
+        deaths = _ingest(db, deaths=[_death(1, 1, 20_000), _death(1, 3, 30_000), _death(1, 4, 40_000)], overkill=[],
+                         sor=[{"fight": 1, "targetID": 2, "timestamp": 10_000, "type": "applybuff", "abilityGameID": 27827}])
     assert sorted(deaths) == [("Dpsmax", 2), ("Healbot", 0), ("Tankzilla", 1)]
 
 
-def test_spirit_of_redemption_after_the_second_death_is_not_stored(db):
+def test_spirit_of_redemption_after_the_second_death_counts_from_limit_3(db):
     deaths = _ingest(db, deaths=[_death(1, 1, 20_000), _death(1, 3, 30_000)], overkill=[],
                      sor=[{"fight": 1, "targetID": 2, "timestamp": 35_000, "type": "applybuff", "abilityGameID": 27827}])
+    assert deaths[("Healbot", 0)].counts_from == 3
+
+
+def test_spirit_of_redemption_after_the_last_stored_death_is_not_stored(db):
+    with patch("app.services.ingestion.MAX_DEATH_LIMIT", 2):
+        deaths = _ingest(db, deaths=[_death(1, 1, 20_000), _death(1, 3, 30_000)], overkill=[],
+                         sor=[{"fight": 1, "targetID": 2, "timestamp": 35_000, "type": "applybuff", "abilityGameID": 27827}])
     assert sorted(deaths) == [("Dpsmax", 2), ("Tankzilla", 1)]
 
 

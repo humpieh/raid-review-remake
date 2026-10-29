@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ raider.name }} — Raid Review{% endblock %}
 {% block page_id %}raider{% endblock %}
-{% import "_ui.html" as ui %}
+{% import "_ui.html" as ui with context %}
 
 {% block content %}
 <div class="rr-hero">
@@ -84,7 +84,7 @@
             <th class="text-center">Pulls</th>
             <th class="text-center">Deaths</th>
             <th class="text-center" title="Deaths per wipe pull, vs the raid average on that boss">Deaths / pull</th>
-            <th class="text-center" title="Pulls lost before the 2nd death to something they caused (e.g. Caustic Waves hatching their egg on Ula'tek): proven by the log or blamed by hand on the Bosses page">Wipes caused</th>
+            <th class="text-center" title="Pulls lost before the {{ death_nth }} death to something they caused (e.g. Caustic Waves hatching their egg on Ula'tek): proven by the log or blamed by hand on the Bosses page">Wipes caused</th>
           </tr>
         </thead>
         <tbody>
@@ -289,7 +289,7 @@
         {% endfor %}
       </table>
     </div>
-    <div class="rr-hint mt-2">Click a mechanic to list every hit. Ticks within 3 s count as one hit; anything after a pull's 2nd death is ignored; hits taken while tanking aren't counted.</div>
+    <div class="rr-hint mt-2">Click a mechanic to list every hit. Ticks within 3 s count as one hit; anything after a pull's {{ death_nth }} death is ignored; hits taken while tanking aren't counted.</div>
     {% endif %}
   </div>
 

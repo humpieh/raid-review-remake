@@ -44,12 +44,13 @@ def test_ingestion_creates_report_and_fights(MockWCL, db):
 
 
 @patch("app.services.ingestion.WCLClient")
-def test_death_capping_max_2_per_fight(MockWCL, db):
-    """Fight 1 has 3 deaths in the fixture; only 2 should be stored."""
+def test_death_capping_at_max_death_limit(MockWCL, db):
+    """Fight 1 has 3 deaths in the fixture: all stored (cap 5); with a cap of 2, only 2."""
     MockWCL.return_value = _make_wcl_mock()
     _seed_tracked_abilities(db)
 
-    run_ingestion("ABCDEFGH12345678", db)
+    with patch("app.services.ingestion.MAX_DEATH_LIMIT", 2):
+        run_ingestion("ABCDEFGH12345678", db)
 
     fight1 = db.query(Fight).filter(Fight.wcl_fight_id == 1).first()
     deaths_fight1 = db.query(Death).filter(Death.fight_id == fight1.id).count()
@@ -78,7 +79,8 @@ def test_death_order_is_sequential(MockWCL, db):
         .order_by(Death.death_order)
         .all()
     )
-    assert [d.death_order for d in deaths] == [1, 2]
+    assert [d.death_order for d in deaths] == [1, 2, 3]
+    assert [d.counts_from for d in deaths] == [1, 2, 3]
     # First death is at 50000 (Tankzilla), second at 60000 (Healbot)
     assert deaths[0].time_ms == 50000
     assert deaths[1].time_ms == 60000
@@ -212,7 +214,7 @@ def test_deaths_to_a_raid_wipe_mechanic_are_flagged_like_wipe_wipes(MockWCL, db)
 
     flagged = db.query(Death).filter(Death.is_wipe_wipe == True).all()
     assert [d.ability_id for d in flagged] == [1301007]
-    assert db.query(Death).count() == 4   # still stored, still takes its place among the first 2
+    assert db.query(Death).count() == 5   # still stored, still takes its place in the death order
 
 
 @patch("app.services.ingestion.WCLClient")

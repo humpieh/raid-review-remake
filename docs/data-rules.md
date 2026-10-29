@@ -7,7 +7,13 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   (35% of pulls were wrong that way). Killing ability = nearest overkill hit (±1.5 s), else last hit.
 - **Spirit of Redemption** (Holy Priest, buff 27827) **counts as a death** when it procs, but **not toward the 2
   deaths that lose a pull** (owner, 2026-10-26): stored with `death_order` 0, left out of both cutoffs.
-- Only the **first 2 different players** to die per pull are stored (plus any SoR before the 2nd). "A pull is lost after 2 deaths."
+- **"A pull is lost after 2 deaths"** is the agreed rule and the default everywhere. **Wipe at 1-5 deaths** (owner,
+  2026-10-29): the filter bar's *Wipe at* dropdown (session cookie `rr_deaths`, `app/death_limit.py`) recounts every
+  page at that limit; everything below that says "2nd death" means the limit-th then. The import stores the
+  **first 5 different players** to die per pull (`MAX_DEATH_LIMIT`, plus any SoR before the 5th; `deaths.counts_from` =
+  the limit it counts from), defensives/pots up to the 5th death event (`cast_events.deaths_before`), and every wipe
+  trigger before the 5th death (`fights.lost_from_deaths`); each limit is cut at query time (`counted_deaths`,
+  `counted_casts`, `trigger_counts`, `pull_cutoffs(..., limit)`). The Improve tab stays at 2.
 - **Two cutoffs, kept on purpose (owner's call, 2026-10-23):** defensives/pots are dropped after
   the 2nd death *event* (`cutoff_per_fight` in ingestion — a player who dies, gets battle-rezzed
   and dies again sets it); mechanics stop at the 2nd *different* player's death (stored
@@ -19,8 +25,9 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   NPC appears — Ula'tek: a viper in Stage One/Two (not intermission/Stage Three) — or an NPC finishes its nth cast
   (`cast_id`, `nth_cast`) — Ula'tek: a Doomscale Warden's **2nd** Writhing Gestation in Stage Two (owner 2026-10-25;
   the 1st comes on every kill; nobody blamed). Two triggers in one pull: the earlier counts. Moment = the viper's first hit
-  (`fetch_first_hits`), compared with the 2nd death for every pull. Nothing after `fights.lost_at_ms` counts
-  (defensives at import, mechanics via `pull_cutoffs`, later deaths flagged `is_wipe_wipe`). **Blame only a verified
+  (`fetch_first_hits`), compared with the limit-th death for every pull (`lost_from_deaths` = 1 + the deaths up to
+  that first hit). Nothing after `fights.lost_at_ms` counts at a limit where the trigger counts (deaths, defensives and
+  mechanics, all at query time). **Blame only a verified
   cause** (`pull_lost`: Caustic Waves on the carrier — one wave hatching two eggs blames both, owner 2026-10-27; two eggs ending together where the viper appeared → both
   carriers, via player positions — at the slam too, owner 2026-10-26, unless more eggs ended with them); Deadly Venom (venom pool) on the carrier as the egg ended → the carrier (owner 2026-10-27); one egg ended alone where the viper appeared, not at a slam → *cause unknown, check VOD* (owner 2026-10-27: eggs last up to 43 s, so it didn't run out; 10-26 #9 was a wave WCL never logged — blame by hand; the pull is still cut at that egg's end); Spawn alive at Toxic Incubation / Clutch hatched on its spawn spot (Stage Two) / viper where a Spawn's egg lay unpicked (≤ 1 yd) = cause shown, nobody blamed (owner); "at the slam" = ± 100 ms of its cast, and slam-ended eggs never hide a Caustic Waves hatch or a collision; **several vipers at once** (first hit ≤ 1 s after the first; owner 2026-10-27, 10-18 #29) → each judged on its own, every proven cause blamed, causes joined (`merge_losses`; one without a cause adds "cause unknown");
   the rest is "cause unknown" (shown "Cause unknown, check VOD") — never guess: list those pulls (night, pull, time) for the owner to check on the VOD. Blames live in `wipe_blames` (several per pull). **Blame by hand** (owner,

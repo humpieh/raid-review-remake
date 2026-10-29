@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Mechanics — Raid Review{% endblock %}
 {% block page_id %}mechanics{% endblock %}
-{% import "_ui.html" as ui %}
+{% import "_ui.html" as ui with context %}
 
 {% block content %}
 {% call ui.page_header("Mechanics", "Boss mechanics each raider got hit by") %}
@@ -79,7 +79,7 @@
 {% if sections %}
 <div class="rr-hint">
   Hits per player{% if selected_night %} on {{ selected_night }}{% else %} this tier{% endif %}. Repeated hits within 3 s count once;
-  anything after a pull's 2nd death is ignored; hits taken while tanking aren't counted (— = only tanked).
+  anything after a pull's {{ death_nth }} death is ignored; hits taken while tanking aren't counted (— = only tanked).
   Hover a column header for details, click to sort.
 </div>
 {% endif %}

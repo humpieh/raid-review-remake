@@ -127,6 +127,9 @@ body {
   font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rr-muted);
 }
 .rr-filter .form-select { width: 200px; }
+.rr-filter-narrow .form-select { width: 110px; }
+.rr-filter-changed .rr-filter-label { color: var(--rr-warning); }
+.rr-filter-changed .form-select { border-color: var(--rr-warning); }
 
 /* ---------- Form controls ---------- */
 .form-select, .form-control {

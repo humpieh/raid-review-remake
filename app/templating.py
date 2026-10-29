@@ -2,8 +2,19 @@
 from fastapi.templating import Jinja2Templates
 
 from app.config import APP_DIR
+from app.death_limit import DEATH_LIMITS, DEFAULT_DEATH_LIMIT, death_limit
 
-templates = Jinja2Templates(directory=APP_DIR / "templates")
+
+def _wipe_limit(request) -> dict:
+    """The filter bar's "Wipe at" dropdown (filter_bar) and the page texts that name the limit:
+    death_nth = "2nd", first_deaths = "first 2 deaths" / "first death"."""
+    n = death_limit(request)
+    return {"death_limit": n, "death_limits": DEATH_LIMITS, "default_death_limit": DEFAULT_DEATH_LIMIT,
+            "death_nth": f"{n}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(n, 'th')}",
+            "first_deaths": "first death" if n == 1 else f"first {n} deaths"}
+
+
+templates = Jinja2Templates(directory=APP_DIR / "templates", context_processors=[_wipe_limit])
 
 
 def class_slug(class_name) -> str:

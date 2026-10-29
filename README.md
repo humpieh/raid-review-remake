@@ -253,7 +253,7 @@ Officer notes, the dashboard Status/Last Review columns and the Guide page were 
 - **Delete:** `POST /raiders/{id}/delete` endpoint exists but there is **no button in the UI** — intentionally removed because it is too destructive. Only callable directly.
 
 ### Dashboard deaths
-- Deaths count wipe pulls only (`is_kill=False`), first 2 deaths per pull, wipe-wipe excluded.
+- Deaths count wipe pulls only (`is_kill=False`), first 2 deaths per pull (the *Wipe at* filter: 1-5), wipe-wipe excluded.
 - **Deaths / pull** = deaths ÷ wipe pulls the raider was in. Badge colour ranks that rate across active raiders: top 20% red, next 30% yellow, rest green; **grey** under 10 wipe pulls (too little data). Hidden raiders are excluded.
 - Headline tiles above the table (raid nights, pulls, bosses killed, raid deaths per pull) follow the filters.
 - **Avoidable dmg** = damage taken from boss mechanics, exactly the Mechanics page's count (counted hits only: nothing
@@ -313,7 +313,7 @@ These are non-obvious and will burn you if ignored.
 - `dataType: Deaths` carries no usable ability, so the *killing ability* is the nearest `overkill > 0` DamageTaken hit (±1.5 s), else the last hit before death.
 - **Spirit of Redemption** (Holy Priest, buff 27827) counts as a death at the moment it procs; WCL logs no death for it (or only when the angel ends, which is then dropped). It does **not** count toward the 2 deaths that lose a pull: stored with `death_order` 0, left out of the defensives and mechanics cutoffs; a SoR after the 2nd death isn't stored.
 - Deaths on **kill pulls** are stored (raider Death Timeline shows them with a "Kill" badge) but not counted in death totals.
-- Only the **first 2 unique raiders** per pull are stored. Everything after the 2nd death (defensives, pots, further deaths) is discarded — the 2-death cutoff is calculated from raw WCL events, not the stored deaths.
+- **Wipe at (1-5 deaths, default 2):** a filter-bar dropdown on every page (session cookie `rr_deaths`, `app/death_limit.py`) to see the stats as if the raid wiped at that many deaths. The import stores the **first 5 unique raiders** per pull (`deaths.counts_from` = from which limit a death counts), defensives/pots up to the 5th death event (`cast_events.deaths_before`, from raw WCL events, not the stored deaths) and wipe triggers before the 5th death (`fights.lost_from_deaths`); every page cuts at the chosen limit at query time. The Improve tab always uses 2. `validate.py --limit N` checks the counts at N.
   - **Known difference (kept on purpose):** the defensives/pots cutoff is the 2nd death *event* in WCL's Deaths data, not the 2nd *different* player. If someone dies, is battle-rezzed and dies again before anyone else, the cutoff lands on their second death — earlier than the stored deaths and the Mechanics cutoff (which use the 2nd different player). Defensives pressed in that window aren't counted. Seen on 2026-10-23: 1–2 Frenzied Regeneration presses per druid over the tier.
 - A raider can only appear once per pull in the deaths table (e.g. after a battle-rez, only their first death is stored).
 - `Death.last_hits` stores a JSON array of up to 3 `DamageTaken` events (amount > 0) before the killing blow, in chronological order. Last entry is the killing blow. Fetched with `target.type = 'Player'` — do NOT add `amount > 0` to the WCL filter, that is invalid syntax and silently returns 0 events.
@@ -446,7 +446,7 @@ Existing ingested reports only pick up new abilities on re-ingest.
 | `raiders`           | One per player. Class/spec/role auto-set from WCL. `is_active=False` hides from dashboard without deleting data. |
 | `reports`           | One per WCL report code. Re-ingest by clicking an *Imported* log in the Ingest dropdown. |
 | `fights`            | One per mythic boss attempt (difficulty=5). |
-| `deaths`            | First 2 unique raiders per pull. `ability_id` links to Wowhead. `last_hits` JSON stores up to 3 prior hits. `is_wipe_wipe` flags cascade deaths. |
+| `deaths`            | First 5 unique raiders per pull (`counts_from`: the wipe limit it counts from). `ability_id` links to Wowhead. `last_hits` JSON stores up to 3 prior hits. `is_wipe_wipe` flags cascade deaths. |
 | `cast_events`       | Defensive CDs (cast/buff) and HP pots (heal) per fight, with `heal_amount` for pots. |
 | `tracked_abilities` | Configurable list. `wcl_data_type` = cast\|heal\|buff. Optional `spec_filter` (comma-separated). |
 | `raider_notes`      | Unused (officer notes UI removed). |

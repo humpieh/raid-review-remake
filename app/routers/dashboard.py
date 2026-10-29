@@ -6,6 +6,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.death_limit import counted_casts, counted_deaths, death_limit, trigger_counts
 from app.templating import templates
 from app.dependencies import flash, pop_flash
 from app.mechanics import BOSS_MECHANICS, boss_order_key
@@ -23,7 +24,7 @@ def _get_current_tier(db: Session) -> Optional[Tier]:
 MIN_PULLS_FOR_RANKING = 10
 
 
-def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[str]) -> dict:
+def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[str], limit: int) -> dict:
     """Per-raider totals and per-pull rates for the dashboard (page and filter endpoint)."""
     def scoped(q):
         q = q.filter(Report.tier_id == tier.id)
@@ -36,11 +37,11 @@ def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[
     count_by = lambda q, col: dict(scoped(q).group_by(col).all())
     # Wipes only: a death on a kill pull didn't cost the raid anything.
     deaths = count_by(db.query(Death.raider_id, func.count(Death.id)).join(Fight).join(Report)
-                      .filter(Death.is_wipe_wipe == False, Fight.is_kill == False), Death.raider_id)
+                      .filter(counted_deaths(limit), Fight.is_kill == False), Death.raider_id)
     defs = count_by(db.query(CastEvent.raider_id, func.count(CastEvent.id)).join(Fight).join(Report)
-                    .filter(CastEvent.event_type == "defensive_cd"), CastEvent.raider_id)
+                    .filter(CastEvent.event_type == "defensive_cd", counted_casts(limit)), CastEvent.raider_id)
     pots = count_by(db.query(CastEvent.raider_id, func.count(CastEvent.id)).join(Fight).join(Report)
-                    .filter(CastEvent.event_type == "hp_pot"), CastEvent.raider_id)
+                    .filter(CastEvent.event_type == "hp_pot", counted_casts(limit)), CastEvent.raider_id)
     played = db.query(FightPlayer.raider_id, func.count(FightPlayer.fight_id)) \
         .join(Fight, FightPlayer.fight_id == Fight.id).join(Report, Fight.report_id == Report.id)
     pulls = count_by(played, FightPlayer.raider_id)
@@ -49,7 +50,7 @@ def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[
     death_rate = {rid: deaths.get(rid, 0) / n for rid, n in wipe_pulls.items() if n}
     # Pulls lost to a wipe trigger (e.g. a viper on Ula'tek) whose cause was this player — verified causes only.
     wipes_caused = count_by(db.query(WipeBlame.raider_id, func.count(WipeBlame.id)).join(Fight, WipeBlame.fight_id == Fight.id)
-                            .join(Report), WipeBlame.raider_id)
+                            .join(Report).filter(trigger_counts(limit)), WipeBlame.raider_id)
 
     # Colour by deaths per wipe pull, relative to the raid: top 20% red, next 30% yellow,
     # rest green; too few pulls -> grey (not judged).
@@ -66,11 +67,11 @@ def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[
     per_pull = lambda counts: {rid: counts.get(rid, 0) / n for rid, n in pulls.items() if n}
 
     # Avoidable damage taken: the Mechanics page's own count (counted hits only: nothing after a pull's
-    # 2nd death, excluded roles left out), summed over the bosses in scope. Per pull = over all their pulls
+    # limit-th death, excluded roles left out), summed over the bosses in scope. Per pull = over all their pulls
     # in scope, like the raider page's per-night trend.
     avoidable: dict[int, int] = {}
     for b in ([boss] if boss else BOSS_MECHANICS):
-        for row in _mechanic_rows(db, tier.id, b, night):
+        for row in _mechanic_rows(db, tier.id, b, night, limit):
             if row["damage"]:
                 avoidable[row["raider"].id] = avoidable.get(row["raider"].id, 0) + row["damage"]
 
@@ -104,6 +105,7 @@ def dashboard(
     tier_id: Optional[int] = Query(default=None),
     night: Optional[str] = Query(default=None),
     boss: Optional[str] = Query(default=None),
+    limit: int = Depends(death_limit),
 ):
     all_tiers = db.query(Tier).order_by(Tier.id).all()
     tier = (
@@ -136,7 +138,7 @@ def dashboard(
         if night:
             boss_q = boss_q.filter(func.date(Report.report_date) == night)
         boss_names = sorted((r[0] for r in boss_q.distinct().all()), key=boss_order_key)
-        stats = _roster_stats(db, tier, night, boss)
+        stats = _roster_stats(db, tier, night, boss, limit)
 
     raiders = (
         db.query(Raider)
@@ -176,6 +178,7 @@ def dashboard_stats(
     tier_id: Optional[int] = Query(default=None),
     night: Optional[str] = Query(default=None),
     boss: Optional[str] = Query(default=None),
+    limit: int = Depends(death_limit),
 ):
     """Lightweight JSON endpoint for in-place dashboard updates."""
     tier = (
@@ -190,7 +193,7 @@ def dashboard_stats(
         boss_q = boss_q.filter(func.date(Report.report_date) == night)
     boss_names = sorted((r[0] for r in boss_q.distinct().all()), key=boss_order_key)
 
-    stats = _roster_stats(db, tier, night, boss)
+    stats = _roster_stats(db, tier, night, boss, limit)
     return JSONResponse({
         "stats": {key: ({str(k): v for k, v in values.items()} if key != "summary" else values)
                   for key, values in stats.items()},

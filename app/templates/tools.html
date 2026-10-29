@@ -2,7 +2,7 @@
 {% block title %}Defensives — Raid Review{% endblock %}
 {% block page_id %}defensives{% endblock %}
 
-{% import "_ui.html" as ui %}
+{% import "_ui.html" as ui with context %}
 
 {% block content %}
 {% call ui.page_header("Defensives", "Defensive cooldowns and health potions per raider") %}
@@ -58,7 +58,7 @@
     </tbody>
   </table>
 </div>
-<div class="rr-hint">Whole pulls count here — interrupts and dispels are good plays, so nothing is cut off after the 2nd death.</div>
+<div class="rr-hint">Whole pulls count here — interrupts and dispels are good plays, so nothing is cut off at the {{ death_nth }} death.</div>
 {% endif %}
 {% elif not rows %}
 <div class="rr-empty">

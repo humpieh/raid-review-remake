@@ -21,7 +21,7 @@
     const tab = document.querySelector('.nav-tabs .nav-link.active, .nav-pills .nav-link.active');
     if (tab) lines.push(`Tab: ${clean(tab.textContent)}`);
 
-    const filters = [['tierFilter', 'Tier'], ['nightFilter', 'Raid night'], ['bossFilter', 'Boss']]
+    const filters = [['tierFilter', 'Tier'], ['nightFilter', 'Raid night'], ['bossFilter', 'Boss'], ['deathFilter', 'Wipe at']]
       .map(([id, label]) => {
         const sel = document.getElementById(id);
         return sel ? `${label} = ${clean(sel.options[sel.selectedIndex]?.textContent) || '(none)'}` : null;

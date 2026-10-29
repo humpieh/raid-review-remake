@@ -7,6 +7,7 @@ from sqlalchemy import func, case
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.death_limit import counted_casts, death_limit
 from app.templating import templates
 from app.dependencies import pop_flash
 from app.mechanics import boss_order_key
@@ -55,6 +56,7 @@ def tools_page(
     night: Optional[str] = Query(default=None),
     boss: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
+    limit: int = Depends(death_limit),
 ):
     all_tiers = db.query(Tier).order_by(Tier.id).all()
     current_tier = (
@@ -91,6 +93,7 @@ def tools_page(
         base_filter = [
             Report.tier_id == current_tier.id,
             CastEvent.event_type.in_(event_types),
+            counted_casts(limit),
         ]
         if night:
             base_filter.append(func.date(Report.report_date) == night)

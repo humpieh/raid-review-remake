@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Bosses — Raid Review{% endblock %}
 {% block page_id %}bosses{% endblock %}
-{% import "_ui.html" as ui %}
+{% import "_ui.html" as ui with context %}
 
 {% macro pct(v) %}{{ '%.1f%%'|format(v) if v is not none else '—' }}{% endmacro %}
 
@@ -93,7 +93,7 @@
         <div class="table-responsive">
           <table class="table table-sm align-middle">
             <thead><tr><th>Phase</th><th class="text-center" title="Wipes that ended in this phase">Wipes ended here</th>
-                       <th class="text-center" title="Deaths (first 2 per wipe) during this phase">Deaths</th></tr></thead>
+                       <th class="text-center" title="Deaths ({{ first_deaths }} of each wipe) during this phase">Deaths</th></tr></thead>
             <tbody>
             {% for (name, ended), (_, died) in zip(s.end_phase, s.deaths_by_phase) %}
             <tr><td class="small">{{ name }}</td><td class="text-center">{{ ended }}</td><td class="text-center">{{ died }}</td></tr>
@@ -125,10 +125,10 @@
         {% else %}<div class="rr-empty">No deaths on wipes.</div>{% endif %}
       </div>
 
-      {# --- Pulls lost to a wipe trigger before the 2nd death --- #}
+      {# --- Pulls lost to a wipe trigger before the limit-th death --- #}
       {% if s.lost_pulls %}
       <div class="col-lg-6" data-ui="lost-pulls">
-        <h3 class="rr-subtitle">Lost before the 2nd death — {{ s.lost_triggers|join(', ') }}</h3>
+        <h3 class="rr-subtitle">Lost before the {{ death_nth }} death — {{ s.lost_triggers|join(', ') }}</h3>
         <div class="table-responsive">
           <table class="table table-sm align-middle">
             <thead><tr><th>Caused by</th><th class="text-center" title="Pulls this player's mistake lost: causes verified in the log, plus blames you added by hand. Eggs that collided count for both carriers.">Pulls lost</th></tr></thead>
@@ -173,12 +173,12 @@
 
       {# --- Who dies first --- #}
       <div class="col-lg-6">
-        <h3 class="rr-subtitle">Who dies first — first two deaths of each wipe</h3>
+        <h3 class="rr-subtitle">Who dies first — {{ first_deaths }} of each wipe</h3>
         {% if s.first_dyers %}
         <div class="table-responsive">
           <table class="table table-sm align-middle">
-            <thead><tr><th>Player</th><th class="text-center" title="Times they were one of the first two to die in a wipe">Deaths (first 2)</th><th class="text-center">Wipes in</th>
-                       <th class="text-center" title="Share of the wipes they were in where they were one of the first two to die">Rate</th></tr></thead>
+            <thead><tr><th>Player</th><th class="text-center" title="Times they were among the {{ first_deaths }} in a wipe">Deaths ({{ first_deaths|replace(' deaths', '')|replace(' death', '') }})</th><th class="text-center">Wipes in</th>
+                       <th class="text-center" title="Share of the wipes they were in where they were among the {{ first_deaths }}">Rate</th></tr></thead>
             <tbody>
             {% for p in s.first_dyers %}
             <tr>

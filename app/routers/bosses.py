@@ -12,6 +12,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.death_limit import DEFAULT_DEATH_LIMIT, counted_deaths, death_limit
 from app.dependencies import pop_flash
 from app.mechanics import WIPE_TRIGGERS, boss_order_key, cause_text
 from app.models import Death, EncounterPhase, Fight, FightPlayer, Raider, Report, Tier, WipeBlame
@@ -100,7 +101,8 @@ def _chart(pulls: list[dict], phases: list[tuple], by_phase: bool) -> dict:
             "left": PAD_L, "right": CHART_W - PAD_R, "bottom": CHART_H - PAD_B}
 
 
-def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = None) -> dict:
+def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = None,
+                limit: int = DEFAULT_DEATH_LIMIT) -> dict:
     q = (db.query(Fight, Report.report_date).join(Report)
          .filter(Report.tier_id == tier_id, Fight.boss_name == boss))
     if night:
@@ -122,7 +124,7 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
         seen = path[:k].count(path[k - 1])
         return name_of(path[k - 1]) + (f" #{seen}" if seen > 1 else "")
 
-    # Pulls lost to a wipe trigger before their 2nd death (WIPE_TRIGGERS in app/mechanics.py).
+    # Pulls lost to a wipe trigger before their limit-th death (WIPE_TRIGGERS in app/mechanics.py).
     triggers = {t.key: t for t in WIPE_TRIGGERS.get(boss, [])}
     blamed: dict[int, list] = defaultdict(list)
     by_hand: dict[tuple, Optional[str]] = {}   # (fight, raider) -> note, for blames added by hand
@@ -134,7 +136,7 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
             by_hand[(fid, r.id)] = note or ""
 
     def lost_info(f, date):
-        if not f.lost_at_ms:
+        if not f.lost_at_ms or (f.lost_from_deaths or 1) > limit:
             return None
         sec = max(0, (f.lost_at_ms - (f.start_time_ms or 0)) // 1000)
         t = triggers.get(f.lost_to)
@@ -179,10 +181,10 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
     end_phase = Counter(name_of(paths[f.id][-1]) for f in wipes if paths[f.id])
     phase_order = sorted({pid for path in paths.values() for pid in path})
 
-    # Deaths (first 2 per pull, wipe-wipe cascades excluded), on wipes only.
+    # Deaths (the first `limit` per pull, wipe-wipe cascades excluded), on wipes only.
     wipe_ids = {f.id: f for f in wipes}
-    deaths = (db.query(Death, Raider).join(Raider, Raider.id == Death.raider_id)
-              .filter(Death.fight_id.in_(wipe_ids), Death.is_wipe_wipe == False).all()) if wipe_ids else []
+    deaths = (db.query(Death, Raider).join(Raider, Raider.id == Death.raider_id).join(Fight, Fight.id == Death.fight_id)
+              .filter(Death.fight_id.in_(wipe_ids), counted_deaths(limit)).all()) if wipe_ids else []
     first_by_ability = Counter()
     first_by_player = Counter()
     deaths_by_phase = Counter()
@@ -195,7 +197,7 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
     for d, r in deaths:
         f = wipe_ids[d.fight_id]
         deaths_by_phase[name_of(phase_at(json.loads(f.phase_starts or "[]"), d.time_ms))] += 1
-        # "Who dies first" = one of the first two deaths (the pull counts as lost from the 2nd) plus any
+        # "Who dies first" = one of the first `limit` deaths (the pull counts as lost from the last) plus any
         # Spirit of Redemption before it, same as the death counts everywhere else.
         first_by_player[r.id] += 1
         players[r.id] = r
@@ -233,6 +235,7 @@ def bosses_page(
     night: Optional[str] = Query(default=None),
     boss: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
+    limit: int = Depends(death_limit),
 ):
     all_tiers = db.query(Tier).order_by(Tier.id).all()
     tier = (db.query(Tier).filter(Tier.id == tier_id).first() if tier_id
@@ -247,7 +250,7 @@ def bosses_page(
             bq = bq.filter(func.date(Report.report_date) == night)
         boss_names = sorted((b for b, _, _ in bq.group_by(Fight.boss_name).all()), key=boss_order_key)
     selected_boss = boss if boss in boss_names else ""
-    sections = [boss_report(db, tier.id, b, night) for b in ([selected_boss] if selected_boss else boss_names)]
+    sections = [boss_report(db, tier.id, b, night, limit) for b in ([selected_boss] if selected_boss else boss_names)]
     return templates.TemplateResponse(request, "bosses.html", {
         "request": request,
         "flash_messages": pop_flash(request),

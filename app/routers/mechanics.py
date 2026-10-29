@@ -6,6 +6,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.death_limit import DEFAULT_DEATH_LIMIT, counted_deaths, death_limit
 from app.templating import templates
 from app.dependencies import pop_flash
 from app.mechanics import (BOSS_MECHANICS, boss_order_key, count_hits, counted_events, death_ability_ids,
@@ -15,10 +16,11 @@ from app.models import Death, Fight, FightPlayer, Raider, Report, Tier
 router = APIRouter()
 
 
-def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = None) -> list[dict]:
+def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = None,
+                   limit: int = DEFAULT_DEATH_LIMIT) -> list[dict]:
     """One row per (active) player in the boss's pulls this tier (or raid night):
     pulls played and hits per mechanic. Like the rest of the app, events after a
-    pull's 2nd death are ignored — the pull is lost by then."""
+    pull's limit-th death (the wipe limit) are ignored — the pull is lost by then."""
     fight_q = db.query(Fight.id).join(Report).filter(Report.tier_id == tier_id, Fight.boss_name == boss)
     if night:
         fight_q = fight_q.filter(func.date(Report.report_date) == night)
@@ -38,8 +40,8 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
     events: dict[tuple, list] = {}        # (raider, mechanic, fight) -> (time, amount)
     by_ability: dict[tuple, list] = {}    # (raider, mechanic, ability, fight) -> (time, amount)
     blamed: set[tuple] = set()            # (raider, mechanic, fight) standing for a wipe blame: role not judged
-    # 2nd death or a wipe trigger, whichever came first; per-pull rules; wipe blames (counted_events).
-    for e in counted_events(db, fight_ids):
+    # limit-th death or a wipe trigger, whichever came first; per-pull rules; wipe blames (counted_events).
+    for e in counted_events(db, fight_ids, limit=limit):
         k = (e.raider_id, e.mechanic, e.fight_id)
         times.setdefault(k, []).append(e.time_ms)
         damage[k] = damage.get(k, 0) + (e.amount or 0)
@@ -94,8 +96,8 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
     if death_mechs:
         all_ids = {aid for _, ids in death_mechs for aid in ids}
         for raider_id, fight_id, aid in (
-            db.query(Death.raider_id, Death.fight_id, Death.ability_id)
-            .filter(Death.fight_id.in_(fight_ids), Death.is_wipe_wipe == False, Death.ability_id.in_(all_ids)).all()
+            db.query(Death.raider_id, Death.fight_id, Death.ability_id).join(Fight)
+            .filter(Death.fight_id.in_(fight_ids), counted_deaths(limit), Death.ability_id.in_(all_ids)).all()
         ):
             for m, ids in death_mechs:
                 if aid in ids and role_in(raider_id, fight_id) not in m.exclude_roles:
@@ -132,6 +134,7 @@ def mechanics_page(
     night: Optional[str] = Query(default=None),
     boss: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
+    limit: int = Depends(death_limit),
 ):
     all_tiers = db.query(Tier).order_by(Tier.id).all()
     tier = (
@@ -162,7 +165,7 @@ def mechanics_page(
     # One section per boss: just the selected one, or every boss (raid order) for "All bosses".
     sections = []
     for b in ([selected_boss] if selected_boss else boss_names):
-        rows = _mechanic_rows(db, tier.id, b, night)
+        rows = _mechanic_rows(db, tier.id, b, night, limit)
         sections.append({
             "boss": b, "mechanics": BOSS_MECHANICS[b], "rows": rows,
             # Per-mechanic totals for the collapsed card header.
