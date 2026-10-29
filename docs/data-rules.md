@@ -13,7 +13,9 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   **first 5 different players** to die per pull (`MAX_DEATH_LIMIT`, plus any SoR before the 5th; `deaths.counts_from` =
   the limit it counts from), defensives/pots up to the 5th death event (`cast_events.deaths_before`), and every wipe
   trigger before the 5th death (`fights.lost_from_deaths`); each limit is cut at query time (`counted_deaths`,
-  `counted_casts`, `trigger_counts`, `pull_cutoffs(..., limit)`). The Improve tab stays at 2.
+  `counted_casts`, `trigger_counts`, `pull_cutoffs(..., limit)`). The Improve tab stays at 2. **A wipe trigger
+  (viper) loses the pull at every limit** once it came before the limit-th death (owner, 2026-10-29: "if viper
+  spawned it's a loss 100%"); a higher limit never ignores it, so hits after a viper never count.
 - **Two cutoffs, kept on purpose (owner's call, 2026-10-23):** defensives/pots are dropped after
   the 2nd death *event* (`cutoff_per_fight` in ingestion — a player who dies, gets battle-rezzed
   and dies again sets it); mechanics stop at the 2nd *different* player's death (stored
