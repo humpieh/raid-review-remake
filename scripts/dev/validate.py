@@ -158,8 +158,8 @@ for rep in reports if w else []:
             death_problems.append(f"{label(f)}: WCL {fmt(expected)} | stored {fmt(got)}")
 
     # Wipe triggers from raw events: the NPC's first hit (or its nth cast) in the trigger's phases, before the
-    # MAX_DEATH_LIMIT-th death, is stored; it loses the pull at limits above the deaths before it (lost_from_deaths).
-    # The earliest trigger counts.
+    # MAX_DEATH_LIMIT-th death, is stored; it loses the pull at limits above the deaths before its stored moment
+    # (lost_at_ms: the egg's end, up to LATE_HIT_MS before the hit; lost_from_deaths). The earliest trigger counts.
     for boss, triggers in WIPE_TRIGGERS.items():
         tfids = [wfid for wfid in wfids if stored[wfid].boss_name == boss]
         for t in triggers if tfids else ():
@@ -185,7 +185,7 @@ for rep in reports if w else []:
                     trigger_kills.append(f"{label(f)}: {t.label} at {sec(f, at)}")
                 elif (last_death.get(f.id) is None or last_death[f.id] > at) and \
                         (f.id not in expected_lost or expected_lost[f.id][1] > at):
-                    expected_lost[f.id] = (t.key, at, 1 + sum(d.death_order > 0 and d.time_ms <= at for d in deaths[f.id]))
+                    expected_lost[f.id] = (t.key, at)
 
     # Mechanic events: what WCL's raw events say should be stored (damage/debuff with the tick rules,
     # collisions, carrier hits) vs the rows stored, per pull, mechanic and player.
@@ -270,6 +270,12 @@ for d, f in db.query(Death, Fight).join(Fight).filter(Death.fight_id.in_(fids), 
         problems.append(f"{label(f)}: {raider_name[d.raider_id]} #{d.death_order} at {sec(f, d.time_ms)} counted, "
                         f"pull lost at {sec(f, cut[f.id]) if f.id in cut else '-'}")
 verdict(problems, f"counted deaths at {L}: only the first {L}, none after the pull was lost", "{n} deaths counted wrong")
+# A higher limit never counts fewer deaths in a pull (a viper judged at another moment than its cut did, 2026-10-30).
+per_limit = {n: Counter(fid for fid, in db.query(Death.fight_id).join(Fight).filter(Death.fight_id.in_(fids), counted_deaths(n)))
+             for n in range(1, MAX_DEATH_LIMIT + 1)}
+verdict([f"{label(by_id[fid])}: {per_limit[n - 1][fid]} deaths at {n - 1}, {per_limit[n][fid]} at {n}"
+         for n in range(2, MAX_DEATH_LIMIT + 1) for fid in fids if per_limit[n][fid] < per_limit[n - 1][fid]],
+        "a higher wipe limit never counts fewer deaths in a pull", "{n} pull steps count fewer deaths at a higher limit")
 verdict([f"{label(by_id[d.fight_id])}: {raider_name[d.raider_id]}" for ds in deaths.values() for d in ds if d.ability_id is None],
         "every death has a killing ability", "{n} deaths with no killing ability (shown as Unknown)", "LOOK")
 
@@ -284,7 +290,7 @@ for f in fights:
     if not f.start_time_ms <= f.lost_at_ms <= f.end_time_ms:
         problems.append(f"{label(f)}: lost at {f.lost_at_ms}, outside the pull")
     before = 1 + sum(d.death_order > 0 and d.time_ms <= f.lost_at_ms for d in deaths[f.id])
-    if f.lost_from_deaths is None or not before <= f.lost_from_deaths <= MAX_DEATH_LIMIT:
+    if f.lost_from_deaths is None or not before == f.lost_from_deaths <= MAX_DEATH_LIMIT:
         problems.append(f"{label(f)}: lost to {f.lost_to} at {sec(f, f.lost_at_ms)} from {f.lost_from_deaths} deaths, "
                         f"but {before - 1} died before it")
 verdict(problems, "no kill marked lost; every wipe-trigger moment is inside its pull, its limit after the deaths before it",
@@ -299,12 +305,12 @@ if w:
         elif got and not exp:
             problems.append(f"{label(f)}: stored lost to {got[0]} at {sec(f, got[1])}; raw events say no")
         # Stored may be earlier than the first hit: at the cause's egg end (up to LATE_HIT_MS before it).
-        elif exp and (exp[0] != got[0] or not exp[1] - LATE_HIT_MS <= got[1] <= exp[1] or exp[2] != got[2]):
-            problems.append(f"{label(f)}: stored {got[0]} at {sec(f, got[1])} from {got[2]} deaths, "
-                            f"raw events {exp[0]} at {sec(f, exp[1])} from {exp[2]}")
+        # lost_from_deaths is checked against that stored moment above.
+        elif exp and (exp[0] != got[0] or not exp[1] - LATE_HIT_MS <= got[1] <= exp[1]):
+            problems.append(f"{label(f)}: stored {got[0]} at {sec(f, got[1])}, raw events {exp[0]} at {sec(f, exp[1])}")
     verdict(problems, f"wipe triggers recomputed from raw WCL events match the stored ones ({len(trigger_pulls)} wipes, "
-            f"{len(expected_lost)} with a trigger: {dict(Counter(k for k, _, _ in expected_lost.values()))}, "
-            f"from deaths {dict(sorted(Counter(n for _, _, n in expected_lost.values()).items()))})",
+            f"{len(expected_lost)} with a trigger: {dict(Counter(k for k, _ in expected_lost.values()))}, "
+            f"from deaths {dict(sorted(Counter(by_id[fid].lost_from_deaths for fid in expected_lost if by_id[fid].lost_from_deaths).items()))})",
             "{n} pulls: stored wipe trigger differs from WCL")
     verdict(trigger_kills, "no kill had a wipe trigger in its phases",
             "{n} kills had a wipe trigger in its phases (the rule says that loses the pull)", "LOOK")

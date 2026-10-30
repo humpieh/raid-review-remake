@@ -257,17 +257,18 @@ def test_pages_show_who_caused_lost_pulls(db):
 
 
 @patch("app.services.ingestion.WCLClient")
-def test_close_call_is_judged_by_the_vipers_first_hit(MockWCL, db):
-    """Egg hatched at 59.5 s but the viper first hit at 60.2 s, after the 2nd death (60 s): at the agreed
-    limit the deaths lost the pull (owner, 2026-10-24) — no blame, and both deaths still count. Wiping at
-    3 deaths (3rd at 70 s), the viper lost it: cut at the egg's end, on Dpsmax."""
+def test_close_call_is_judged_at_the_eggs_end(MockWCL, db):
+    """Egg hatched at 59.5 s, the 2nd death at 60 s, the viper's first hit at 60.2 s: judged at the egg's
+    end (owner, 2026-10-30), so the viper lost the pull from the 2nd death on, cut at 59.5 s, on Dpsmax.
+    Raising the limit never counts fewer deaths."""
     pull1, _ = _import_with_viper(MockWCL, db, 59_500, 60_200)
-    assert (pull1.lost_at_ms, pull1.lost_from_deaths) == (59_500, 3)
-    assert db.query(Fight).filter(trigger_counts(2)).count() == 0 and db.query(Fight).filter(trigger_counts(3)).count() == 1
+    assert (pull1.lost_at_ms, pull1.lost_from_deaths) == (59_500, 2)
+    assert db.query(Fight).filter(trigger_counts(1)).count() == 0 and db.query(Fight).filter(trigger_counts(2)).count() == 1
     counted = lambda limit: sorted(d.death_order for d in db.query(Death).join(Fight)
                                    .filter(Death.fight_id == pull1.id, counted_deaths(limit)))
-    assert counted(2) == [1, 2] and counted(3) == [1]     # the 60 s death came after the egg ended at 3
-    assert pull_cutoffs(db, [pull1.id], 2)[pull1.id] == 60_000 and pull_cutoffs(db, [pull1.id], 3)[pull1.id] == 59_500
+    assert counted(1) == [1] and counted(2) == [1] and counted(5) == [1]
+    assert pull_cutoffs(db, [pull1.id], 1)[pull1.id] < 59_500 and pull_cutoffs(db, [pull1.id], 2)[pull1.id] == 59_500
+    assert [db.get(Raider, b.raider_id).name for b in db.query(WipeBlame).filter(WipeBlame.fight_id == pull1.id)] == ["Dpsmax"]
 
 
 WARDEN = next(t for t in WIPE_TRIGGERS["Ula'tek"] if t.key == "warden")

@@ -26,9 +26,12 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
 - **Wipe triggers** (`WIPE_TRIGGERS` in `app/mechanics.py`, owner 2026-10-24): a pull is also lost when a trigger
   NPC appears — Ula'tek: a viper in Stage One/Two (not intermission/Stage Three) — or an NPC finishes its nth cast
   (`cast_id`, `nth_cast`) — Ula'tek: a Doomscale Warden's **2nd** Writhing Gestation in Stage Two (owner 2026-10-25;
-  the 1st comes on every kill; nobody blamed). Two triggers in one pull: the earlier counts. Moment = the viper's first hit
-  (`fetch_first_hits`), compared with the limit-th death for every pull (`lost_from_deaths` = 1 + the deaths up to
-  that first hit). Nothing after `fights.lost_at_ms` counts at a limit where the trigger counts (deaths, defensives and
+  the 1st comes on every kill; nobody blamed). Two triggers in one pull: the earlier counts. Found by the viper's first hit
+  (`fetch_first_hits`); moment = `fights.lost_at_ms` (the egg's end when one is found, else the first hit / the cast),
+  compared with the limit-th death for every pull (`lost_from_deaths` = 1 + the deaths up to that moment; owner
+  2026-10-30, was the first hit: a carrier killed by their own hatch ~0.1 s after the egg's end counted as a death
+  before their viper, and a higher limit could count fewer deaths). Stored only if the first hit came before the 5th
+  death: an egg broken by a mass wipe (deaths 1-77 ms after its end, 9 pulls) spawns its viper after everyone died. Nothing after `fights.lost_at_ms` counts at a limit where the trigger counts (deaths, defensives and
   mechanics, all at query time). **Blame only a verified
   cause** (`pull_lost`: Caustic Waves on the carrier — one wave hatching two eggs blames both, owner 2026-10-27; two eggs ending together where the viper appeared → both
   carriers, via player positions — at the slam too, owner 2026-10-26, unless more eggs ended with them); Deadly Venom (venom pool) on the carrier as the egg ended → the carrier (owner 2026-10-27); one egg ended alone where the viper appeared, not at a slam → *cause unknown, check VOD* (owner 2026-10-27: eggs last up to 43 s, so it didn't run out; 10-26 #9 was a wave WCL never logged — blame by hand; the pull is still cut at that egg's end); Spawn alive at Toxic Incubation / Clutch hatched on its spawn spot (Stage Two) / viper where a Spawn's egg lay unpicked (≤ 1 yd) = cause shown, nobody blamed (owner); "at the slam" = ± 100 ms of its cast, and slam-ended eggs never hide a Caustic Waves hatch or a collision; **several vipers at once** (first hit ≤ 1 s after the first; owner 2026-10-27, 10-18 #29) → each judged on its own, every proven cause blamed, causes joined (`merge_losses`; one without a cause adds "cause unknown");

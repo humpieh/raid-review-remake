@@ -604,13 +604,14 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 lost = PullLoss(lost.lost_at, "cast")
             if not lost:
                 continue
-            # Only at limits whose last death came after the NPC's first hit — else that death lost the pull.
-            # Judged by the first hit for every pull, blamed or not (owner, 2026-10-24), though a pull with a
-            # known cause is cut from its egg's end, so the hit that caused it still counts.
-            lost_from = 1 + sum(1 for r in death_rows
-                                if r.fight_id == fight.id and r.death_order > 0 and r.time_ms <= first_hits[fid][0])
-            if lost_from > MAX_DEATH_LIMIT:
+            # Stored only if the NPC's first hit came before the MAX_DEATH_LIMIT-th death: an egg broken by a
+            # mass wipe spawns its viper after everyone died. It loses the pull at limits whose last death came
+            # after the cut (the egg's end, else the first hit or cast), not the first hit (owner, 2026-10-30):
+            # a carrier killed by their own hatch never beats their viper, and a higher limit never counts fewer deaths.
+            died_by = lambda ms: sum(1 for r in death_rows if r.fight_id == fight.id and r.death_order > 0 and r.time_ms <= ms)
+            if died_by(first_hits[fid][0]) >= MAX_DEATH_LIMIT:
                 continue
+            lost_from = 1 + died_by(lost.lost_at)
             if fight.lost_at_ms is not None:   # another trigger lost it too: the earlier one counts
                 if fight.lost_at_ms <= lost.lost_at:
                     continue
