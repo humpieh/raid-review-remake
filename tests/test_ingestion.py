@@ -87,6 +87,24 @@ def test_death_order_is_sequential(MockWCL, db):
 
 
 @patch("app.services.ingestion.WCLClient")
+def test_battle_rezzed_player_dying_again_is_a_second_death(MockWCL, db):
+    """Owner, 2026-10-30: a battle-rezzed player's second death counts (and toward the limit)."""
+    mock = _make_wcl_mock()
+    rezzed = {"timestamp": 55000, "type": "death", "targetID": 1, "sourceID": 5, "abilityGameID": 425001, "fight": 1}
+    mock.fetch_all_deaths.return_value = mock.fetch_all_deaths.return_value + [rezzed]
+    MockWCL.return_value = mock
+    _seed_tracked_abilities(db)
+
+    run_ingestion("ABCDEFGH12345678", db)
+
+    fight1 = db.query(Fight).filter(Fight.wcl_fight_id == 1).first()
+    deaths = db.query(Death).filter(Death.fight_id == fight1.id).order_by(Death.death_order).all()
+    assert [(d.raider_id, d.time_ms, d.death_order) for d in deaths][:2] == [
+        (deaths[0].raider_id, 50000, 1), (deaths[0].raider_id, 55000, 2)]
+    assert [d.death_order for d in deaths] == [1, 2, 3, 4]
+
+
+@patch("app.services.ingestion.WCLClient")
 def test_cast_events_stored_for_tracked_abilities(MockWCL, db):
     """3 defensive CDs and 1 hp_pot in the fixture → 4 cast events stored."""
     MockWCL.return_value = _make_wcl_mock()

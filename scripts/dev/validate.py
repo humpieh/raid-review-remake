@@ -29,6 +29,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import httpx
 
 from scripts.dev.wcltool import client, points
+from app.services.raider_names import current_name
 from app.database import SessionLocal
 from app.death_limit import DEFAULT_DEATH_LIMIT, MAX_DEATH_LIMIT, counted_casts, counted_deaths
 from app.mechanics import (BOSS_MECHANICS, HIT_MERGE_MS, IGNORED_BOSSES, LATE_HIT_MS, SOAK_AFTER_MS, SOAK_BEFORE_MS, WIPE_TRIGGERS,
@@ -112,7 +113,7 @@ for rep in reports if w else []:
     code = rep.wcl_code
     rpt = w.fetch_report(code)["reportData"]["report"]
     actors = {a["id"]: a for a in rpt["masterData"]["actors"]}
-    player = lambda aid: actors.get(aid, {}).get("name") if actors.get(aid, {}).get("type") == "Player" else None
+    player = lambda aid: current_name(actors[aid]["name"]) if actors.get(aid, {}).get("type") == "Player" else None
     stored = {f.wcl_fight_id: f for f in fights if f.report_id == rep.id}
 
     # Pulls: every Mythic boss pull of the log (ignored bosses aside) is stored, with its kill flag.
@@ -128,7 +129,7 @@ for rep in reports if w else []:
     if not wfids:
         continue
 
-    # Deaths: the first MAX_DEATH_LIMIT different players per pull; a SoR proc is a death (order 0) not counted
+    # Deaths: the first MAX_DEATH_LIMIT deaths per pull (a battle-rezzed player dying again too); a SoR proc is a death (order 0) not counted
     # toward the limit, counted from the limit after the deaths before it (counts_from).
     evs = defaultdict(list)
     for e in w.fetch_all_deaths(code, wfids):
@@ -142,13 +143,10 @@ for rep in reports if w else []:
     for wfid in wfids:
         f = stored[wfid]
         raw_deaths[f.id] = evs[wfid]
-        expected, seen, n = [], set(), 0
+        expected, n = [], 0
         for t, aid, sor in sorted(evs[wfid], key=lambda e: e[0]):
             if n == MAX_DEATH_LIMIT:
                 break
-            if player(aid) in seen:
-                continue
-            seen.add(player(aid))
             n += not sor
             expected.append((player(aid), 0 if sor else n, t, n + 1 if sor else n))
         got = [(raider_name[d.raider_id], d.death_order, d.time_ms, d.counts_from) for d in deaths[f.id]]

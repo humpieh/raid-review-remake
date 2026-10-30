@@ -13,6 +13,7 @@ from app.models import TrackedAbility
 from app.routers import bosses, dashboard, improve, mechanics, raiders, tools, wcl
 from app.services.auto_import import auto_importer
 from app.services.improve import interrupted_improve_analyses
+from app.services.raider_names import merge_renamed
 
 # Ability IDs sourced from the guild's tracker spec.
 # category: defensive_cd — personal defensive cooldowns
@@ -121,6 +122,7 @@ async def lifespan(app: FastAPI):
     _migrate_db()
     with SessionLocal() as db:
         _seed_tracked_abilities(db)
+        merge_renamed(db)
         interrupted_improve_analyses(db)
     auto_importer.start()   # does nothing until switched on (Ingest dropdown)
     yield

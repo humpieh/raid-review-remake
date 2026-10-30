@@ -9,6 +9,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.models import Fight, ManualBlame, Raider, Report, WipeBlame
+from app.services.raider_names import current_name
 
 
 def sync_manual_blames(db: Session, report_code: Optional[str] = None) -> None:
@@ -21,7 +22,7 @@ def sync_manual_blames(db: Session, report_code: Optional[str] = None) -> None:
     raiders = {r.name: r.id for r in db.query(Raider.name, Raider.id)}
     wanted = {}
     for m in mq:
-        fid, rid = fights.get((m.report_code, m.wcl_fight_id)), raiders.get(m.raider_name)
+        fid, rid = fights.get((m.report_code, m.wcl_fight_id)), raiders.get(current_name(m.raider_name))
         if fid and rid:
             wanted[(fid, rid)] = m.note
     have = {(b.fight_id, b.raider_id): b for b in db.query(WipeBlame).filter(WipeBlame.fight_id.in_(set(fights.values())))}

@@ -106,7 +106,7 @@ class Fight(Base):
 
 
 class Death(Base):
-    """The first 5 different players to die per pull (MAX_DEATH_LIMIT), plus any Spirit of Redemption
+    """The first 5 deaths per pull (MAX_DEATH_LIMIT; a battle-rezzed player dying again counts again), plus any Spirit of Redemption
     before the 5th; the wipe limit (app/death_limit.py) picks how many count."""
     __tablename__ = "deaths"
 

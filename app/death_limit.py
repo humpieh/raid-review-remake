@@ -40,6 +40,5 @@ def counted_deaths(limit: int):
 
 
 def counted_casts(limit: int):
-    """CastEvent filter (Fight joined): defensives / pots up to the limit-th death *event* (a battle-rezzed
-    player dying again counts twice: the defensives cutoff, kept on purpose) and a wipe trigger."""
+    """CastEvent filter (Fight joined): defensives / pots up to the limit-th death and a wipe trigger."""
     return and_(CastEvent.deaths_before < limit, _before_trigger(CastEvent.time_ms, limit))

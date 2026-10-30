@@ -29,6 +29,7 @@ from app.models import (
 )
 from app.services import wcl_auth
 from app.services.manual_blames import sync_manual_blames
+from app.services.raider_names import current_name
 from app.services.wcl import WCLClient
 from app.services.wcl_cache import WCLCache
 from app.config import DATA_DIR, settings
@@ -146,7 +147,7 @@ def _store_kill_parses(wcl: WCLClient, code: str, db: Session, report_id: int, r
     for wcl_fid, players in rankings.items():
         fight = kills.get(wcl_fid)
         for name, p in players.items() if fight else ():
-            raider = raiders.get(name)
+            raider = raiders.get(current_name(name))
             if raider:
                 db.add(KillParse(fight_id=fight.id, raider_id=raider.id, metric=p["metric"], parse_pct=p["parse"],
                                  ilvl_parse_pct=p.get("ilvl_parse"), amount=p.get("amount"), spec=p.get("spec")))
@@ -355,6 +356,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     def get_or_cache_raider(name: str, subtype: Optional[str], icon: Optional[str] = None) -> Optional[Raider]:
         if not name or name == "Unknown":
             return None
+        name = current_name(name)
         spec, role = _parse_role_from_icon(icon)
         if name in raider_cache:
             r = raider_cache[name]
@@ -467,7 +469,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
 
     for fid, evs in deaths_per_fight.items():
         clustered_keys = wipe_wipe_keys_per_fight.get(fid, set())
-        seen_raider_ids: set[int] = set()
+        # Every death counts, a battle-rezzed player dying again too (owner, 2026-10-30).
         order = 0
         for ev in sorted(evs, key=lambda e: e["timestamp"]):
             if order >= MAX_DEATH_LIMIT:
@@ -476,9 +478,6 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
             raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
             if not raider:
                 continue
-            if raider.id in seen_raider_ids:
-                continue
-            seen_raider_ids.add(raider.id)
             if not ev.get("sor"):
                 order += 1
             raw_id = ev.get("abilityGameID")
@@ -507,7 +506,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     target_names_by_fight: dict[int, list[str]] = {}
     for _, fid, actor_id, _ in death_meta:
         name = actors.get(actor_id, {}).get("name")
-        if name:
+        if name and name not in target_names_by_fight.get(fid, []):
             target_names_by_fight.setdefault(fid, []).append(name)
     if target_names_by_fight:
         all_damage = wcl.fetch_damage_taken_for_fights(code, target_names_by_fight)
