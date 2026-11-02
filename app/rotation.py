@@ -654,3 +654,99 @@ def dot_drop_compare(mine: list[dict], refs: list[dict], names: dict, skip: set 
             out.append({"ability": aid, "label": names.get(aid, f"#{aid}"), "target": units.get(str(gid), f"#{gid}"), "drops": rows})
     out.sort(key=lambda d: -max(r["mine"] / r["of"] for r in d["drops"]))
     return out
+
+
+# --- Tanks (owner, 2026-11-02): active mitigation up while tanking ---
+
+TANK_SWING_MS = 3_000         # an enemy melee swing on them (hit, dodge, parry...) = tanking for the next 3 s
+MIN_TANK_MS = 10_000          # a pull with less tanking than this isn't judged on AM uptime
+# The buff that *is* each tank spec's active mitigation (their own buff on themselves): {buff id: (name,
+# casts that give it)}. The casts matter because a buff kept up from before the pull logs no event at all when
+# it's extended (Shield of the Righteous: 130 casts, 0 buff events in a top kill) — see am_stats.
+ACTIVE_MITIGATION = {
+    ("Paladin", "Protection"): {132403: ("Shield of the Righteous", (53600,))},
+    ("Death Knight", "Blood"): {195181: ("Bone Shield", (195182, 195292))},          # Marrowrend, Death's Caress
+    ("Druid", "Guardian"): {192081: ("Ironfur", (192081,))},
+    ("Warrior", "Protection"): {132404: ("Shield Block", (2565,)), 190456: ("Ignore Pain", (190456,))},
+    ("Monk", "Brewmaster"): {215479: ("Shuffle", (121253, 205523))},                # Keg Smash, Blackout Kick
+    ("Demon Hunter", "Vengeance"): {203819: ("Demon Spikes", (203720,))},
+}
+
+
+def buff_spans(events: list[dict], window: tuple, keep=lambda e: True) -> dict[int, list[tuple]]:
+    """{aura id: united spans up inside window} — like intervals_up (an aura already up at the pull, seen
+    only by its refresh / stack / remove, counts from the window's start), but the spans themselves."""
+    start, end = window
+    open_, spans = {}, {}
+    for e in sorted(events, key=lambda e: e["timestamp"]):
+        if not keep(e):
+            continue
+        key, t = (e.get("abilityGameID"), e.get("targetID"), e.get("targetInstance", 0)), e["timestamp"]
+        if e["type"] in ("applybuff", "applydebuff"):
+            open_.setdefault(key, t)
+        elif e["type"] in ("removebuff", "removedebuff"):
+            spans.setdefault(key[0], []).append((open_.pop(key, start), t))
+        elif e["type"] in ("refreshbuff", "refreshdebuff", "applybuffstack", "applydebuffstack", "removebuffstack") and key not in open_:
+            open_[key] = start
+    for key, s in open_.items():
+        spans.setdefault(key[0], []).append((s, end))
+    return {aid: _unite(ss, start, end) for aid, ss in spans.items()}
+
+
+def tanking_spans(melee: list[dict], window: tuple) -> list[tuple]:
+    """When they were tanking: each enemy melee swing on them (any outcome) covers the next TANK_SWING_MS."""
+    return _unite([(e["timestamp"], e["timestamp"] + TANK_SWING_MS) for e in melee if e.get("type") == "damage"], *window)
+
+
+def _overlap(a: list[tuple], b: list[tuple]) -> int:
+    """Ms covered by both lists of united spans."""
+    total, i, j = 0, 0, 0
+    while i < len(a) and j < len(b):
+        s, e = max(a[i][0], b[j][0]), min(a[i][1], b[j][1])
+        total += max(0, e - s)
+        if a[i][1] < b[j][1]:
+            i += 1
+        else:
+            j += 1
+    return total
+
+
+def am_stats(buffs: list[dict], casts: list[dict], actor: int, melee: list[dict], window: tuple, am: dict) -> dict:
+    """One pull (or the same stretch of a top tank's kill): ms tanking, and per AM buff the ms it was up while
+    tanking. am = {buff id: (name, cast ids)}. A buff with no event in the whole fight although they cast what
+    gives it was never applied nor removed: up from before the pull to the end."""
+    tank = tanking_spans(melee, window)
+    mine = lambda b: b.get("targetID") == actor and b.get("sourceID") == actor
+    up = buff_spans(buffs, window, keep=mine)
+    seen = {b.get("abilityGameID") for b in buffs if mine(b)}
+    cast = {c["abilityGameID"] for c in casts}
+    for aid, (_, gives) in am.items():
+        if aid not in seen and cast & set(gives):
+            up[aid] = [window]
+    am_ids = am
+    return {"ms": window[1] - window[0], "tank_ms": sum(e - s for s, e in tank),
+            "up": {aid: _overlap(tank, up.get(aid, [])) for aid in am_ids}}
+
+
+def am_compare(mine: list[dict], refs: list[dict], names: dict) -> dict:
+    """Their pulls vs the top tanks: share of the pull spent tanking (no right amount: tank assignments
+    differ) and each AM buff's uptime while tanking (better = higher). Pulls tanking < MIN_TANK_MS aren't judged;
+    when fewer than MIN_PULLS are left, only {"too_little": their median seconds tanking} (the top tanks permitting)."""
+    all_mine = mine
+    mine = [m for m in mine if m["tank_ms"] >= MIN_TANK_MS]
+    refs = [r for r in refs if r["tank_ms"] >= MIN_TANK_MS]
+    if len(refs) < 4 or not all_mine:
+        return {}
+    if len(mine) < MIN_PULLS:
+        return {"too_little": round(median(m["tank_ms"] for m in all_mine) / 1000), "of": len(all_mine)}
+    share = lambda w: 100 * w["tank_ms"] / w["ms"]
+    tanking = _row("Time tanking (share of the pull)", "tanking", median(share(w) for w in mine), [share(w) for w in refs], 0, "%")
+    if tanking:
+        tanking["verdict"] = "info"         # context, not a verdict: who tanks what is the raid's plan
+    rows = [tanking]
+    for aid in sorted({a for w in refs for a in w["up"]}):
+        up = lambda w: 100 * w["up"].get(int(aid), w["up"].get(str(aid), 0)) / w["tank_ms"]
+        r = _row(f"{names.get(int(aid), f'#{aid}')} up while tanking", "am", median(up(w) for w in mine), [up(w) for w in refs], +1, "%")
+        if r:
+            rows.append({**r, "ability": int(aid)})
+    return {"pulls": len(mine), "refs": len(refs), "rows": [r for r in rows if r]}

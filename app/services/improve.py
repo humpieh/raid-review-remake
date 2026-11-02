@@ -23,11 +23,11 @@ from app.database import SessionLocal
 from app.improve import DROP_AT_FLAGS, bracket_for, clean_play_flags, compare_build
 from app.mechanics import avoidable_hits, avoidable_mechanics
 from app.models import EncounterPhase, TrackedAbility
-from app.rotation import (cd_window_compare, compare_rotation, cooldown_rows, dot_drop_compare, infer_cooldowns, phase_horizon,
-                          ramp_compare, window_from_json)
-from app.services.improve_rotation import (english_names, names_from_casts, raider_cd_windows, raider_dot_gaps, raider_ramp,
-                                           raider_windows, reference_cd_windows, reference_dot_gaps, reference_ramp,
-                                           reference_windows)
+from app.rotation import (ACTIVE_MITIGATION, am_compare, cd_window_compare, compare_rotation, cooldown_rows, dot_drop_compare,
+                          infer_cooldowns, phase_horizon, ramp_compare, window_from_json)
+from app.services.improve_rotation import (MAX_PULLS, english_names, names_from_casts, raider_am, raider_cd_windows,
+                                           raider_dot_gaps, raider_ramp, raider_windows, reference_am, reference_cd_windows,
+                                           reference_dot_gaps, reference_ramp, reference_windows)
 from app.models import Fight, FightPlayer, ImproveAnalysis, ImproveReference, Raider, Report
 from app.services import game_data, wcl_auth
 from app.services.wcl import WCLClient
@@ -226,19 +226,20 @@ def _check_points(db, wcl: WCLClient, encounter_id: int, class_name: str, spec: 
 
 def run_analysis(db, raider_id: int, boss: str, progress: Callable[[str], None] = lambda m: None,
                  wcl: Optional[WCLClient] = None) -> dict:
-    """The tab's result for one raider on one boss (milestone 1: the build check). Raises ValueError
-    with a message for the tab when it can't be done (tank, no pulls, too few top parses)."""
+    """The tab's result for one raider on one boss. Raises ValueError with a message for the tab when it
+    can't be done (no pulls, too few top parses). The spec analysed is the one they played most in their
+    latest MAX_PULLS pulls there (owner, 2026-11-02); only those pulls count. Tanks are compared on DPS
+    (WCL ranks tanks by it) plus active mitigation up while tanking."""
     raider = db.get(Raider, raider_id)
-    row = (db.query(Fight, FightPlayer, Report).join(FightPlayer, FightPlayer.fight_id == Fight.id)
-           .join(Report, Report.id == Fight.report_id)
-           .filter(FightPlayer.raider_id == raider_id, Fight.boss_name == boss)
-           .order_by(Report.report_date.desc(), Fight.start_time_ms.desc()).first())
-    if not row:
+    rows = (db.query(Fight, FightPlayer, Report).join(FightPlayer, FightPlayer.fight_id == Fight.id)
+            .join(Report, Report.id == Fight.report_id)
+            .filter(FightPlayer.raider_id == raider_id, Fight.boss_name == boss)
+            .order_by(Report.report_date.desc(), Fight.start_time_ms.desc()).limit(MAX_PULLS).all())
+    if not rows:
         raise ValueError(f"{raider.name} has no pulls on {boss}.")
-    fight, fp, report = row
-    role, spec = fp.role or raider.role, fp.spec or raider.spec_name
-    if role == "tank":
-        raise ValueError("Tanks aren't analysed.")
+    spec = main_spec([fp.spec or raider.spec_name for _, fp, _ in rows])
+    fight, fp, report = next(r for r in rows if (r[1].spec or raider.spec_name) == spec)
+    role = fp.role or raider.role
     if not (spec and raider.class_name and fight.encounter_id):
         raise ValueError("Their spec isn't known for that pull.")
     metric = "hps" if role == "healer" else "dps"
@@ -279,8 +280,9 @@ def run_analysis(db, raider_id: int, boss: str, progress: Callable[[str], None] 
     needed = set(player["talents"]) | {t for r in refs for t in r["build"]["talents"]}
     talents = game_data.talents_for(raider.class_name, spec, needed)
     build = compare_build(player, [r["build"] for r in refs], talents)
-    rotation = _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress, healer=metric == "hps")
-    return {"boss": boss, "class": raider.class_name, "spec": spec, "metric": metric, "item_level": item_level,
+    rotation = _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress, healer=metric == "hps", spec=spec,
+                         tank=role == "tank")
+    return {"boss": boss, "class": raider.class_name, "spec": spec, "metric": metric, "tank": role == "tank", "item_level": item_level,
             "bracket": [lo, lo + brackets["bucket"] - 1], "ref_days": REF_DAYS, "refs_fetched": ref_row.fetched_at.isoformat(timespec="minutes"),
             "from_pull": {"night": str(report.report_date.date()) if report.report_date else "", "pull": fight.pull_number},
             "references": [{k: r[k] for k in ("name", "server", "region", "amount", "item_level", "report", "fight", "start_time", "flags")}
@@ -290,10 +292,17 @@ def run_analysis(db, raider_id: int, boss: str, progress: Callable[[str], None] 
             "build": build, "rotation": rotation}
 
 
-def _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress, healer: bool = False) -> dict:
+def main_spec(specs: list) -> Optional[str]:
+    """The spec played most (specs: latest pull first); a tie goes to the one played latest."""
+    known = [s for s in specs if s]
+    return max(dict.fromkeys(known), key=known.count) if known else None
+
+
+def _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress, healer: bool = False,
+              spec: Optional[str] = None, tank: bool = False) -> dict:
     """Milestone 2: per phase, their median pull vs the references (app/rotation.py). Their pulls are
     stored per pull + phase; the references' windows are added to the stored reference group once."""
-    mine = [window_from_json(w) for w in raider_windows(db, wcl, raider, boss, progress, healer)]
+    mine = [window_from_json(w) for w in raider_windows(db, wcl, raider, boss, progress, healer, spec=spec)]
     horizons = {pid: phase_horizon([w for w in mine if w["phase"] == pid]) for pid in {w["phase"] for w in mine}}
     phases = sorted(pid for pid, h in horizons.items() if h)
     key = lambda pid: f"{pid}@{horizons[pid] // 1000}/{WINDOW_FORMAT}"   # stored per phase, horizon (s) and stats format
@@ -383,10 +392,26 @@ def _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress, h
         mine_cd = raider_cd_windows(db, wcl, raider, set(pulls), cooldowns, names)
         refs_cd = [w for w in (reference_cd_windows(wcl, r, horizon, cooldowns, names) for r in kept) if w]
         windows = cd_window_compare(mine_cd, refs_cd, cooldowns, names) or None
+        if windows:          # defensives aren't Improve's business here either (as in casts per minute)
+            windows["abilities"] = [a for a in windows["abilities"] if a["ability"] not in defensive]
     for r in ([] if not windows else [windows["share"], windows["capped"]] + windows["pool"] + windows["stacked"]
               + [x for a in windows["abilities"] for x in (a, a["inside"], a["outside"])]):
         if r and r.get("ability") in extra:
             r["label"] = extra[r["ability"]]
+    # Tanks: active mitigation up while tanking (owner, 2026-11-02) — instead of its whole-pull uptime among
+    # the buffs, which mostly says how much of the pull they held something.
+    am = None
+    am_spec = ACTIVE_MITIGATION.get((raider.class_name, spec), {}) if tank else {}
+    am_ids = set(am_spec)
+    if am_spec and pulls:
+        progress("Comparing active mitigation while tanking")
+        horizon = int(median(p["ms"] for p in pulls.values()))
+        mine_am = raider_am(db, wcl, raider, set(pulls), am_spec)
+        refs_am = [a for a in (reference_am(wcl, r, horizon, am_spec) for r in kept) if a]
+        am = am_compare(mine_am, refs_am, {aid: name for aid, (name, _) in am_spec.items()}) or None
+        for p in out:
+            p["rows"]["buffs"] = [x for x in p["rows"]["buffs"] if x.get("ability") not in am_ids]
+            p["findings"] = [f for f in p["findings"] if not (f["kind"] == "buffs" and f.get("ability") in am_ids)]
     if ramp:
         missing = english_names(wcl, {x["ability"] for h in ramp for x in h["rows"] if x.get("ability") and x["label"].startswith("#")}
                                 | {h["hit"] for h in ramp if h["label"].startswith("#")})
@@ -399,7 +424,8 @@ def _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress, h
         missing = english_names(wcl, {d["ability"] for d in dots if d["label"].startswith("#")})
         for d in dots:
             d["label"] = missing.get(d["ability"], d["label"])
-    return {"phases": out, "cooldowns": cds, "windows": windows, "ramp": ramp, "dots": dots, "healer": healer, "pulls": len(pulls),
+    return {"phases": out, "cooldowns": cds, "windows": windows, "ramp": ramp, "dots": dots, "am": am, "healer": healer, "tank": tank,
+            "pulls": len(pulls),
             "horizon_s": round(median(p["ms"] for p in pulls.values()) / 1000) if pulls else None}
 
 

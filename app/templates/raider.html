@@ -356,9 +356,7 @@
 
   <!-- Improve: compare with top players of their spec (runs only when a boss is picked) -->
   <div class="tab-pane fade" id="improveTab" data-ui="improve">
-    {% if raider.role == 'tank' %}
-    <div class="rr-empty">Tanks aren't analysed.</div>
-    {% elif not boss_summary %}
+    {% if not boss_summary %}
     <div class="rr-empty">No pulls for {{ raider.name }} this tier.</div>
     {% else %}
     <div class="d-flex align-items-center gap-2 mb-3">

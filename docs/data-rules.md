@@ -90,7 +90,10 @@ that's the Mechanics tab. **No defensives or potions** either: everything in the
 is left out of Improve's cooldown checks — a missing defensive goes into that list (`_DEFAULT_ABILITIES`). Trinkets and the "top findings" list were removed (owner, 2026-10-24). **Runs only on request** (boss picked / Update): never on a timer or from imports;
 one at a time, ≤ 4 WCL requests in flight (owner, 2026-10-25), waits while an import runs. Reference = 20 best parses of the spec on the boss,
 last 14 days, same WCL item-level bracket (DPS / HPS), reused 7 days. Flag a build choice only when ≥ 60% of them agree;
-build = "different", never "worse"; tanks not analysed. Store summaries only (no raw events) — the owner doesn't want bloat.
+build = "different", never "worse". Spec = the one played most in their latest 30 pulls on the boss; only those pulls
+count (owner, 2026-11-02). **Tanks** (owner, 2026-11-02): DPS references and checks (note: assignments differ), plus
+active mitigation uptime **while tanking** = an enemy melee swing (boss or add, any outcome) in the last 3 s — the one
+exception to "no defensives"; big tank cooldowns (Shield Wall, Vampiric Blood...) stay out. Store summaries only (no raw events) — the owner doesn't want bloat.
 References must be **clean play**: 40 candidates, each scored on several signals vs the others (`clean_play_flags`), left out
 at 2+ — never on one signal alone (owner: "playing bad isn't only dying"). Only strategy-independent mechanics count.
 Rotation (M2): compare the same stretch of a phase (our median time in it), cooldowns over the whole pull, DoT uptime per

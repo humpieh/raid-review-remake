@@ -165,8 +165,9 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 - **Mechanics:** one row per mechanic with total hits and damage; click to list every hit (time in pull, damage, ticks, detail such as "collided with X", WCL link).
 - **Defensives & Pots:** cast/heal events per pull, grouped by ability.
 - **Improve** (milestone 1: the build check): pick a boss and it compares them with the **20 best parses of their spec on that
-  boss from the last 14 days, in their WCL item-level bracket** (DPS rankings for damage dealers, HPS for healers; tanks not
-  analysed). Compared: hero tree, talents (hero talents only against top players on the same hero tree),
+  boss from the last 14 days, in their WCL item-level bracket** (DPS rankings for damage dealers and tanks, HPS for healers).
+  The spec analysed is the one they played most in their latest 30 pulls on the boss; only those pulls count (a Balance
+  druid's Guardian night isn't mixed in). Compared: hero tree, talents (hero talents only against top players on the same hero tree),
   embellishments & gear effects (item bonuses that add a named effect, from Raidbots' bonus data) and the secondary-stat split
   (share of crit/haste/mastery/vers vs the top players' middle half). A choice is flagged only when **at least 60% of the top
   players agree** and they differ; build choices are "different", never "worse"; a split is shown, not flagged. A choice node
@@ -189,7 +190,7 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
     player is `sourceID` (`targetID` silently matches nothing). Cost: ~225 points per reference group (checked on Assassination,
     Ula'tek: 2 of 40 left out — verified against the raw logs).
   - *How they play* (milestone 2, DPS; `app/rotation.py`, fetching in `app/services/improve_rotation.py`): per phase, their
-    **median pull** (pulls ≥ 30 s, not tanked, each cut where it was lost — `pull_cutoffs`) vs the 20 clean references over
+    **median pull** (pulls ≥ 30 s on the spec analysed, each cut where it was lost — `pull_cutoffs`) vs the 20 clean references over
     **the same first stretch of that phase** (the median time our pulls last in it, rounded down to 10 s — a 2-minute wipe
     isn't compared with a whole 3-minute phase). Rows: active time (WCL's own, Casts table), damage per second (all targets /
     bosses, DamageDone table), average energy and casts made energy-capped (cast events with `includeResources`), casts per
@@ -221,6 +222,12 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
     before to 5 s after, mana at impact — vs the top healers at the same hits in the first N s of their kills. Counts need a
     difference of at least 1 for a verdict. Their HoTs on themselves are left out of the buff uptime rows. Cost: ~6 points
     per pull the first time (the raid's damage taken is large), all cached.
+  - *Tanks* (owner, 2026-11-02): DPS references and every DPS check above (with a note that tank assignments differ by
+    raid), plus **active mitigation up while tanking** (`am_stats`, `am_compare`; spec → buff in `ACTIVE_MITIGATION`:
+    Shield of the Righteous, Bone Shield, Ironfur, Shield Block + Ignore Pain, Shuffle, Demon Spikes). Tanking = an enemy
+    melee swing (ability 1, boss **or add**, any outcome) on them in the last 3 s; uptime counts only that time, so add duty
+    and off-tanking don't lower it. Time tanking is shown as context (no verdict). Pulls with < 10 s tanking aren't judged.
+    The AM buffs are left out of the whole-pull buff rows. New fetch: their melee taken (DamageTaken, `ability.id = 1`).
   - *WCL cost (owner, 2026-10-24: "4 players an hour is unusable")* — measured per part on 10 pulls without cache:
     playerDetails 1 point per pull, a Casts / DamageDone / Healing table 1 point per window, a player's casts+buffs+debuffs
     ~0.6 per pull, the raid's damage taken 0.1 per pull. So: player ids come from the log's player list (one query per log);

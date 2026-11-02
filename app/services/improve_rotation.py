@@ -14,7 +14,7 @@ from typing import Callable, Optional
 
 from app.mechanics import pull_cutoffs
 from app.models import Fight, FightPlayer, ImprovePullStats, Report
-from app.rotation import (active_counts, aura_spans, big_raid_hits, cd_window_stats, dot_gaps, energy_stats, intervals_up, mana_stats,
+from app.rotation import (active_counts, am_stats, aura_spans, big_raid_hits, cd_window_stats, dot_gaps, energy_stats, intervals_up, mana_stats,
                           ramp_stats)
 from app.services.wcl import WCLClient
 
@@ -73,14 +73,15 @@ query BossActors($code: String!) {
 
 
 def phase_windows(phase_starts: list, start: int, end: int) -> list[tuple]:
-    """[(phase id, start, end)] for a pull or kill from start to end: each phase up to the next one."""
+    """[(phase id, start, end)] for a pull or kill from start to end: each phase up to the next one. A phase
+    the fight returns to (Sszorak goes P1, P2, P1, P2...) counts only its first stretch: one window per phase."""
     marks = sorted((s, pid) for pid, s in phase_starts or [] if s < end) or [(start, 1)]
     if marks[0][0] > start:
         marks.insert(0, (start, 1))
     out = []
     for i, (s, pid) in enumerate(marks):
         e = min(marks[i + 1][0], end) if i + 1 < len(marks) else end
-        if e > s:
+        if e > s and pid not in {p for p, _, _ in out}:
             out.append((pid, max(s, start), e))
     return out
 
@@ -183,17 +184,20 @@ def english_names(wcl: WCLClient, ids) -> dict:
 
 
 def raider_windows(db, wcl: WCLClient, raider, boss: str, progress: Callable[[str], None] = lambda m: None,
-                   healer: bool = False) -> list[dict]:
+                   healer: bool = False, spec: Optional[str] = None) -> list[dict]:
     """Our raider's window stats for every pull on the boss, each with its "fight" and "pull_ms" (stored
-    per pull + phase; only pulls not stored yet are fetched, batched per log). Pulls under MIN_PULL_MS
-    and pulls they tanked are left out; each pull is cut where it was lost (2nd death or a wipe trigger)."""
-    rows = (db.query(Fight, Report.wcl_code, FightPlayer.role).join(Report, Report.id == Fight.report_id)
+    per pull + phase; only pulls not stored yet are fetched, batched per log). Only pulls played as `spec`
+    (owner, 2026-11-02: a Guardian night of a Balance druid is its own analysis); without a spec, pulls
+    they tanked are left out. Pulls under MIN_PULL_MS too; each is cut where it was lost (2nd death or a wipe trigger)."""
+    rows = (db.query(Fight, Report.wcl_code, FightPlayer.role, FightPlayer.spec).join(Report, Report.id == Fight.report_id)
             .join(FightPlayer, FightPlayer.fight_id == Fight.id)
             .filter(FightPlayer.raider_id == raider.id, Fight.boss_name == boss)
             .order_by(Report.report_date.desc(), Fight.start_time_ms.desc()).all())
+    played = lambda role, fp_spec: (fp_spec or raider.spec_name) == spec if spec else role != "tank"
+    rows = [(f, code, role) for f, code, role, fp_spec in rows if played(role, fp_spec)]
     cutoff = pull_cutoffs(db, [f.id for f, _, _ in rows])
-    rows = [(f, code, role) for f, code, role in rows if role != "tank"
-            and min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms)) - f.start_time_ms >= MIN_PULL_MS][:MAX_PULLS]
+    rows = [(f, code, role) for f, code, role in rows
+            if min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms)) - f.start_time_ms >= MIN_PULL_MS][:MAX_PULLS]
     stored: dict[int, dict] = {}
     for st in db.query(ImprovePullStats).filter_by(raider_id=raider.id):
         stored.setdefault(st.fight_id, {})[st.phase] = json.loads(st.stats)
@@ -208,8 +212,6 @@ def raider_windows(db, wcl: WCLClient, raider, boss: str, progress: Callable[[st
     out, todo = [], {}
     for f, code, role in rows:
         end = min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms))
-        if role == "tank" or end - f.start_time_ms < MIN_PULL_MS:
-            continue
         wins = phase_windows(json.loads(f.phase_starts or "[]"), f.start_time_ms, end)
         have = stored.get(f.id, {})
         if wins and all(pid in have and have[pid].get("end") == e for pid, _, e in wins):
@@ -374,3 +376,48 @@ def reference_ramp(wcl: WCLClient, ref: dict, horizon: int, cooldowns: dict) -> 
     if actor is None or start is None:
         return []
     return _ramp_for(wcl, code, {fid: (actor, ref["name"], start, start + horizon)}, cooldowns)[fid]
+
+
+# Tanks: enemy melee swings on them (ability 1, any outcome). For DamageTaken `sourceID` is the player.
+TANK_MELEE_QUERY = """
+query TankMelee($code: String!, $fightIds: [Int]!, $actor: Int!, $startTime: Float) {
+  reportData { report(code: $code) { events(fightIDs: $fightIds, dataType: DamageTaken, sourceID: $actor, filterExpression: "ability.id = 1", limit: 10000, startTime: $startTime) { data nextPageTimestamp } } }
+}
+"""
+
+
+def _am_for(wcl: WCLClient, code: str, jobs: dict[int, tuple], am: dict) -> dict[int, dict]:
+    """AM stats (app.rotation.am_stats) for one tank in several fights of a log: jobs = {fight id: (actor,
+    name, start, end)}. Their buffs are M2's cached events; the melee taken is one new batched fetch."""
+    fids = list(jobs)
+    raw = fight_events(wcl, code, {fid: jobs[fid][:2] for fid in fids})
+    melee = wcl._paged_events_per_fight(TANK_MELEE_QUERY, {fid: {"code": code, "fightIds": [fid], "actor": jobs[fid][0]} for fid in fids})
+    return {fid: am_stats(raw[fid]["buffs"], raw[fid]["casts"], jobs[fid][0],
+                          [e for e in melee if e.get("fight") == fid and e.get("targetID") == jobs[fid][0]], jobs[fid][2:4], am)
+            for fid in fids}
+
+
+def raider_am(db, wcl: WCLClient, raider, fight_ids: set, am: dict) -> list[dict]:
+    """Our tank's AM stats for each pull (up to where it was lost)."""
+    rows = db.query(Fight, Report.wcl_code).join(Report, Report.id == Fight.report_id).filter(Fight.id.in_(fight_ids)).all()
+    cutoff = pull_cutoffs(db, [f.id for f, _ in rows])
+    by_code: dict[str, list] = {}
+    for f, code in rows:
+        by_code.setdefault(code, []).append(f)
+    out = []
+    for code, fights in by_code.items():
+        actors = _actor_ids(wcl, code, [f.wcl_fight_id for f in fights], raider.name)
+        jobs = {f.wcl_fight_id: (actors[f.wcl_fight_id], raider.name, f.start_time_ms, min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms)))
+                for f in fights if f.wcl_fight_id in actors}
+        out += list(_am_for(wcl, code, jobs, am).values()) if jobs else []
+    return out
+
+
+def reference_am(wcl: WCLClient, ref: dict, horizon: int, am: dict) -> Optional[dict]:
+    """A top tank's AM stats over the first `horizon` ms of their kill."""
+    code, fid = ref["report"], ref["fight"]
+    start = (ref.get("rotation") or {}).get("_start")
+    actor = _actor_ids(wcl, code, [fid], ref["name"]).get(fid)
+    if actor is None or start is None:
+        return None
+    return _am_for(wcl, code, {fid: (actor, ref["name"], start, start + horizon)}, am)[fid]

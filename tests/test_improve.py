@@ -10,7 +10,7 @@ from app.improve import bracket_for, clean_play_flags, compare_build
 from app.models import Fight, FightPlayer, ImproveAnalysis, ImproveReference, Raider, Report, Tier
 from app.services import game_data
 from app.services.game_data import Talent
-from app.services.improve import ImproveQueue, run_analysis
+from app.services.improve import ImproveQueue, main_spec, run_analysis
 
 # A tiny spec: class talents 1-3, spec talent 4 (2 ranks), hero trees A (talents 10, 11) and B (20).
 TALENTS = {
@@ -175,13 +175,32 @@ def test_analysis_refuses_without_enough_wcl_points(db):
     assert wcl.query.call_count == 1 and not wcl._query_many.called    # nothing else fetched
 
 
-def test_tanks_are_not_analysed(db):
-    raider, _ = _raider_with_pull(db, role="tank")
+def test_tanks_are_analysed_on_dps_with_the_spec_they_played_most(db, monkeypatch):
+    raider, f = _raider_with_pull(db)
+    # Two later pulls tanking as another spec: played most, so that's the one analysed (on DPS rankings).
+    for n in (4, 5):
+        g = Fight(report_id=f.report_id, wcl_fight_id=n, boss_name="Ula'tek", encounter_id=3492, pull_number=n, start_time_ms=n)
+        db.add(g)
+        db.flush()
+        db.add(FightPlayer(fight_id=g.id, raider_id=raider.id, role="tank", spec="Outlaw"))
+    db.commit()
+    seen = {}
+
+    def stop(db, wcl, encounter_id, class_name, spec, metric):
+        seen.update(spec=spec, metric=metric)
+        raise ValueError("stop")
+    monkeypatch.setattr("app.services.improve._check_points", stop)
     try:
         run_analysis(db, raider.id, "Ula'tek", wcl=MagicMock())
-        assert False
-    except ValueError as exc:
-        assert "Tanks" in str(exc)
+    except ValueError:
+        pass
+    assert seen == {"spec": "Outlaw", "metric": "dps"}
+
+
+def test_main_spec_is_the_most_played_ties_to_the_latest():
+    assert main_spec(["Guardian", "Balance", "Balance", None]) == "Balance"
+    assert main_spec(["Guardian", "Balance"]) == "Guardian"
+    assert main_spec([None]) is None
 
 
 def test_job_waits_for_imports_and_stores_the_result(db):

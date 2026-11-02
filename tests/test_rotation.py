@@ -2,7 +2,7 @@
 the better / worse / different verdicts."""
 import json
 
-from app.rotation import compare_rotation, cooldown_rows, energy_stats, infer_cooldowns, intervals_up, window_from_json
+from app.rotation import am_compare, am_stats, buff_spans, compare_rotation, cooldown_rows, energy_stats, infer_cooldowns, intervals_up, window_from_json
 from app.services.improve_rotation import phase_windows
 
 
@@ -176,3 +176,38 @@ def test_dot_drops_are_shown_where_the_top_players_keep_it_up():
     assert r["refresh"]["median"] == 25
     assert dot_drop_compare(mine, refs, {1: "Rupture"}, skip={1}) == []        # a cooldown DoT drops by design
     assert dot_drop_compare(mine, mine, {1: "Rupture"}) == []                  # the top players drop it there too
+
+
+def test_active_mitigation_counts_only_while_tanking_and_buffs_up_from_the_pull():
+    me = 5
+    buff = lambda t, kind: {**ev(t, kind, aid=132403, target=me), "sourceID": me}
+    # Up from before the pull (first seen as a remove), off 10-20 s, on again 20-40 s.
+    buffs = [buff(10_000, "removebuff"), buff(20_000, "applybuff"), buff(40_000, "removebuff")]
+    assert buff_spans(buffs, (0, 60_000))[132403] == [(0, 10_000), (20_000, 40_000)]
+    swing = lambda t: {"timestamp": t, "type": "damage", "targetID": me}
+    melee = [swing(t) for t in range(5_000, 25_000, 2_000)]           # tanking 5-26 s
+    sotr = {132403: ("Shield of the Righteous", (53600,))}
+    got = am_stats(buffs, [], me, melee, (0, 60_000), sotr)
+    assert got["tank_ms"] == 26_000 - 5_000
+    assert got["up"][132403] == (10_000 - 5_000) + (26_000 - 20_000)
+    # No buff event all fight: up the whole time if they cast it (kept up from before the pull), else never.
+    cast = [{"timestamp": 7_000, "type": "cast", "abilityGameID": 53600}]
+    assert am_stats([], cast, me, melee, (0, 60_000), sotr)["up"][132403] == 21_000
+    assert am_stats([], [], me, melee, (0, 60_000), sotr)["up"][132403] == 0
+
+
+def test_active_mitigation_comparison_judges_uptime_and_only_shows_tanking_time():
+    w = lambda tank, up: {"ms": 100_000, "tank_ms": tank, "up": {132403: up}}
+    mine = [w(50_000, 30_000)] * 3 + [w(5_000, 0)]                     # the short-tanking pull isn't judged
+    refs = [w(t, int(t * 0.9)) for t in (40_000, 50_000, 60_000, 70_000, 80_000)]
+    got = am_compare(mine, refs, {132403: "Shield of the Righteous"})
+    rows = {r["kind"]: r for r in got["rows"]}
+    assert got["pulls"] == 3 and rows["tanking"]["verdict"] == "info"
+    assert rows["am"]["label"] == "Shield of the Righteous up while tanking"
+    assert (round(rows["am"]["mine"]), rows["am"]["verdict"]) == (60, "worse")
+    assert am_compare(mine[3:] * 4, refs, {}) == {"too_little": 5, "of": 4}     # barely tanked: says so, no rows
+    assert am_compare(mine, refs[:3], {}) == {}
+
+
+def test_a_phase_the_fight_returns_to_counts_its_first_stretch_only():
+    assert phase_windows([[1, 0], [2, 100], [1, 125], [2, 225]], 0, 300) == [(1, 0, 100), (2, 100, 125)]

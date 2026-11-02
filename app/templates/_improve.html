@@ -4,6 +4,8 @@
   Compared with <strong>{{ b.n_refs }}</strong> top {{ r.spec }} {{ r.class }} parses ({{ 'HPS' if r.metric == 'hps' else 'DPS' }})
   on {{ r.boss }} — item level {{ r.bracket[0] }}–{{ r.bracket[1] }}, last {{ r.ref_days }} days.
   Their build: {{ r.from_pull.night }} pull {{ r.from_pull.pull }} (item level {{ r.item_level }}).
+  {% if r.tank %}<br>Tanks are ranked on DPS. Tank assignments (taunt swaps, who takes the adds) differ from raid to raid, so
+  damage and boss share here are partly the raid's plan, not only your play.{% endif %}
   {% if parse %}Their parse here: <strong>{{ parse.median|round|int }}</strong> (median of {{ parse.kills }} kill{{ 's' if parse.kills != 1 }}).{% endif %}
   Analysed {{ updated_at.strftime('%Y-%m-%d %H:%M') }}.
   {% if new_pulls %}<strong>{{ new_pulls }} new pull{{ 's' if new_pulls != 1 }} since.</strong>{% endif %}
@@ -140,6 +142,21 @@
     cooling down in Stage Two, so this isn't split by phase.</div>
   {{ metric_table("", r.rotation.cooldowns, "improve-cooldowns-table", True,
                   "Cooldown length = the shortest gap between casts in the top players' own logs. Possible uses: available at the pull, then every cooldown.") }}
+</div>
+{% endif %}
+{% if r.rotation.am %}
+<div class="rr-card p-3 mb-3" data-ui="improve-mitigation">
+  <div class="fw-semibold mb-1">Active mitigation while tanking</div>
+  <div class="rr-hint mb-2">Tanking = an enemy (boss or add) swung at you in the last 3 s, hit or not. Uptime counts only that time,
+    so off-tanking and add duty don't lower it. Your pulls ({{ r.rotation.am.pulls or 0 }} judged, each up to where it was lost; pulls
+    with under 10 s of tanking left out) vs {{ r.rotation.am.refs }} top tanks over the first {{ r.rotation.horizon_s }} s of their kills.</div>
+  {% if r.rotation.am.too_little is defined %}
+  <div class="rr-empty">Not judged: you tanked little here (median {{ r.rotation.am.too_little }} s per pull over {{ r.rotation.am.of }} pulls;
+    fewer than 3 pulls with 10 s or more). Your co-tank likely holds this boss.</div>
+  {% else %}
+  {{ metric_table("", r.rotation.am.rows, "improve-mitigation-table", False,
+                  "Time tanking is context only — how much you tank is the raid's plan.") }}
+  {% endif %}
 </div>
 {% endif %}
 {% if r.rotation.dots %}
