@@ -599,6 +599,16 @@ class CountedEvent:
     blamed: bool = False     # stands for a wipe blame: counts whatever role they played that pull
 
 
+def scrubbed_mechanics(db, fight_ids) -> set[tuple[int, str]]:
+    """(fight id, mechanic key) pairs the owner took off a pull by hand (ScrubbedMechanic): not counted for anyone."""
+    from app.models import Fight, Report, ScrubbedMechanic
+    return {(fid, key) for fid, key in (db.query(Fight.id, ScrubbedMechanic.mechanic)
+                                         .join(Report, Report.id == Fight.report_id)
+                                         .join(ScrubbedMechanic, (ScrubbedMechanic.report_code == Report.wcl_code)
+                                               & (ScrubbedMechanic.wcl_fight_id == Fight.wcl_fight_id))
+                                         .filter(Fight.id.in_(list(fight_ids))))}
+
+
 def counted_events(db, fight_ids, raider_id=None, limit=DEFAULT_DEATH_LIMIT) -> list[CountedEvent]:
     """The mechanic events every page counts (Mechanics page, raider tab, dashboard): before the pull's
     cutoff (mechanic_cutoff) and through pull_rules_filter. Roles aren't applied here (callers do,
@@ -629,6 +639,7 @@ def counted_events(db, fight_ids, raider_id=None, limit=DEFAULT_DEATH_LIMIT) -> 
         for fid, rid, manual, note in q:
             blames.setdefault(fid, {})[rid] = (f"blamed by hand: {note}" if note else "blamed by hand") if manual else None
 
+    scrubbed = scrubbed_mechanics(db, fight_ids)
     q = (db.query(MechanicEvent.fight_id, MechanicEvent.raider_id, MechanicEvent.mechanic, MechanicEvent.ability_id,
                   MechanicEvent.time_ms, MechanicEvent.amount, MechanicEvent.detail)
          .filter(MechanicEvent.fight_id.in_(fight_ids)))
@@ -637,6 +648,8 @@ def counted_events(db, fight_ids, raider_id=None, limit=DEFAULT_DEATH_LIMIT) -> 
     out: list[CountedEvent] = []
     own: dict[tuple, list] = {}   # (fight, raider) -> their events of the blamed mechanic at the loss
     for fid, rid, key, aid, t, amount, detail in q.order_by(MechanicEvent.time_ms, MechanicEvent.id):
+        if (fid, key) in scrubbed:
+            continue
         if fid in lost and key == lost[fid][0].mechanic:
             if rid in blames.get(fid, {}) and t >= lost[fid][1] - BLAME_BEFORE_MS and counts(fid, rid, t):
                 own.setdefault((fid, rid), []).append(CountedEvent(fid, rid, key, aid, t, amount, detail, True))

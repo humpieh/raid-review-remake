@@ -225,6 +225,22 @@ class ManualBlame(Base):
     __table_args__ = (UniqueConstraint("report_code", "wcl_fight_id", "raider_name", name="uq_manual_blame"),)
 
 
+class ScrubbedMechanic(Base):
+    """A mechanic the owner took off one pull (e.g. 11-01 pull 25: the tank turned Ula'tek, so the raid's
+    Caustic Waves hits weren't their fault). Keyed by log and pull so a re-import keeps it; counted_events
+    skips that mechanic's events on that pull for everyone."""
+    __tablename__ = "scrubbed_mechanics"
+
+    id = Column(Integer, primary_key=True)
+    report_code = Column(String(32), nullable=False)
+    wcl_fight_id = Column(Integer, nullable=False)
+    mechanic = Column(String(50), nullable=False)       # Mechanic.key
+    note = Column(String(200), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (UniqueConstraint("report_code", "wcl_fight_id", "mechanic", name="uq_scrubbed_mechanic"),)
+
+
 class ImproveReference(Base):
     """Improve tab: the top-player reference group for one boss + class + spec + metric + item-level
     bracket — the best recent WCL parses, with their build (JSON list). Shared by every raider of that

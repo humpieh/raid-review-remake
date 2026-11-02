@@ -33,7 +33,7 @@ from app.services.raider_names import current_name
 from app.database import SessionLocal
 from app.death_limit import DEFAULT_DEATH_LIMIT, MAX_DEATH_LIMIT, counted_casts, counted_deaths
 from app.mechanics import (BOSS_MECHANICS, HIT_MERGE_MS, IGNORED_BOSSES, LATE_HIT_MS, SOAK_AFTER_MS, SOAK_BEFORE_MS, WIPE_TRIGGERS,
-                           boss_order_key, carrier_hits, count_hits, counted_events, mechanic_cutoff, phase_id_at, pull_cutoffs,
+                           boss_order_key, carrier_hits, count_hits, counted_events, mechanic_cutoff, scrubbed_mechanics, phase_id_at, pull_cutoffs,
                            hit_clusters, pull_rules_filter)
 from app.models import CastEvent, Death, EncounterPhase, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier, WipeBlame
 from app.routers.mechanics import _mechanic_rows
@@ -361,7 +361,10 @@ blamed_by_fight = defaultdict(set)
 for b in db.query(WipeBlame).filter(WipeBlame.fight_id.in_(blame_col)):
     blamed_by_fight[b.fight_id].add(b.raider_id)
 counted = []   # MechanicEvent rows the app counts
+scrubbed = scrubbed_mechanics(db, fids)   # taken off a pull by hand: not counted for anyone
 for e in stored_ev:
+    if (e.fight_id, e.mechanic) in scrubbed:
+        continue
     m = next((m for m in BOSS_MECHANICS.get(by_id[e.fight_id].boss_name, []) if m.key == e.mechanic), None)
     if m and blame_col.get(e.fight_id) == e.mechanic:
         continue   # replaced by the blames below

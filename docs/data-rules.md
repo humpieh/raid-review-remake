@@ -42,6 +42,10 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   a trigger with a `mechanic` (Ula'tek viper -> *egg hatched*), that Mechanics column counts exactly the pull's
   `wipe_blames` (by hand too, tanks included) and nobody else; its other rules apply only to the other pulls.
   All pages count mechanics through `counted_events` (Mechanics page, raider tab, dashboard).
+  **Scrubbed mechanic** (owner, 2026-11-02): a mechanic the owner takes off one pull isn't counted there for anyone
+  (11-01 pull 25: the tank turned Ula'tek, so the raid's Caustic Waves hits aren't counted; Norrick blamed by hand).
+  Kept in `scrubbed_mechanics` (log code + WCL fight id + mechanic key, survives re-imports); `counted_events` and
+  validate.py skip it. No button yet: added on request.
   Use `pull_cutoffs` (not just `death_order == 2`) for any new per-pull cutoff. **Blamed players' own hit counts**
   (owner, 2026-10-25): WCL logs the splash / Caustic Waves hit 1-98 ms after the egg's end (= `lost_at_ms`), so a
   blamed player's mechanic events up to 0.5 s after it still count (`mechanic_cutoff`); nobody else's.
