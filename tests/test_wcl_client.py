@@ -200,7 +200,8 @@ def test_rankings_dps_for_damage_dealers_hps_for_healers_none_for_tanks():
                                         "amount": 50000, "spec": "Holy"}]},
             "dps": {"characters": [{"name": "Dps", "rankPercent": 1 if hps else 71, "bracketPercent": 65,
                                     "amount": 90000, "spec": "Arms"},
-                                   {"name": "Unranked", "rankPercent": None}]},
+                                   {"name": "Unranked", "rankPercent": None},
+                                   {"name": "Live", "rankPercent": "-", "bracketPercent": 0}]},
         }
         return {"reportData": {"report": {"rankings": {"data": [{"fightID": 7, "roles": roles}]}}}}
 

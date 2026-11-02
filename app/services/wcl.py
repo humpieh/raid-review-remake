@@ -673,7 +673,9 @@ class WCLClient:
             data = self.query(GET_RANKINGS_QUERY, {"code": code, "fightIds": fight_ids, "metric": metric})
             for fight in ((data["reportData"]["report"] or {}).get("rankings") or {}).get("data") or []:
                 for ch in ((fight.get("roles") or {}).get(group) or {}).get("characters") or []:
-                    if ch.get("rankPercent") is None:
+                    # Not ranked yet: None, or "-" on a log still being uploaded live (2026-11-02). Left
+                    # out, so the next import asks again; a "-" once failed the whole import.
+                    if not isinstance(ch.get("rankPercent"), (int, float)):
                         continue
                     out.setdefault(fight["fightID"], {})[ch["name"]] = {
                         "metric": metric, "parse": ch["rankPercent"], "ilvl_parse": ch.get("bracketPercent"),
