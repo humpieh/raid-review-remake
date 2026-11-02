@@ -95,6 +95,43 @@ def _actor_ids(wcl: WCLClient, code: str, fids: list[int], name: str) -> dict[in
     return {fid: actor for fid in fids} if actor is not None else {}
 
 
+REZ_MARGIN_MS = 1000          # a cast this long after their death = they were back up (battle rez, Reincarnation)
+
+
+def own_death_cut(deaths: list[int], casts: list[int], end: int) -> int:
+    """Where a pull stops counting for one player: their first death (before `end`) they never cast again
+    after — dead time isn't poor play (owner, 2026-11-02). A death they were rezzed from doesn't cut it."""
+    for t in sorted(deaths):
+        if t < end and not any(t + REZ_MARGIN_MS < c <= end for c in casts):
+            return t
+    return end
+
+
+def improve_ends(db, wcl: WCLClient, raider, rows: list[tuple]) -> dict[int, int]:
+    """{fight id: end ms} for our raider's pulls, rows = [(Fight, log code)]: where the pull was lost
+    (pull_cutoffs: 2nd death or a wipe trigger), or earlier at their own death if they weren't rezzed.
+    Rezzed or not comes from their casts (M2's cached events: no new points)."""
+    from app.models import Death
+    cutoff = pull_cutoffs(db, [f.id for f, _ in rows])
+    ends = {f.id: min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms)) for f, _ in rows}
+    deaths: dict[int, list[int]] = {}
+    for fid, t in (db.query(Death.fight_id, Death.time_ms)
+                   .filter(Death.raider_id == raider.id, Death.fight_id.in_(list(ends)), Death.death_order >= 1)):
+        if t < ends[fid]:
+            deaths.setdefault(fid, []).append(t)
+    by_code: dict[str, list] = {}
+    for f, code in rows:
+        if f.id in deaths:
+            by_code.setdefault(code, []).append(f)
+    for code, fights in by_code.items():
+        actors = _actor_ids(wcl, code, [f.wcl_fight_id for f in fights], raider.name)
+        raw = fight_events(wcl, code, {f.wcl_fight_id: (actors[f.wcl_fight_id], raider.name) for f in fights if f.wcl_fight_id in actors})
+        for f in fights:
+            casts = [c["timestamp"] for c in raw.get(f.wcl_fight_id, {}).get("casts", [])]
+            ends[f.id] = own_death_cut(deaths[f.id], casts, ends[f.id])
+    return ends
+
+
 def fight_events(wcl: WCLClient, code: str, jobs: dict[int, tuple]) -> dict[int, dict]:
     """One player's raw events in several fights of one log, batched (and cached): jobs = {fight id:
     (actor, name, ...)}. Returns {fight id: {"casts": finished casts, "buffs", "debuffs", "bosses": boss
@@ -195,9 +232,14 @@ def raider_windows(db, wcl: WCLClient, raider, boss: str, progress: Callable[[st
             .order_by(Report.report_date.desc(), Fight.start_time_ms.desc()).all())
     played = lambda role, fp_spec: (fp_spec or raider.spec_name) == spec if spec else role != "tank"
     rows = [(f, code, role) for f, code, role, fp_spec in rows if played(role, fp_spec)]
-    cutoff = pull_cutoffs(db, [f.id for f, _, _ in rows])
-    rows = [(f, code, role) for f, code, role in rows
-            if min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms)) - f.start_time_ms >= MIN_PULL_MS][:MAX_PULLS]
+    # Their latest MAX_PULLS pulls of at least MIN_PULL_MS, each up to where it stops counting (improve_ends);
+    # read in chunks so their own deaths are only checked in pulls that can be used.
+    ends, kept, i = {}, [], 0
+    while len(kept) < MAX_PULLS and i < len(rows):
+        chunk, i = rows[i:i + MAX_PULLS - len(kept)], i + MAX_PULLS - len(kept)
+        ends.update(improve_ends(db, wcl, raider, [(f, code) for f, code, _ in chunk]))
+        kept += [(f, code, role) for f, code, role in chunk if ends[f.id] - f.start_time_ms >= MIN_PULL_MS]
+    rows = kept
     stored: dict[int, dict] = {}
     for st in db.query(ImprovePullStats).filter_by(raider_id=raider.id):
         stored.setdefault(st.fight_id, {})[st.phase] = json.loads(st.stats)
@@ -211,7 +253,7 @@ def raider_windows(db, wcl: WCLClient, raider, boss: str, progress: Callable[[st
         db.commit()
     out, todo = [], {}
     for f, code, role in rows:
-        end = min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms))
+        end = ends[f.id]
         wins = phase_windows(json.loads(f.phase_starts or "[]"), f.start_time_ms, end)
         have = stored.get(f.id, {})
         if wins and all(pid in have and have[pid].get("end") == e for pid, _, e in wins):
@@ -262,7 +304,7 @@ def raider_cd_windows(db, wcl: WCLClient, raider, fight_ids: set, cooldowns: dic
     """Cooldown-window stats for each of our raider's pulls (whole pull, up to where it was lost) —
     from the events M2 already fetched (cached), so no new WCL points."""
     rows = (db.query(Fight, Report.wcl_code).join(Report, Report.id == Fight.report_id).filter(Fight.id.in_(fight_ids)).all())
-    cutoff = pull_cutoffs(db, [f.id for f, _ in rows])
+    ends = improve_ends(db, wcl, raider, rows)
     by_code: dict[str, list] = {}
     for f, code in rows:
         by_code.setdefault(code, []).append(f)
@@ -273,7 +315,7 @@ def raider_cd_windows(db, wcl: WCLClient, raider, fight_ids: set, cooldowns: dic
         for f in fights:
             if f.wcl_fight_id not in raw:
                 continue
-            end = min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms))
+            end = ends[f.id]
             out.append(cd_window_stats(raw[f.wcl_fight_id]["casts"], _auras(raw[f.wcl_fight_id], actors[f.wcl_fight_id]),
                                        cooldowns, names, (f.start_time_ms, end)))
     return out
@@ -293,7 +335,7 @@ def reference_cd_windows(wcl: WCLClient, ref: dict, horizon: int, cooldowns: dic
 def raider_dot_gaps(db, wcl: WCLClient, raider, fight_ids: set) -> list[dict]:
     """DoT drops on the boss units in each of our raider's pulls (up to where it was lost) — cached events, no new points."""
     rows = (db.query(Fight, Report.wcl_code).join(Report, Report.id == Fight.report_id).filter(Fight.id.in_(fight_ids)).all())
-    cutoff = pull_cutoffs(db, [f.id for f, _ in rows])
+    ends = improve_ends(db, wcl, raider, rows)
     by_code: dict[str, list] = {}
     for f, code in rows:
         by_code.setdefault(code, []).append(f)
@@ -304,7 +346,7 @@ def raider_dot_gaps(db, wcl: WCLClient, raider, fight_ids: set) -> list[dict]:
         for f in fights:
             if f.wcl_fight_id in raw:
                 r = raw[f.wcl_fight_id]
-                out.append(dot_gaps(r["debuffs"], r["casts"], r["units"], (f.start_time_ms, min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms)))))
+                out.append(dot_gaps(r["debuffs"], r["casts"], r["units"], (f.start_time_ms, ends[f.id])))
     return out
 
 
@@ -354,14 +396,14 @@ def _ramp_for(wcl: WCLClient, code: str, jobs: dict[int, tuple], cooldowns: dict
 def raider_ramp(db, wcl: WCLClient, raider, fight_ids: set, cooldowns: dict) -> list[dict]:
     """Our healer's ramp stats for every big hit in their pulls (each pull up to where it was lost)."""
     rows = db.query(Fight, Report.wcl_code).join(Report, Report.id == Fight.report_id).filter(Fight.id.in_(fight_ids)).all()
-    cutoff = pull_cutoffs(db, [f.id for f, _ in rows])
+    ends = improve_ends(db, wcl, raider, rows)
     by_code: dict[str, list] = {}
     for f, code in rows:
         by_code.setdefault(code, []).append(f)
     out = []
     for code, fights in by_code.items():
         actors = _actor_ids(wcl, code, [f.wcl_fight_id for f in fights], raider.name)
-        jobs = {f.wcl_fight_id: (actors[f.wcl_fight_id], raider.name, f.start_time_ms, min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms)))
+        jobs = {f.wcl_fight_id: (actors[f.wcl_fight_id], raider.name, f.start_time_ms, ends[f.id])
                 for f in fights if f.wcl_fight_id in actors}
         for hits in _ramp_for(wcl, code, jobs, cooldowns).values():
             out += hits
@@ -400,14 +442,14 @@ def _am_for(wcl: WCLClient, code: str, jobs: dict[int, tuple], am: dict) -> dict
 def raider_am(db, wcl: WCLClient, raider, fight_ids: set, am: dict) -> list[dict]:
     """Our tank's AM stats for each pull (up to where it was lost)."""
     rows = db.query(Fight, Report.wcl_code).join(Report, Report.id == Fight.report_id).filter(Fight.id.in_(fight_ids)).all()
-    cutoff = pull_cutoffs(db, [f.id for f, _ in rows])
+    ends = improve_ends(db, wcl, raider, rows)
     by_code: dict[str, list] = {}
     for f, code in rows:
         by_code.setdefault(code, []).append(f)
     out = []
     for code, fights in by_code.items():
         actors = _actor_ids(wcl, code, [f.wcl_fight_id for f in fights], raider.name)
-        jobs = {f.wcl_fight_id: (actors[f.wcl_fight_id], raider.name, f.start_time_ms, min(f.end_time_ms, cutoff.get(f.id, f.end_time_ms)))
+        jobs = {f.wcl_fight_id: (actors[f.wcl_fight_id], raider.name, f.start_time_ms, ends[f.id])
                 for f in fights if f.wcl_fight_id in actors}
         out += list(_am_for(wcl, code, jobs, am).values()) if jobs else []
     return out

@@ -91,7 +91,9 @@ is left out of Improve's cooldown checks — a missing defensive goes into that 
 one at a time, ≤ 4 WCL requests in flight (owner, 2026-10-25), waits while an import runs. Reference = 20 best parses of the spec on the boss,
 last 14 days, same WCL item-level bracket (DPS / HPS), reused 7 days. Flag a build choice only when ≥ 60% of them agree;
 build = "different", never "worse". Spec = the one played most in their latest 30 pulls on the boss; only those pulls
-count (owner, 2026-11-02). **Tanks** (owner, 2026-11-02): DPS references and checks (note: assignments differ), plus
+count (owner, 2026-11-02). **Own death** (owner, 2026-11-02): a pull counts for them up to their own death when they
+weren't battle-rezzed (no cast of theirs > 1 s after it; `improve_ends`), not on to the 2nd death; after a rez the pull counts on
+(the seconds dead before the rez too). A pull that gets shorter than 30 s that way isn't used. **Tanks** (owner, 2026-11-02): DPS references and checks (note: assignments differ), plus
 active mitigation uptime **while tanking** = an enemy melee swing (boss or add, any outcome) in the last 3 s — the one
 exception to "no defensives"; big tank cooldowns (Shield Wall, Vampiric Blood...) stay out. Store summaries only (no raw events) — the owner doesn't want bloat.
 References must be **clean play**: 40 candidates, each scored on several signals vs the others (`clean_play_flags`), left out

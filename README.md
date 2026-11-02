@@ -190,7 +190,7 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
     player is `sourceID` (`targetID` silently matches nothing). Cost: ~225 points per reference group (checked on Assassination,
     Ula'tek: 2 of 40 left out — verified against the raw logs).
   - *How they play* (milestone 2, DPS; `app/rotation.py`, fetching in `app/services/improve_rotation.py`): per phase, their
-    **median pull** (pulls ≥ 30 s on the spec analysed, each cut where it was lost — `pull_cutoffs`) vs the 20 clean references over
+    **median pull** (pulls ≥ 30 s on the spec analysed, each cut where it was lost — `pull_cutoffs` — or earlier at their own death if they never cast again after it, i.e. weren't rezzed — `improve_ends`) vs the 20 clean references over
     **the same first stretch of that phase** (the median time our pulls last in it, rounded down to 10 s — a 2-minute wipe
     isn't compared with a whole 3-minute phase). Rows: active time (WCL's own, Casts table), damage per second (all targets /
     bosses, DamageDone table), average energy and casts made energy-capped (cast events with `includeResources`), casts per

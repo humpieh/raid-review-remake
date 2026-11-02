@@ -3,7 +3,7 @@ the better / worse / different verdicts."""
 import json
 
 from app.rotation import am_compare, am_stats, buff_spans, compare_rotation, cooldown_rows, energy_stats, infer_cooldowns, intervals_up, window_from_json
-from app.services.improve_rotation import phase_windows
+from app.services.improve_rotation import own_death_cut, phase_windows
 
 
 def ev(t, kind, aid=1, target=9, inst=0):
@@ -211,3 +211,15 @@ def test_active_mitigation_comparison_judges_uptime_and_only_shows_tanking_time(
 
 def test_a_phase_the_fight_returns_to_counts_its_first_stretch_only():
     assert phase_windows([[1, 0], [2, 100], [1, 125], [2, 225]], 0, 300) == [(1, 0, 100), (2, 100, 125)]
+
+
+def test_own_death_cut_stops_at_an_unrezzed_death():
+    # Died at 50 s, never cast again: the pull stops counting for them there.
+    assert own_death_cut([50_000], [10_000, 49_000, 50_500], 120_000) == 50_000
+    # Battle-rezzed (cast again at 70 s): the whole pull counts.
+    assert own_death_cut([50_000], [10_000, 70_000], 120_000) == 120_000
+    # Rezzed, then died again for good: cut at the second death.
+    assert own_death_cut([50_000, 90_000], [70_000, 89_000], 120_000) == 90_000
+    # A death at or after the pull's end changes nothing.
+    assert own_death_cut([130_000], [], 120_000) == 120_000
+    assert own_death_cut([], [1], 120_000) == 120_000
