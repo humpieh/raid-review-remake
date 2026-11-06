@@ -32,16 +32,24 @@ def raider_view(
     tier_id: Optional[int] = Query(default=None),
     limit: int = Depends(death_limit),
 ):
+    return raider_page(request, db, raider_id, tier_id, limit)
+
+
+def raider_page(request: Request, db: Session, raider_id: int, tier_id: Optional[int], limit: int, scout: bool = False):
+    """The raider page. scout=True: a Guild check player (scratch DB, app/services/guild_check.py), shown
+    read-only with only the tabs a scout import has data for (Overview, Death Timeline, Mechanics)."""
     raider = db.query(Raider).filter(Raider.id == raider_id).first()
     if not raider:
         flash(request, "Raider not found.", "danger")
-        return RedirectResponse(url="/dashboard", status_code=302)
+        return RedirectResponse(url="/guild-check" if scout else "/dashboard", status_code=302)
 
     all_tiers = db.query(Tier).order_by(Tier.id).all()
     current_tier = (
         db.query(Tier).filter(Tier.id == tier_id).first()
         if tier_id else db.query(Tier).filter(Tier.is_current == True).first()
     )
+    if current_tier is None and scout:   # their logs may be from a tier we don't mark current
+        current_tier = db.query(Tier).order_by(Tier.id.desc()).first()
 
     # All distinct raid nights for this tier (dropdown options)
     raid_nights: list[str] = []
@@ -501,6 +509,7 @@ def raider_view(
         "boss_nights": {b["boss_name"]: b["nights"] for b in boss_summary},
         "all_tiers": all_tiers,
         "selected_tier_id": current_tier.id if current_tier else None,
+        "scout": scout,
     })
 
 

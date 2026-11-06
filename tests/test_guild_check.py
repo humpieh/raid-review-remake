@@ -104,12 +104,31 @@ def test_page_and_clear_use_the_scratch_db(tmp_path, monkeypatch):
     client = TestClient(app)
     assert "Paste a few of their logs" in client.get("/guild-check").text
     db = guild_check.scratch_session()
-    _seed(db)
+    a_id, b_id = (r.id for r in _seed(db)[:2])
     db.close()
     page = client.get("/guild-check").text
-    assert "Ben" in page and "Their night" in page and "/raiders/" not in page.split('data-ui="guild-table"')[1]
+    assert "Ben" in page and "Their night" in page and 'href="/raiders/' not in page.split('data-ui="guild-table"')[1]
+    assert f'href="/guild-check/raiders/{b_id}"' in page and "page-common.js" in page   # player links, column sort
     assert client.post("/guild-check/clear").json() == {"ok": True}
     assert not (tmp_path / "guildcheck.db").exists()
+
+
+def test_player_summary_reads_the_scratch_db_read_only(tmp_path, monkeypatch):
+    monkeypatch.setattr(guild_check, "SCRATCH_DB", tmp_path / "guildcheck.db")
+    guild_check.clear()
+    client = TestClient(app)
+    db = guild_check.scratch_session()
+    a_id, b_id = (r.id for r in _seed(db)[:2])
+    db.close()
+    page = client.get(f"/guild-check/raiders/{a_id}").text
+    assert "Ann" in page and "Sszorak" in page and "← Guild check" in page
+    # Only the tabs a scout import fills, and nothing that writes: no edit / hide / Improve.
+    assert "#mechanicsTab" in page and "#timelineTab" in page
+    for gone in ("#improveTab", "#toolsTab", "#parsesTab", "/hide", "/update", "editRaiderModal"):
+        assert gone not in page, gone
+    assert "var rrStore = true" in page   # our rr_* session filters left alone
+    assert client.get("/guild-check/raiders/9999", follow_redirects=False).headers["location"] == "/guild-check"
+    guild_check.clear()
 
 
 def test_start_replaces_and_rejects_empty(tmp_path, monkeypatch):

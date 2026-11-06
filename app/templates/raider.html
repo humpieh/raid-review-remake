@@ -1,9 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{{ raider.name }} — Raid Review{% endblock %}
-{% block page_id %}raider{% endblock %}
+{% block page_id %}{{ "guild-check-player" if scout else "raider" }}{% endblock %}
 {% import "_ui.html" as ui with context %}
 
 {% block content %}
+{% if scout %}
+<div class="rr-scout-bar" data-ui="scout-bar"><a href="/guild-check">← Guild check</a>
+  <span class="text-muted">· their logs (scratch data), compared with their own raid</span></div>
+{% endif %}
 <div class="rr-hero">
   <span class="rr-hero-accent cls-{{ raider.class_name|class_slug }}"></span>
   {{ ui.role_icon(raider.role, "lg") }}
@@ -13,8 +17,10 @@
     <div class="d-flex align-items-center gap-2 mt-2 text-nowrap">
       <span class="rr-chip">{{ raider.class_name or "Unknown class" }}{% if raider.spec_name %} · {{ raider.spec_name }}{% endif %}</span>
       {% if raider.role %}<span class="rr-chip">{{ 'DPS' if raider.role == 'dps' else raider.role|capitalize }}</span>{% endif %}
+      {% if not scout %}
       <button class="btn btn-sm btn-link p-0 ms-1" data-bs-toggle="modal" data-bs-target="#editRaiderModal">Edit role / spec</button>
-      {% if raider.is_active %}
+      {% endif %}
+      {% if raider.is_active and not scout %}
       <form method="post" action="/raiders/{{ raider.id }}/hide" class="m-0">
         <button type="submit" class="btn btn-sm btn-link p-0 text-muted">Hide from dashboard</button>
       </form>
@@ -27,7 +33,7 @@
     {{ ui.stat("Deaths / pull", '%.2f'|format(header.death_rate) if header.death_rate is not none else '—',
                'raid ' ~ ('%.2f'|format(header.raid_rate) if header.raid_rate is not none else '—'), tone=header.tone) }}
     {{ ui.stat("Hits / pull", '%.2f'|format(header.hits_per_pull) if header.hits_per_pull is not none else '—', "boss mechanics") }}
-    {{ ui.stat("CDs / pull", '%.1f'|format(header.defs_per_pull) if header.defs_per_pull is not none else '—', "defensive cooldowns") }}
+    {% if not scout %}{{ ui.stat("CDs / pull", '%.1f'|format(header.defs_per_pull) if header.defs_per_pull is not none else '—', "defensive cooldowns") }}{% endif %}
   </div>
   {% endif %}
 </div>
@@ -36,7 +42,7 @@
   {{ ui.filter_bar(all_tiers, selected_tier_id, raid_nights, "", boss_names, "", boss_nights) }}
 </div>
 
-{% if not raider.is_active %}
+{% if not raider.is_active and not scout %}
 <div class="alert alert-warning d-flex align-items-center justify-content-between py-2 mb-3">
   <span>{{ raider.name }} is hidden from the dashboard and excluded from death statistics.</span>
   <form method="post" action="/raiders/{{ raider.id }}/reactivate" class="ms-3 mb-0">
@@ -50,21 +56,25 @@
   <li class="nav-item">
     <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#bossTab">Overview</button>
   </li>
+  {% if not scout %}
   <li class="nav-item">
     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#parsesTab">Parses</button>
   </li>
+  {% endif %}
   <li class="nav-item">
     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#timelineTab">Death Timeline</button>
   </li>
   <li class="nav-item">
     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#mechanicsTab">Mechanics</button>
   </li>
+  {% if not scout %}{# a scout import has no casts or parses, and Improve writes to our own DB #}
   <li class="nav-item">
     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#toolsTab">Defensives &amp; Pots</button>
   </li>
   <li class="nav-item">
     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#improveTab" id="improveTabBtn">Improve</button>
   </li>
+  {% endif %}
 </ul>
 
 <div class="tab-content">
@@ -99,7 +109,7 @@
             data-total-wipes="{{ b.wipes }}"
             data-wipe-counts="{{ b.night_wipes.items()|map('join', ':')|join(',') }}"
             data-raid-rate="{{ '%.3f'|format(b.raid_rate) }}">
-          <td class="fw-semibold"><a href="/bosses?boss={{ b.boss_name|urlencode }}" title="Boss page: progression and what kills the raid">{{ b.boss_name }}</a></td>
+          <td class="fw-semibold">{% if scout %}{{ b.boss_name }}{% else %}<a href="/bosses?boss={{ b.boss_name|urlencode }}" title="Boss page: progression and what kills the raid">{{ b.boss_name }}</a>{% endif %}</td>
           <td class="text-center pulls-cell">{{ b.pulls }}</td>
           <td class="text-center death-cell">{{ b.deaths }}</td>
           <td class="text-center rate-cell"></td>
@@ -355,6 +365,7 @@
 
 
   <!-- Improve: compare with top players of their spec (runs only when a boss is picked) -->
+  {% if not scout %}
   <div class="tab-pane fade" id="improveTab" data-ui="improve">
     {% if not boss_summary %}
     <div class="rr-empty">No pulls for {{ raider.name }} this tier.</div>
@@ -373,9 +384,11 @@
     </div>
     {% endif %}
   </div>
+  {% endif %}
 
 </div><!-- tab-content -->
 
+{% if not scout %}
 <!-- Edit raider modal -->
 <div class="modal fade" id="editRaiderModal" tabindex="-1">
   <div class="modal-dialog">
@@ -409,11 +422,18 @@
     </div>
   </div>
 </div>
+{% endif %}
 {% endblock %}
 
 
 {% block scripts %}
 <script>
+// Our filters live in the rr_* session keys shared by every page. A Guild check player keeps them in memory
+// instead: their tier ids and nights are the scratch DB's, not ours.
+var rrStore = {{ 'true' if scout else 'false' }} ? (function() {
+  var m = {};
+  return {getItem: function(k) { return k in m ? m[k] : null; }, setItem: function(k, v) { m[k] = String(v); }};
+})() : sessionStorage;
 var activeNight = '';
 var activeBoss  = '';
 
@@ -580,9 +600,9 @@ function updateClearButton() {
 
 if (clearFiltersBtn) {
   clearFiltersBtn.addEventListener('click', function() {
-    sessionStorage.setItem('rr_tier_id', '');
-    sessionStorage.setItem('rr_night',   '');
-    sessionStorage.setItem('rr_boss',    '');
+    rrStore.setItem('rr_tier_id', '');
+    rrStore.setItem('rr_night',   '');
+    rrStore.setItem('rr_boss',    '');
     window.location = window.location.pathname;
   });
 }
@@ -590,9 +610,9 @@ if (clearFiltersBtn) {
 // Tier change — full reload, reset night + boss
 if (tierFilter) {
   tierFilter.addEventListener('change', function() {
-    sessionStorage.setItem('rr_tier_id', this.value);
-    sessionStorage.setItem('rr_night',   '');
-    sessionStorage.setItem('rr_boss',    '');
+    rrStore.setItem('rr_tier_id', this.value);
+    rrStore.setItem('rr_night',   '');
+    rrStore.setItem('rr_boss',    '');
     window.location = window.location.pathname + '?tier_id=' + encodeURIComponent(this.value);
   });
 }
@@ -603,8 +623,8 @@ if (nightFilter) {
     updateBossDropdown();
     applyFilters();
     updateClearButton();
-    sessionStorage.setItem('rr_night', activeNight);
-    sessionStorage.setItem('rr_boss',  activeBoss);
+    rrStore.setItem('rr_night', activeNight);
+    rrStore.setItem('rr_boss',  activeBoss);
     syncUrl();
   });
 }
@@ -614,7 +634,7 @@ if (bossFilter) {
     activeBoss = this.value;
     applyFilters();
     updateClearButton();
-    sessionStorage.setItem('rr_boss', activeBoss);
+    rrStore.setItem('rr_boss', activeBoss);
     syncUrl();
   });
 }
@@ -626,7 +646,7 @@ function syncUrl() {
   var tier = new URLSearchParams(window.location.search).get('tier_id');
   if (tier) p.set('tier_id', tier);
   if (activeNight) p.set('night', activeNight);
-  var boss = sessionStorage.getItem('rr_boss') || '';
+  var boss = rrStore.getItem('rr_boss') || '';
   if (boss) p.set('boss', boss);
   history.replaceState(null, '', window.location.pathname + (p.toString() ? '?' + p : ''));
 }
@@ -635,13 +655,13 @@ function syncUrl() {
 (function() {
   var urlParams = new URLSearchParams(window.location.search);
   if (urlParams.has('tier_id') || urlParams.has('night') || urlParams.has('boss')) {
-    sessionStorage.setItem('rr_tier_id', urlParams.get('tier_id') || '');
-    sessionStorage.setItem('rr_night',   urlParams.get('night')   || '');
-    sessionStorage.setItem('rr_boss',    urlParams.get('boss')    || '');
+    rrStore.setItem('rr_tier_id', urlParams.get('tier_id') || '');
+    rrStore.setItem('rr_night',   urlParams.get('night')   || '');
+    rrStore.setItem('rr_boss',    urlParams.get('boss')    || '');
   }
-  var savedTier = sessionStorage.getItem('rr_tier_id') || '';
-  var night     = sessionStorage.getItem('rr_night') || '';
-  var boss      = sessionStorage.getItem('rr_boss') || '';
+  var savedTier = rrStore.getItem('rr_tier_id') || '';
+  var night     = rrStore.getItem('rr_night') || '';
+  var boss      = rrStore.getItem('rr_boss') || '';
 
   // If saved tier differs from server-rendered tier, reload with it
   if (savedTier && tierFilter && tierFilter.value !== savedTier) {

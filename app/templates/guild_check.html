@@ -88,7 +88,7 @@
       {% for row in report.rows %}
       <tr class="{{ 'gc-few-row' if row.few else '' }}">
         <td data-sort="{{ row.raider.name }}" class="text-nowrap">
-          <span class="rr-player cls-{{ row.raider.class_name|class_slug }}"><span class="rr-dot"></span>{{ row.raider.name }}</span></td>
+          <a href="/guild-check/raiders/{{ row.raider.id }}" class="rr-player cls-{{ row.raider.class_name|class_slug }}"><span class="rr-dot"></span>{{ row.raider.name }}</a></td>
         <td class="text-center" data-sort="{{ row.pulls }}">{{ row.pulls }} <span class="text-muted">({{ row.wipe_pulls }})</span></td>
         {{ rate_cell(row.deaths.rate, row.deaths.n, row.deaths.tone, row.few, report.avg.deaths, "deaths") }}
         {{ rate_cell(row.first.rate, row.first.n, row.first.tone, row.few, report.avg.first, "times the first death") }}
@@ -116,6 +116,7 @@
 <div class="rr-empty">Paste a few of their logs above. They're kept in a scratch database until you press Clear or import others.</div>
 {% endif %}
 
+<script src="{{ asset('page-common.js') }}"></script>
 <script>
 (function () {
   var boss = document.getElementById('gcBossFilter');

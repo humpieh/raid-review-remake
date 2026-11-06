@@ -4,7 +4,7 @@ from collections import Counter
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -13,6 +13,7 @@ from app.death_limit import DEFAULT_DEATH_LIMIT, counted_deaths, death_limit, tr
 from app.mechanics import BOSS_MECHANICS, boss_order_key
 from app.models import Death, Fight, FightPlayer, Raider, Report, WipeBlame
 from app.routers.mechanics import _mechanic_rows
+from app.routers.raiders import raider_page
 from app.services import guild_check
 from app.templating import templates
 
@@ -130,6 +131,19 @@ def guild_check_page(request: Request, boss: Optional[str] = Query(default=None)
         "request": request, "report": report, "min_pulls": MIN_PULLS,
         "jobs": guild_check.queue.jobs(), "importing": guild_check.queue.active(),
     })
+
+
+@router.get("/guild-check/raiders/{raider_id}", response_class=HTMLResponse)
+def guild_check_player(raider_id: int, request: Request, tier_id: Optional[int] = Query(default=None),
+                       limit: int = Depends(death_limit)):
+    """A player from their logs: the raider page on the scratch DB, read-only."""
+    if not guild_check.has_data():
+        return RedirectResponse(url="/guild-check", status_code=302)
+    db = guild_check.scratch_session()
+    try:
+        return raider_page(request, db, raider_id, tier_id, limit, scout=True)
+    finally:
+        db.close()
 
 
 class GuildImportRequest(BaseModel):
