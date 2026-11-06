@@ -153,7 +153,8 @@ def _store_kill_parses(wcl: WCLClient, code: str, db: Session, report_id: int, r
                                  ilvl_parse_pct=p.get("ilvl_parse"), amount=p.get("amount"), spec=p.get("spec")))
 
 
-def run_ingestion(report_url: str, db: Session, force: bool = False, update: bool = False) -> Report:
+def run_ingestion(report_url: str, db: Session, force: bool = False, update: bool = False,
+                  scout: bool = False) -> Report:
     """
     Full ingestion pipeline for a single WCL report.
 
@@ -169,6 +170,10 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     `update=True` on an imported report (a log still being written to): keeps everything
     stored and imports only the Mythic pulls added since — WCL data is fetched for those
     pulls alone. `report.new_pulls` says how many were added.
+
+    `scout=True` (Guild check, another guild's log in the scratch DB): only what the deaths and mechanics
+    need. No defensives / pots / procs, interrupts / dispels or parses, and names are kept as logged
+    (our renames are for our raiders).
     """
     code = _extract_code(report_url)
 
@@ -234,7 +239,8 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     mythic_fights = [f for f in all_mythic_fights if f["id"] not in stored]
     report.new_pulls = len(mythic_fights)
     if not mythic_fights:   # update with nothing new (kills WCL has ranked since still get their parses)
-        _store_kill_parses(wcl, code, db, report.id, {r.name: r for r in db.query(Raider)})
+        if not scout:
+            _store_kill_parses(wcl, code, db, report.id, {r.name: r for r in db.query(Raider)})
         db.commit()
         return report
 
@@ -288,7 +294,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     # --- 5b. Fetch all independent WCL event data concurrently ---
     # Defensive CDs → WCL Casts dataType; HP pots → WCL Healing dataType; procs → Buffs.
     # The cast-ability heals feed the self-heal enrichment in step 8.
-    tracked = db.query(TrackedAbility).all()
+    tracked = [] if scout else db.query(TrackedAbility).all()
     cast_ids = [t.ability_id for t in tracked if t.wcl_data_type == "cast"]
     heal_ids = [t.ability_id for t in tracked if t.wcl_data_type == "heal"]
     buff_ids = [t.ability_id for t in tracked if t.wcl_data_type == "buff"]
@@ -297,7 +303,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
         overkill_job = pool.submit(wcl.fetch_overkill_hits, code, fight_ids)
         roles_job = pool.submit(wcl.fetch_player_roles, code, fight_ids)
         sor_job = pool.submit(wcl.fetch_buff_applications, code, fight_ids, [SPIRIT_OF_REDEMPTION_BUFF_ID])
-        utility_job = pool.submit(wcl.fetch_utility, code, fight_ids)
+        utility_job = None if scout else pool.submit(wcl.fetch_utility, code, fight_ids)
         casts_job = pool.submit(wcl.fetch_all_casts, code, fight_ids, cast_ids) if cast_ids else None
         # One Healing query for both (pots, and defensives that also heal); split by ability below.
         all_heals_job = pool.submit(wcl.fetch_all_heals, code, fight_ids, heal_ids + cast_ids) if heal_ids or cast_ids else None
@@ -356,7 +362,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     def get_or_cache_raider(name: str, subtype: Optional[str], icon: Optional[str] = None) -> Optional[Raider]:
         if not name or name == "Unknown":
             return None
-        name = current_name(name)
+        name = name if scout else current_name(name)
         spec, role = _parse_role_from_icon(icon)
         if name in raider_cache:
             r = raider_cache[name]
@@ -745,7 +751,8 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
 
     # --- 9b. Parses on kills (WCL rankings: DPS, healers HPS, no tanks) ---
     db.flush()
-    _store_kill_parses(wcl, code, db, report.id, raider_cache)
+    if not scout:
+        _store_kill_parses(wcl, code, db, report.id, raider_cache)
 
     # --- 10. Boss mechanic events (all of them; hits are counted at query time) ---
     mechanic_rows = []
@@ -774,7 +781,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 amount=ev.get("amount") if kind == "damage" else None,
             ))
     # --- 11. Interrupts and dispels (all of them; the 2nd-death rule is applied at query time) ---
-    utility = utility_job.result()
+    utility = utility_job.result() if utility_job else None
     if isinstance(utility, list):   # defensive: e.g. a mocked client in tests
         for ev in utility:
             fight = fight_map.get(ev.get("fight"))

@@ -405,3 +405,13 @@ a { text-decoration: none; }
 .cls-warlock { color: #6466d8 !important; }
 .cls-warrior { color: #9c6d3f !important; }
 a[class*="cls-"]:hover { text-decoration: underline; }
+
+/* Guild check (another guild's logs) */
+.gc-import { padding: 14px 16px; }
+.gc-note { padding: 12px 16px 0; }
+.gc-logs { margin: 0; padding-left: 18px; }
+.gc-job-failed { color: var(--rr-danger); }
+.badge.gc-few { opacity: 0.45; }
+.gc-few-row .rr-player { opacity: 0.6; }
+.gc-table th.gc-mech { white-space: nowrap; }
+.gc-boss { display: block; font-size: 0.7rem; font-weight: 500; color: var(--rr-muted); }

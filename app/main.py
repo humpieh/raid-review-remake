@@ -10,7 +10,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.config import APP_DIR, PROJECT_DIR, settings
 from app.database import SessionLocal
 from app.models import TrackedAbility
-from app.routers import bosses, dashboard, improve, mechanics, raiders, tools, wcl
+from app.routers import bosses, dashboard, guild_check, improve, mechanics, raiders, tools, wcl
 from app.services.auto_import import auto_importer
 from app.services.improve import interrupted_improve_analyses
 from app.services.raider_names import merge_renamed
@@ -155,3 +155,4 @@ app.include_router(mechanics.router)
 app.include_router(bosses.router)
 app.include_router(wcl.router)
 app.include_router(improve.router)
+app.include_router(guild_check.router)

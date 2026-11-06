@@ -33,6 +33,7 @@ Launch from the Start menu, or `uv run python -m app.desktop`.
 | Database | `%LOCALAPPDATA%\RaidReviewLocal\raidreview.db` |
 | Log file | `%LOCALAPPDATA%\RaidReviewLocal\app.log` |
 | Raw WCL response cache | `%LOCALAPPDATA%\RaidReviewLocal\wcl_cache.db` |
+| Guild check scratch DB (another guild's logs) | `%LOCALAPPDATA%\RaidReviewLocal\guildcheck.db` (deleted by Clear / a new import) |
 | Talent / item-bonus names (Raidbots) | `%LOCALAPPDATA%\RaidReviewLocal\game_data\` (talents.json, bonuses.json — downloaded on first use) |
 | WCL credentials | `.env` in the repo root (or `%LOCALAPPDATA%\RaidReviewLocal\.env`) |
 
@@ -54,6 +55,7 @@ Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_r
 | Bosses | Per boss: progression chart (boss % left per pull, best-so-far line, night markers; the plot is split into equal shaded bands, one per phase, labelled P1, P2, … top right, intermissions in grey as "Intermission"; on bosses that go through their phases in order each dot sits in the band of the phase its pull ended in, ordered by boss % left within it, with that band's % range on the left), per-night best/average/furthest phase, wipes ended and deaths per phase (WCL phase names), first death of each wipe by killing ability, who dies first (first **two** deaths of each wipe, per wipe played) |
 | Defensives | Defensive CDs / HP pots per raider; **Interrupts & dispels** view (what they interrupted/dispelled most) |
 | Mechanics | Per boss: hits per mechanic, hits per pull, **avoidable damage** (total and per pull) |
+| Guild check | Temporary scouting of **another guild**: paste 3-4 of their log links; one row per player with pulls, deaths / 1st deaths / wipes caused per wipe pull, all mechanic hits per pull and each boss mechanic per pull, coloured against **their own** average (green ≤ avg, yellow ≤ 1.5×, red above; greyed under 10 pulls). See below |
 | Raider | Overview (per boss: pulls, deaths, deaths/pull vs raid average; **per-night trend**), Parses (WCL parse % per kill), Death Timeline, Mechanics (per hit), Defensives & Pots |
 
 **Auto-import** (switch in the Ingest dropdown, stored in `settings.json` in the data folder): every 10 minutes, queues guild logs that ended more than 30 minutes ago and aren't imported yet (`app/services/auto_import.py`). It doesn't revisit a log once imported.
@@ -61,6 +63,8 @@ Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_r
 **Live mode** (switch in the Ingest dropdown, for while you're raiding; a red LIVE badge shows on Ingest): every minute, imports the new Mythic pulls of the guild log that's being written to (ended < 30 min ago), the same as pressing Update (`app/services/live_import.py`). The page reloads when a pull comes in; a check with nothing new stays quiet. The log list is re-read every 5 minutes, in case a new log is started. **Faster:** it also reads WoW's combat log (`WOW_LOGS_DIR`, default `D:\Program Files\World of Warcraft\_retail_\Logs`) every 2 s; when a Mythic raid pull ends there (`ENCOUNTER_END`, difficulty 16), updates follow 3, 8, 15, 30 and 45 s later until WCL has the pull (`app/services/combat_log.py`; app.log notes how many seconds it took). At most ~10 extra points per pull. About 175 WCL points an hour plus the pulls themselves. Not saved: a restart turns it off, and so does an hour without a new pull.
 
 **Update** (on each imported log in the Ingest dropdown): for a log that's still being written to during the raid — imports only the Mythic pulls added since (`run_ingestion(..., update=True)`); stored pulls are kept, WCL is queried for the new pulls alone, and pull numbers continue. A few seconds for a handful of pulls. A full re-import (tick + Import selected) still replaces the log's data.
+
+**Guild check** (`app/services/guild_check.py`, `app/routers/guild_check.py`, owner 2026-11-06): their logs go into a separate scratch SQLite file, imported by the normal import in **scout mode** (`run_ingestion(..., scout=True)`): Mythic pulls, roles, deaths, mechanics and wipe triggers only — no defensives/pots/procs, interrupts/dispels or parses, and names kept as logged (no renames). Same counting rules as our pages (Wipe at works); no manual blames, scrubbed mechanics or VOD list, so unproven wipes stay "cause unknown". Nothing there reaches our stats, validate.py or the audits. ~4 WCL points per pull uncached (a 33-pull night: ~137). Checked 2026-11-06 by importing two of our own nights: deaths identical at every limit, raw mechanic events identical (794); the only differences were our 3 manual blames and 1 scrubbed mechanic.
 
 Progression data per pull comes from WCL fights: `fightPercentage` (stored as `fights.fight_pct`, 0 on kills), `bossPercentage`, `lastPhase`, `phaseTransitions`; phase names from `report.phases` (`encounter_phases`). The phase a pull reached is the last of its `phaseTransitions` (ids include intermissions); `lastPhase` counts stages *without* intermissions, so it isn't a phase id (Coiled Altar's Stage Three = 3, id 4). A phase seen again in the same pull is numbered, e.g. "Howling Maelstrom #2". Interrupts/dispels: WCL `Interrupts`/`Dispels` events (friendly source) → `utility_events`.
 
@@ -143,6 +147,7 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 | `tools.py` | `GET /tools?filter=defensives\|hp_pots\|utility` — Defensives page (utility = interrupts & dispels) |
 | `mechanics.py` | `GET /mechanics` — boss mechanics |
 | `raiders.py` | `GET /raiders/{id}`, `POST /raiders/{id}/hide`, `POST /raiders/{id}/reactivate`, `POST /raiders/{id}/delete`, `POST /raiders/{id}/update` |
+| `guild_check.py` | `GET /guild-check?boss=`, `POST /guild-check/import` (replaces the scratch data), `GET /guild-check/status`, `POST /guild-check/clear` |
 | `improve.py` | `GET /raiders/{id}/improve?boss=` (state + rendered result, never calls WCL), `POST /raiders/{id}/improve` (start / Update) |
 | `wcl.py` | Sign-in: `GET /auth/wcl/login`, `GET /auth/wcl/callback`, `POST /auth/wcl/logout`. Ingest dropdown: `GET /wcl/reports` (JSON), `POST /wcl/import` (queue logs), `GET /wcl/import/status`, `POST /wcl/import/finish`, `GET/POST /wcl/auto-import`, `GET/POST /wcl/live` |
 
