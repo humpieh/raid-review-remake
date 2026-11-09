@@ -28,7 +28,7 @@ def test_jobs_run_one_at_a_time_in_order():
             running -= 1
         return SimpleNamespace(title=f"Title {code}", fights=[1, 2])
 
-    queue = ImportQueue(ingest=ingest, session_factory=MagicMock)
+    queue = ImportQueue(ingest=ingest, session_factory=lambda guild: MagicMock())
     for code in ("A", "B", "C"):
         queue.enqueue(code)
     _wait_idle(queue)
@@ -44,7 +44,7 @@ def test_jobs_run_one_at_a_time_in_order():
 def test_failure_does_not_stop_the_queue_and_rolls_back():
     sessions = []
 
-    def session_factory():
+    def session_factory(guild):
         sessions.append(MagicMock())
         return sessions[-1]
 
@@ -74,7 +74,7 @@ def test_queued_log_is_not_queued_twice_and_force_is_passed():
         gate.wait(2)
         return SimpleNamespace(title=code, fights=[])
 
-    queue = ImportQueue(ingest=ingest, session_factory=MagicMock)
+    queue = ImportQueue(ingest=ingest, session_factory=lambda guild: MagicMock())
     queue.enqueue("A", force=True)
     queue.enqueue("A")            # already running -> ignored
     queue.enqueue("B")
@@ -85,7 +85,7 @@ def test_queued_log_is_not_queued_twice_and_force_is_passed():
 
 
 def test_clear_finished_returns_and_removes_only_finished():
-    queue = ImportQueue(ingest=lambda c, db, force=False: SimpleNamespace(title=c, fights=[]), session_factory=MagicMock)
+    queue = ImportQueue(ingest=lambda c, db, force=False: SimpleNamespace(title=c, fights=[]), session_factory=lambda guild: MagicMock())
     queue.enqueue("A")
     _wait_idle(queue)
     assert [j["code"] for j in queue.clear_finished()] == ["A"]

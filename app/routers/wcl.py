@@ -1,4 +1,5 @@
-"""Sign in with Warcraft Logs + the "your logs" dropdown (list and one-click import)."""
+"""Sign in with Warcraft Logs + the Ingest dropdown (the shown guild's logs, one-click import, auto-import and
+live mode for that guild)."""
 import logging
 import time
 
@@ -8,19 +9,19 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.config import settings
+from app import guilds
 from app.database import get_db
 from app.dependencies import flash
 from app.models import Report
 from app.services import wcl_auth
 from app.services.import_queue import import_queue
-from app.services.wcl import WCLClient
+from app.services.guild_logs import guild_reports
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _REPORTS_CACHE_SECONDS = 60
-_reports_cache: dict = {"at": 0.0, "data": None}
+_reports_cache: dict = {}   # guild id -> {"at": time, "data": ...}
 
 
 def _redirect_uri(request: Request) -> str:
@@ -46,7 +47,7 @@ def wcl_callback(request: Request, code: str = "", state: str = "", error: str =
     else:
         try:
             wcl_auth.exchange_code(code, _redirect_uri(request))
-            _reports_cache["data"] = None
+            _reports_cache.clear()
             flash(request, "Signed in to Warcraft Logs.", "success")
         except httpx.HTTPError as exc:
             logger.exception("WCL token exchange failed")
@@ -57,28 +58,8 @@ def wcl_callback(request: Request, code: str = "", state: str = "", error: str =
 @router.post("/auth/wcl/logout")
 def wcl_logout():
     wcl_auth.sign_out()
-    _reports_cache["data"] = None
+    _reports_cache.clear()
     return JSONResponse({"ok": True})
-
-
-def _fetch_my_reports(token: str) -> dict:
-    """Logs for the configured guild — or, with no guild set, personal logs plus every
-    guild's logs — merged and newest first."""
-    wcl = WCLClient(settings.wcl_client_id, settings.wcl_client_secret, user_token=token)
-    user = wcl.fetch_current_user()
-    guilds = user.get("guilds") or []
-    wanted = settings.wcl_guild.strip().lower()
-    by_code: dict[str, dict] = {}
-    if wanted:
-        guilds = [g for g in guilds if g["name"].lower() == wanted]
-    else:
-        by_code = {r["code"]: r for r in wcl.fetch_reports(user_id=user["id"])}
-    for guild in guilds:
-        for r in wcl.fetch_reports(guild_id=guild["id"]):
-            by_code.setdefault(r["code"], r)
-    reports = sorted(by_code.values(), key=lambda r: r["startTime"], reverse=True)
-    return {"user": user["name"], "guild": guilds[0]["name"] if wanted and guilds else None,
-            "guild_missing": bool(wanted and not guilds), "reports": reports}
 
 
 @router.get("/wcl/reports")
@@ -87,10 +68,11 @@ def wcl_reports(refresh: bool = False, db: Session = Depends(get_db)):
     if not token:
         return {"signed_in": False}
 
-    if refresh or not _reports_cache["data"] or time.time() - _reports_cache["at"] > _REPORTS_CACHE_SECONDS:
+    gid = guilds.current_id()
+    cached = _reports_cache.get(gid)
+    if refresh or not cached or time.time() - cached["at"] > _REPORTS_CACHE_SECONDS:
         try:
-            _reports_cache["data"] = _fetch_my_reports(token)
-            _reports_cache["at"] = time.time()
+            cached = _reports_cache[gid] = {"data": guild_reports(token, gid), "at": time.time()}
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 401:
                 wcl_auth.sign_out()
@@ -98,13 +80,13 @@ def wcl_reports(refresh: bool = False, db: Session = Depends(get_db)):
             raise
 
     imported = {code for (code,) in db.query(Report.wcl_code).all()}
-    job_status = {j["code"]: j for j in import_queue.jobs()}
-    data = _reports_cache["data"]
+    job_status = {j["code"]: j for j in import_queue.jobs(gid)}
+    data = cached["data"]
     return {
         "signed_in": True,
         "user": data["user"],
         "guild": data["guild"],
-        "guild_missing": settings.wcl_guild if data["guild_missing"] else None,
+        "guild_missing": guilds.get(gid).name if data["guild_missing"] else None,
         "reports": [
             {
                 "code": r["code"],
@@ -128,8 +110,10 @@ class ImportRequest(BaseModel):
 @router.post("/wcl/import")
 def wcl_import(body: ImportRequest):
     """Queue one or more logs for background import (see app/services/import_queue.py)."""
+    gid = guilds.current_id()
     for log in body.logs:
-        import_queue.enqueue(log["code"], log.get("title", ""), bool(log.get("force")), bool(log.get("update")))
+        import_queue.enqueue(log["code"], log.get("title", ""), bool(log.get("force")), bool(log.get("update")),
+                             guild=gid)
     return {"jobs": import_queue.jobs()}
 
 
@@ -140,29 +124,33 @@ class AutoImportRequest(BaseModel):
 @router.get("/wcl/auto-import")
 def wcl_auto_import_status():
     from app.services.auto_import import auto_importer
-    return auto_importer.status()
+    return auto_importer.status(guilds.current_id())
 
 
 @router.post("/wcl/auto-import")
 def wcl_auto_import_toggle(body: AutoImportRequest):
+    """Auto-import on/off for the guild the app shows (each guild has its own switch)."""
     from app.services.auto_import import auto_importer, set_enabled
-    set_enabled(body.enabled)
+    gid = guilds.current_id()
+    set_enabled(gid, body.enabled)
     if body.enabled:
         auto_importer.check_now()   # don't wait 10 minutes for the first check
-    return auto_importer.status()
+    return auto_importer.status(gid)
 
 
 @router.get("/wcl/live")
 def wcl_live_status():
-    from app.services.live_import import live_importer
-    return live_importer.status()
+    from app.services.live_import import live_imports
+    return live_imports.status(guilds.current_id())
 
 
 @router.post("/wcl/live")
 def wcl_live_toggle(body: AutoImportRequest):
-    from app.services.live_import import live_importer
-    live_importer.set_enabled(body.enabled)
-    return live_importer.status()
+    """Live mode on/off for the guild the app shows (several guilds can be live at once)."""
+    from app.services.live_import import live_imports
+    gid = guilds.current_id()
+    live_imports.set_enabled(gid, body.enabled)
+    return live_imports.status(gid)
 
 
 @router.get("/wcl/import/status")
@@ -176,19 +164,22 @@ def wcl_import_finish(request: Request):
     message for the reloaded page and clears them. `reload` is false when only live-mode
     checks finished with nothing new (no pull yet, or no Mythic pull in the log yet)."""
     finished = import_queue.clear_finished()
-    quiet = [j for j in finished if j["live"] and (
-        (j["status"] == "done" and not j["new_pulls"])
-        or (j["status"] == "failed" and j["message"].startswith("No mythic boss fights")))]
+    no_mythic = lambda j: j["status"] == "failed" and j["message"].startswith("No mythic boss fights")
+    quiet = [j for j in finished if (j["live"] and ((j["status"] == "done" and not j["new_pulls"]) or no_mythic(j)))
+             or (j.get("quiet_empty") and no_mythic(j))]
     finished = [j for j in finished if j not in quiet]
     done = [j for j in finished if j["status"] == "done"]
     failed = [j for j in finished if j["status"] == "failed"]
+    shown = guilds.current_id()
+    names = guilds.labels()
+    who = lambda j: "" if j.get("guild", shown) == shown else f"{names.get(j['guild'], j['guild'])}: "   # another guild's job
     imported = [j for j in done if not j["update"]]
     if imported:
-        names = ", ".join(f"“{j['title']}”" for j in imported)
-        flash(request, f"Imported {len(imported)} log{'s' if len(imported) != 1 else ''}: {names}.", "success")
+        listed = ", ".join(f"{who(j)}“{j['title']}”" for j in imported)
+        flash(request, f"Imported {len(imported)} log{'s' if len(imported) != 1 else ''}: {listed}.", "success")
     for j in done:
         if j["update"]:
-            flash(request, f"Updated “{j['title']}”: {j['message']}.", "success")
+            flash(request, f"{who(j)}Updated “{j['title']}”: {j['message']}.", "success")
     for j in failed:
-        flash(request, f"Import of “{j['title']}” failed: {j['message']}", "danger")
+        flash(request, f"{who(j)}Import of “{j['title']}” failed: {j['message']}", "danger")
     return {"done": len(done), "failed": len(failed), "reload": bool(finished)}

@@ -1,13 +1,16 @@
 """Name changes: an old character name's data is filed under the current name."""
 from datetime import datetime
 
-from app.models import Death, Fight, FightPlayer, Raider, RaiderStatus, Report, Tier, WipeBlame
-from app.services.raider_names import current_name, merge_renamed
+from app.models import Death, Fight, FightPlayer, Raider, RaiderRename, RaiderStatus, Report, Tier, WipeBlame
+from app.services.raider_names import current_name, load_renames, merge_renamed
 
 
-def test_current_name():
-    assert current_name("Bramwick") == "Fenwick"
-    assert current_name("Kestrel") == "Kestrel"
+def test_current_name(db):
+    db.add(RaiderRename(old_name="Bramwick", new_name="Fenwick"))
+    db.commit()
+    renames = load_renames(db)
+    assert current_name("Bramwick", renames) == "Fenwick"
+    assert current_name("Kestrel", renames) == "Kestrel"
 
 
 def test_merge_moves_rows_and_drops_the_old_raider(db):
@@ -19,7 +22,7 @@ def test_merge_moves_rows_and_drops_the_old_raider(db):
     db.flush()
     f1, f2 = Fight(report_id=rep.id, wcl_fight_id=1, boss_name="Ula'tek"), Fight(report_id=rep.id, wcl_fight_id=2, boss_name="Ula'tek")
     old, new = Raider(name="Bramwick"), Raider(name="Fenwick")
-    db.add_all([f1, f2, old, new])
+    db.add_all([f1, f2, old, new, RaiderRename(old_name="Bramwick", new_name="Fenwick")])
     db.flush()
     db.add_all([
         Death(fight_id=f1.id, raider_id=old.id, report_code=rep.wcl_code, death_order=1, counts_from=1, time_ms=1),

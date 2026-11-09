@@ -60,7 +60,8 @@ def measure(label: str, w: WCLClient | None = None):
 
 def fights(boss: str, n: int = 10) -> list[tuple]:
     """[(report code, wcl fight id, kill, seconds)] — the latest n pulls of a boss in the app's database."""
-    db = sqlite3.connect(f"file:{(DATA_DIR / 'raidreview.db').as_posix()}?mode=ro", uri=True)
+    from app.guild_cli import current_db_path   # the guild the app shows, or RR_GUILD
+    db = sqlite3.connect(f"file:{current_db_path().as_posix()}?mode=ro", uri=True)
     return db.execute("""select r.wcl_code, f.wcl_fight_id, f.is_kill, (f.end_time_ms - f.start_time_ms) / 1000
                          from fights f join reports r on r.id = f.report_id where f.boss_name = ?
                          order by r.report_date desc, f.start_time_ms desc limit ?""", (boss, n)).fetchall()

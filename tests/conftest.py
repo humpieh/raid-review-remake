@@ -32,3 +32,17 @@ def db():
     finally:
         session.close()
         Base.metadata.drop_all(engine)
+
+
+@pytest.fixture(autouse=True)
+def registry(tmp_path, monkeypatch):
+    """Each test starts with only MyGuild tracked and selected (app/guilds.py), in its own guilds.json."""
+    from app import guilds
+    monkeypatch.setattr(guilds, "REGISTRY", tmp_path / "guilds.json")
+    monkeypatch.delenv("RR_GUILD", raising=False)
+    yield guilds.REGISTRY
+    import shutil
+    from app import database
+    for gid in list(database._makers):   # guilds a test added: their databases go too
+        database.dispose(gid)
+    shutil.rmtree(guilds.DATA_DIR / "guilds", ignore_errors=True)

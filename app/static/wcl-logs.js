@@ -208,6 +208,7 @@
       if (s.combat_log) text += ` Reading ${s.combat_log}: each Mythic pull is looked for as soon as it ends.`;
     }
     if (s.last_error) text = `Live check failed: ${s.last_error}`;
+    if (s.others_live && s.others_live.length) text += ` Also live: ${s.others_live.join(', ')}.`;
     liveStatus.textContent = text;
     // Strip at the top of every page: "LIVE  Last sync 21:43 · 14 pulls"
     liveBar.hidden = !liveOn;

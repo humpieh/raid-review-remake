@@ -7,13 +7,15 @@ First step when adding mechanics for a boss (see the dev notes, "Adding a boss m
 import os, sqlite3, sys
 from collections import defaultdict
 sys.path.insert(0, os.getcwd())
+from app.guild_cli import current_db_path, per_guild
+per_guild(__file__, fan_out=False)   # --guild <id>, else the guild the app shows
 from app.config import DATA_DIR, settings
 from app.services import wcl_auth
 from app.services.wcl import WCLClient
 from app.services.wcl_cache import WCLCache
 
 BOSS = sys.argv[1]
-db = sqlite3.connect(DATA_DIR / "raidreview.db")
+db = sqlite3.connect(current_db_path())
 wcl = WCLClient(settings.wcl_client_id, settings.wcl_client_secret,
                 user_token=wcl_auth.get_user_token(), cache=WCLCache(DATA_DIR / "wcl_cache.db"))
 T = """query($c:String!,$f:[Int]!,$dt:TableDataType!){reportData{report(code:$c){

@@ -60,3 +60,11 @@ templates.env.filters["short_num"] = short_num
 templates.env.filters["parse_tier"] = parse_tier
 templates.env.globals["asset"] = asset
 templates.env.globals["zip"] = zip
+
+
+def _guild_nav() -> dict:
+    from app.routers.guilds import guild_nav   # lazy: the router imports this module's templates
+    return guild_nav()
+
+
+templates.env.globals["guild_nav"] = _guild_nav

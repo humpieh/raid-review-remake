@@ -9,7 +9,7 @@ Personal, fully local desktop version of [raid-review](https://github.com/robert
 
 - **App:** FastAPI + Jinja2 (server-rendered), shown in a native window via **pywebview** (Edge WebView2). The server only listens on `127.0.0.1:47820` for that window.
 - **Styling:** Bootstrap 5 (bundled in `app/static/vendor`), vanilla JS
-- **Database:** SQLite (WAL mode) at `%LOCALAPPDATA%\RaidReviewLocal\raidreview.db`
+- **Database:** SQLite (WAL mode), one per guild: MyGuild's at `%LOCALAPPDATA%\RaidReviewLocal\raidreview.db`, other guilds' at `guilds\<id>\raidreview.db` (see **Guilds**)
 - **Migrations:** Alembic, applied automatically on every launch
 - **Python/deps:** [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`), Python 3.13
 - **Data source:** WarcraftLogs v2 GraphQL API (user sign-in for listing/importing your logs; client credentials as fallback) — the only network access
@@ -30,10 +30,10 @@ Launch from the Start menu, or `uv run python -m app.desktop`.
 
 | What | Where |
 |---|---|
-| Database | `%LOCALAPPDATA%\RaidReviewLocal\raidreview.db` |
+| Database | MyGuild: `%LOCALAPPDATA%\RaidReviewLocal\raidreview.db`; other guilds: `…\guilds\<id>\raidreview.db` |
+| Tracked guilds + the one shown | `%LOCALAPPDATA%\RaidReviewLocal\guilds.json` |
 | Log file | `%LOCALAPPDATA%\RaidReviewLocal\app.log` |
 | Raw WCL response cache | `%LOCALAPPDATA%\RaidReviewLocal\wcl_cache.db` |
-| Guild check scratch DB (another guild's logs) | `%LOCALAPPDATA%\RaidReviewLocal\guildcheck.db` (deleted by Clear / a new import) |
 | Talent / item-bonus names (Raidbots) | `%LOCALAPPDATA%\RaidReviewLocal\game_data\` (talents.json, bonuses.json — downloaded on first use) |
 | WCL credentials | `.env` in the repo root (or `%LOCALAPPDATA%\RaidReviewLocal\.env`) |
 
@@ -55,16 +55,23 @@ Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_r
 | Bosses | Per boss: progression chart (boss % left per pull, best-so-far line, night markers; the plot is split into equal shaded bands, one per phase, labelled P1, P2, … top right, intermissions in grey as "Intermission"; on bosses that go through their phases in order each dot sits in the band of the phase its pull ended in, ordered by boss % left within it, with that band's % range on the left), per-night best/average/furthest phase, wipes ended and deaths per phase (WCL phase names), first death of each wipe by killing ability, who dies first (first **two** deaths of each wipe, per wipe played) |
 | Defensives | Defensive CDs / HP pots per raider; **Interrupts & dispels** view (what they interrupted/dispelled most) |
 | Mechanics | Per boss: hits per mechanic, hits per pull, **avoidable damage** (total and per pull) |
-| Guild check | Temporary scouting of **another guild**: paste 3-4 of their log links; one row per player with pulls, deaths / 1st deaths / wipes caused per wipe pull, all mechanic hits per pull and each boss mechanic per pull, coloured against **their own** average (green ≤ avg, yellow ≤ 1.5×, red above; greyed under 10 pulls). Click a player for their raider page on that data (`/guild-check/raiders/<id>`, read-only: Overview, Death Timeline, Mechanics). See below |
 | Raider | Overview (per boss: pulls, deaths, deaths/pull vs raid average; **per-night trend**), Parses (WCL parse % per kill), Death Timeline, Mechanics (per hit), Defensives & Pots |
 
-**Auto-import** (switch in the Ingest dropdown, stored in `settings.json` in the data folder): every 10 minutes, queues guild logs that ended more than 30 minutes ago and aren't imported yet (`app/services/auto_import.py`). It doesn't revisit a log once imported.
+**Auto-import** (switch in the Ingest dropdown, **per guild**, stored in `guilds.json`; off for a new guild): every 10 minutes, queues each switched-on guild's logs that ended more than 30 minutes ago and aren't imported yet (`app/services/auto_import.py`). It doesn't revisit a log once imported.
 
-**Live mode** (switch in the Ingest dropdown, for while you're raiding; a red LIVE badge shows on Ingest): every minute, imports the new Mythic pulls of the guild log that's being written to (ended < 30 min ago), the same as pressing Update (`app/services/live_import.py`). The page reloads when a pull comes in; a check with nothing new stays quiet. The log list is re-read every 5 minutes, in case a new log is started. **Faster:** it also reads WoW's combat log (`WOW_LOGS_DIR`, default `D:\Program Files\World of Warcraft\_retail_\Logs`) every 2 s; when a Mythic raid pull ends there (`ENCOUNTER_END`, difficulty 16), updates follow 3, 8, 15, 30 and 45 s later until WCL has the pull (`app/services/combat_log.py`; app.log notes how many seconds it took). At most ~10 extra points per pull. About 175 WCL points an hour plus the pulls themselves. Not saved: a restart turns it off, and so does an hour without a new pull.
+**Live mode** (switch in the Ingest dropdown, for while you're raiding; a red LIVE badge shows on Ingest): every minute, imports the new Mythic pulls of the guild log that's being written to (ended < 30 min ago), the same as pressing Update (`app/services/live_import.py`). The page reloads when a pull comes in; a check with nothing new stays quiet. The log list is re-read every 5 minutes, in case a new log is started. **Faster:** it also reads WoW's combat log (`WOW_LOGS_DIR`, default `D:\Program Files\World of Warcraft\_retail_\Logs`) every 2 s; when a Mythic raid pull ends there (`ENCOUNTER_END`, difficulty 16), updates follow 3, 8, 15, 30 and 45 s later until WCL has the pull (`app/services/combat_log.py`; app.log notes how many seconds it took). At most ~10 extra points per pull. About 175 WCL points an hour plus the pulls themselves. Not saved: a restart turns it off, and so does an hour without a new pull. **Per guild** (owner, 2026-11-09): the switch is for the guild shown, and several guilds can be live at once (~175 points/hour each; the Ingest dropdown says which others are live, the guild menu marks them LIVE). One thread and one combat-log reader serve them all: a pull ending in your combat log brings every live guild's updates forward; the guild you raid with finds it, the others just run out of retries (~10 points each per pull).
 
 **Update** (on each imported log in the Ingest dropdown): for a log that's still being written to during the raid — imports only the Mythic pulls added since (`run_ingestion(..., update=True)`); stored pulls are kept, WCL is queried for the new pulls alone, and pull numbers continue. A few seconds for a handful of pulls. A full re-import (tick + Import selected) still replaces the log's data.
 
-**Guild check** (`app/services/guild_check.py`, `app/routers/guild_check.py`, owner 2026-11-06): their logs go into a separate scratch SQLite file, imported by the normal import in **scout mode** (`run_ingestion(..., scout=True)`): Mythic pulls, roles, deaths, mechanics and wipe triggers only — no defensives/pots/procs, interrupts/dispels or parses, and names kept as logged (no renames). Same counting rules as our pages (Wipe at works); no manual blames, scrubbed mechanics or VOD list, so unproven wipes stay "cause unknown". Nothing there reaches our stats, validate.py or the audits. ~4 WCL points per pull uncached (a 33-pull night: ~137). Checked 2026-11-06 by importing two of our own nights: deaths identical at every limit, raw mechanic events identical (794); the only differences were our 3 manual blames and 1 scrubbed mechanic.
+### Guilds
+
+Owner, 2026-11-09 (replaced the Guild check page). The **guild dropdown** at the top of the sidebar picks the guild the **whole app** shows; the choice is kept in `guilds.json` and survives restarts. Every guild has its **own SQLite database** (`app/guilds.py`, `app/database.py`: `SessionLocal()` / `get_db` = the shown guild, `session_for(id)` = a given one); the WCL cache, sign-in, game data, boss mechanics, wipe triggers, boss order, ignored bosses and every data rule are shared. Every guild gets the full import and every page (Improve, notes, statuses, manual blames). Switching clears the Tier / Raid night / Boss filters (ids differ per database) and opens the Dashboard from a raider page.
+
+- **Add guild…**: paste one of their log links. The guild (name, server, region, WCL id) comes from the log; it gets a database (`app/db_setup.py: prepare_guild`) and every log of theirs in that log's raid (WCL `reports(guildID, zoneID)`, up to 100) is queued, oldest first. Logs with no Mythic pull fail quietly. Pasting a log of a guild already tracked switches to it (and queues the log if new). Cost: ~3 points to look up, then ~4 points per Mythic pull (Flare's 29-pull night: 119).
+- **Rename "…"**: the dropdown label (empty = the name; the server is added when two guilds share a name). **Delete "…"**: the guild and its folder (not MyGuild).
+- **Character renames…**: per guild, in its `raider_renames` table (was `RENAMED` in code); adding one merges the old name's raider into the new one straight away.
+- One import queue for all guilds (each job carries its guild); the Improve queue keeps the guild a run was started in. MyGuild's WCL id is looked up once among your WCL guilds by name; the others' come from the pasted log.
+- The page-reference widget adds a `Guild:` line.
 
 Progression data per pull comes from WCL fights: `fightPercentage` (stored as `fights.fight_pct`, 0 on kills), `bossPercentage`, `lastPhase`, `phaseTransitions`; phase names from `report.phases` (`encounter_phases`). The phase a pull reached is the last of its `phaseTransitions` (ids include intermissions); `lastPhase` counts stages *without* intermissions, so it isn't a phase id (Coiled Altar's Stage Three = 3, id 4). A phase seen again in the same pull is numbered, e.g. "Howling Maelstrom #2". Interrupts/dispels: WCL `Interrupts`/`Dispels` events (friendly source) → `utility_events`.
 
@@ -101,13 +108,13 @@ Dev scripts (`scripts/dev/`, run from the repo root with `.venv\Scripts\python.e
 
 | Script | Use |
 |---|---|
-| `reimport_all.py` | Back up (keep newest only), then re-import every report (after ingestion/mechanic changes). Mostly cached → ~1 min. |
-| `backup_db.py` | Back up the DB; deletes all older backups. |
-| `death_audit.py` | Stored deaths vs WCL's own death events. Must print `pulls_ok == pulls`. |
+| `reimport_all.py` | Back up (keep newest only), then re-import every report (after ingestion/mechanic changes). Mostly cached → ~1 min. Every guild, one after another (`--guild <id>`: one). |
+| `backup_db.py` | Back up each guild's DB to `backup-<guild>-<time>`; deletes that guild's older backups. `--guild <id>`: one. |
+| `death_audit.py` | Stored deaths vs WCL's own death events. Must print `pulls_ok == pulls` (per guild; exit 1 otherwise). |
 | `boss_abilities.py "<boss>"` | Every ability that damaged/debuffed players on a boss (find IDs). |
 | `ability_patterns.py "<boss>" damage\|debuff <ids…>` | Players per instant, tick gaps, timing — tells mechanics apart. |
 | `check_mechanics.py` | Mechanics tables + raider-tab vs page consistency (app must be running). |
-| `validate.py` | The whole data check (skill **rr-validate**): pulls, deaths, wipe timing, mechanic hits vs WCL raw events and the data rules, per-night outliers, page vs raider tab. Read-only, ~40 WCL points. `--boss`, `--night`, `--no-wcl`, `-v`. |
+| `validate.py` | The whole data check (skill **rr-validate**): pulls, deaths, wipe timing, mechanic hits vs WCL raw events and the data rules, per-night outliers, page vs raider tab. Read-only, ~40 WCL points. `--boss`, `--night`, `--no-wcl`, `-v`. Every guild by default, a block each and a `Guilds:` line; exit 1 if any guild has a FAIL; `--guild <id>`: one. The page check runs only for the guild the app shows. |
 | `screenshot.py <url> <out.png> [js]` | Capture a page in the real WebView2 engine. |
 | `wcltool.py points\|fights\|events` | WCL probes: points spent, a boss's latest pulls, one fight's events; importable helpers (`client`, `measure`, `events`). |
 | `improve_run.py <raider> "<boss>"` | Run the Improve analysis and print a compact summary (+ WCL points spent); `--json` keeps the full result. |
@@ -147,7 +154,7 @@ Uses in-memory SQLite and mocks the WCL API — no credentials needed.
 | `tools.py` | `GET /tools?filter=defensives\|hp_pots\|utility` — Defensives page (utility = interrupts & dispels) |
 | `mechanics.py` | `GET /mechanics` — boss mechanics |
 | `raiders.py` | `GET /raiders/{id}`, `POST /raiders/{id}/hide`, `POST /raiders/{id}/reactivate`, `POST /raiders/{id}/delete`, `POST /raiders/{id}/update` |
-| `guild_check.py` | `GET /guild-check?boss=`, `POST /guild-check/import` (replaces the scratch data), `GET /guild-check/status`, `POST /guild-check/clear` |
+| `guilds.py` | Guild dropdown: `POST /guilds/select`, `POST /guilds/add` (a log URL), `POST /guilds/label`, `POST /guilds/{id}/delete`, `GET/POST /guilds/renames`, `POST /guilds/renames/remove` |
 | `improve.py` | `GET /raiders/{id}/improve?boss=` (state + rendered result, never calls WCL), `POST /raiders/{id}/improve` (start / Update) |
 | `wcl.py` | Sign-in: `GET /auth/wcl/login`, `GET /auth/wcl/callback`, `POST /auth/wcl/logout`. Ingest dropdown: `GET /wcl/reports` (JSON), `POST /wcl/import` (queue logs), `GET /wcl/import/status`, `POST /wcl/import/finish`, `GET/POST /wcl/auto-import`, `GET/POST /wcl/live` |
 
@@ -321,7 +328,7 @@ Clicking a mechanic chip in a boss header shows only that mechanic: the other me
 These are non-obvious and will burn you if ignored.
 
 **Name changes**
-- One player under two character names: add `old: new` to `RENAMED` in `app/services/raider_names.py`. The import files the old name under the new one, and startup merges a raider already stored under the old name (`merge_renamed`). Now: Bramwick → Fenwick.
+- One player under two character names: guild menu → **Character renames…** (per guild, `raider_renames`). The import files the old name under the new one, and adding a rename (and startup) merges a raider already stored under the old name (`merge_renamed`). MyGuild: Bramwick → Fenwick.
 
 **Deaths**
 - *Who died and when* comes from `dataType: Deaths` (authoritative). Do NOT infer deaths from `overkill > 0` damage: killing blows often have no overkill (absorbs) and overkill can be survived (Cheat Death, Cauterize) — an audit on 2026-10-20 found 35% of pulls wrong that way.

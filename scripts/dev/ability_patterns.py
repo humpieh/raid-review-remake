@@ -8,13 +8,15 @@ time into the pull, tick vs direct. Use it to tell a mechanic apart from its loo
 import os, sqlite3, sys
 from collections import Counter, defaultdict
 sys.path.insert(0, os.getcwd())
+from app.guild_cli import current_db_path, per_guild
+per_guild(__file__, fan_out=False)   # --guild <id>, else the guild the app shows
 from app.config import DATA_DIR, settings
 from app.services import wcl_auth
 from app.services.wcl import WCLClient
 from app.services.wcl_cache import WCLCache
 
 boss, kind, ids = sys.argv[1], sys.argv[2], [int(x) for x in sys.argv[3:]]
-db = sqlite3.connect(DATA_DIR / "raidreview.db")
+db = sqlite3.connect(current_db_path())
 wcl = WCLClient(settings.wcl_client_id, settings.wcl_client_secret,
                 user_token=wcl_auth.get_user_token(), cache=WCLCache(DATA_DIR / "wcl_cache.db"))
 evs = defaultdict(list)

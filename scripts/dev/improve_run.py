@@ -16,6 +16,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # names like Lolaé; the console codepage is cp1252
 
+from app.guild_cli import per_guild
+per_guild(__file__, fan_out=False)   # --guild <id>, else the guild the app shows
 from app.database import SessionLocal
 from app.models import Raider
 from app.services.improve import run_analysis

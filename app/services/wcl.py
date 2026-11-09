@@ -392,9 +392,9 @@ query {
 """
 
 LIST_REPORTS_QUERY = """
-query ListReports($userID: Int, $guildID: Int, $limit: Int) {
+query ListReports($userID: Int, $guildID: Int, $limit: Int, $zoneID: Int) {
   reportData {
-    reports(userID: $userID, guildID: $guildID, limit: $limit) {
+    reports(userID: $userID, guildID: $guildID, limit: $limit, zoneID: $zoneID) {
       data {
         code
         title
@@ -405,6 +405,18 @@ query ListReports($userID: Int, $guildID: Int, $limit: Int) {
         owner { name }
         guild { name }
       }
+    }
+  }
+}
+"""
+
+GET_REPORT_GUILD_QUERY = """
+query GetReportGuild($code: String!) {
+  reportData {
+    report(code: $code) {
+      title
+      zone { id name }
+      guild { id name server { name slug region { slug } } }
     }
   }
 }
@@ -569,10 +581,15 @@ class WCLClient:
         """The signed-in user and their guilds (user API only)."""
         return self.query(GET_CURRENT_USER_QUERY)["userData"]["currentUser"]
 
-    def fetch_reports(self, user_id: Optional[int] = None, guild_id: Optional[int] = None, limit: int = 25) -> List[dict]:
-        """Most recent reports for a user's personal logs or a guild, newest first."""
-        data = self.query(LIST_REPORTS_QUERY, {"userID": user_id, "guildID": guild_id, "limit": limit})
+    def fetch_reports(self, user_id: Optional[int] = None, guild_id: Optional[int] = None, limit: int = 25,
+                      zone_id: Optional[int] = None) -> List[dict]:
+        """Most recent reports for a user's personal logs or a guild (optionally one raid only), newest first."""
+        data = self.query(LIST_REPORTS_QUERY, {"userID": user_id, "guildID": guild_id, "limit": limit, "zoneID": zone_id})
         return data["reportData"]["reports"]["data"]
+
+    def fetch_report_guild(self, code: str) -> dict:
+        """A report's title, raid (zone) and guild (None for a personal log)."""
+        return self.query(GET_REPORT_GUILD_QUERY, {"code": code})["reportData"]["report"]
 
     def fetch_all_deaths(self, code: str, fight_ids: List[int]) -> List[dict]:
         """WCL's own death events (dataType Deaths) — the authoritative "who died, when".

@@ -1,7 +1,9 @@
 """Raid Review data check: what the app stored and counts vs Warcraft Logs' raw data, and the agreed rules
 (docs/data-rules.md) checked on every pull. Read-only: never writes the database.
 
-    .venv\\Scripts\\python.exe scripts\\dev\\validate.py [--boss "Ula'tek"] [--night 2026-10-25] [--limit 3] [--no-wcl] [-v]
+    .venv\\Scripts\\python.exe scripts\\dev\\validate.py [--guild <id>] [--boss "Ula'tek"] [--night 2026-10-25] [--limit 3] [--no-wcl] [-v]
+
+Every tracked guild by default (one block each, app/guild_cli.py); exits 1 if any guild has a FAIL.
 
 What's stored (deaths, defensives, wipe triggers) is checked for every wipe limit; what's counted (cutoffs,
 mechanics, pages) at --limit, the "Wipe at" filter (default: the agreed 2 deaths).
@@ -28,8 +30,12 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 import httpx
 
+from app.guild_cli import per_guild
+GUILD = per_guild(__file__)
+
 from scripts.dev.wcltool import client, points
-from app.services.raider_names import current_name
+from app import guilds
+from app.services.raider_names import current_name, load_renames
 from app.database import SessionLocal
 from app.death_limit import DEFAULT_DEATH_LIMIT, MAX_DEATH_LIMIT, counted_casts, counted_deaths
 from app.mechanics import (BOSS_MECHANICS, HIT_MERGE_MS, IGNORED_BOSSES, LATE_HIT_MS, SOAK_AFTER_MS, SOAK_BEFORE_MS, WIPE_TRIGGERS,
@@ -75,6 +81,7 @@ def verdict(problems: list, ok_text: str, fail_text: str, status: str = "FAIL"):
 
 # ---------------------------------------------------------------- scope
 db = SessionLocal()
+renames = load_renames(db)
 tier = db.query(Tier).filter(Tier.is_current == True).first()
 reports = db.query(Report).filter(Report.tier_id == tier.id).order_by(Report.report_date).all()
 if args.night:
@@ -113,7 +120,7 @@ for rep in reports if w else []:
     code = rep.wcl_code
     rpt = w.fetch_report(code)["reportData"]["report"]
     actors = {a["id"]: a for a in rpt["masterData"]["actors"]}
-    player = lambda aid: current_name(actors[aid]["name"]) if actors.get(aid, {}).get("type") == "Player" else None
+    player = lambda aid: current_name(actors[aid]["name"], renames) if actors.get(aid, {}).get("type") == "Player" else None
     stored = {f.wcl_fight_id: f for f in fights if f.report_id == rep.id}
 
     # Pulls: every Mythic boss pull of the log (ignored bosses aside) is stored, with its kill flag.
@@ -527,6 +534,8 @@ except httpx.HTTPError:
     up = False
 if not up:
     print("  (skipped: the app isn't running)")
+elif guilds.selected_id() != GUILD:
+    print(f"  (skipped: the app shows {guilds.label(guilds.selected_id())}, not this guild)")
 else:
     problems, pages = [], {}
     for boss, rows in page_rows.items():
@@ -550,3 +559,4 @@ else:
 print(f"\nSummary: {totals['OK']} OK, {totals['FAIL']} FAIL, {totals['LOOK']} LOOK")
 if w:
     print(f"WCL points: {points(w)[0] - p0 - 2:.0f} spent by this check")
+sys.exit(1 if totals["FAIL"] else 0)

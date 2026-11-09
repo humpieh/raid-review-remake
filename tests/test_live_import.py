@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from app.models import Report, Tier
 from app.services import live_import
-from app.services.live_import import IDLE_OFF_S, LIVE_WITHIN_MS, LiveImporter
+from app.services.live_import import IDLE_OFF_S, LIVE_WITHIN_MS, LiveImporter, LiveImports
 
 NOW = 10_000_000.0   # seconds
 
@@ -16,15 +16,15 @@ def _report(code, end_ms):
 def _setup(db, monkeypatch, reports):
     queue = MagicMock()
     monkeypatch.setattr(live_import.wcl_auth, "get_user_token", lambda: "tok")
-    monkeypatch.setattr(live_import, "SessionLocal", lambda: db)
+    monkeypatch.setattr(live_import, "session_for", lambda g: db)
     monkeypatch.setattr(live_import, "import_queue", queue)
     monkeypatch.setattr(db, "close", lambda: None)
-    fetch = patch("app.routers.wcl._fetch_my_reports", return_value={"reports": reports})
+    fetch = patch("app.services.guild_logs.guild_reports", return_value={"reports": reports})
     return queue, fetch
 
 
-def _live(now=NOW):
-    live = LiveImporter()
+def _live(now=NOW, guild="myguild"):
+    live = LiveImporter(guild)
     live.enabled, live.last_new_pull = True, datetime.fromtimestamp(now)
     return live
 
@@ -35,14 +35,14 @@ def test_imports_the_live_log_then_updates_it(db, monkeypatch):
     live = _live()
     with fetch as f:
         assert live.check(now=NOW) == "LIVE"
-        queue.enqueue.assert_called_with("LIVE", "Raid LIVE", update=False, live=True)
+        queue.enqueue.assert_called_with("LIVE", "Raid LIVE", update=False, live=True, guild="myguild")
         tier = Tier(name="Zone", wcl_zone_id=1)
         db.add(tier)
         db.flush()
         db.add(Report(wcl_code="LIVE", tier_id=tier.id, ingested_at=datetime.utcnow()))
         db.commit()
         assert live.check(now=NOW + 60) == "LIVE"
-        queue.enqueue.assert_called_with("LIVE", "Raid LIVE", update=True, live=True)
+        queue.enqueue.assert_called_with("LIVE", "Raid LIVE", update=True, live=True, guild="myguild")
         assert f.call_count == 1   # the log list isn't read again every minute
 
 
@@ -131,3 +131,30 @@ def test_a_pull_ending_in_the_combat_log_brings_updates_forward():
     live.note_new_pulls(1, total=5)          # WCL has it: no more retries
     assert not live.due(now=NOW + 26)
     assert live.due(now=NOW + 18 + 60)      # back to every minute
+
+
+def test_each_guild_follows_its_own_log(db, monkeypatch):
+    queue = MagicMock()
+    monkeypatch.setattr(live_import.wcl_auth, "get_user_token", lambda: "tok")
+    monkeypatch.setattr(live_import, "session_for", lambda g: db)
+    monkeypatch.setattr(live_import, "import_queue", queue)
+    monkeypatch.setattr(db, "close", lambda: None)
+    logs = {"myguild": [_report("OURS", NOW * 1000)], "rival": [_report("THEIRS", NOW * 1000)]}
+    with patch("app.services.guild_logs.guild_reports", side_effect=lambda tok, g: {"reports": logs[g]}):
+        assert _live(guild="myguild").check(now=NOW) == "OURS"
+        assert _live(guild="rival").check(now=NOW) == "THEIRS"
+    assert [c.kwargs["guild"] for c in queue.enqueue.call_args_list] == ["myguild", "rival"]
+
+
+def test_several_guilds_live_at_once(monkeypatch, tmp_path):
+    monkeypatch.setattr(live_import.settings, "wow_logs_dir", str(tmp_path))
+    imports = LiveImports()
+    monkeypatch.setattr(imports, "_run", lambda: None)   # no thread work in a test
+    imports.set_enabled("myguild", True)
+    imports.set_enabled("rival", True)
+    assert {i.guild for i in imports.live()} == {"myguild", "rival"}
+    assert imports.status("myguild")["others_live"] == ["rival"]
+    imports.set_enabled("myguild", False)
+    assert [i.guild for i in imports.live()] == ["rival"] and imports._tail is not None
+    imports.forget("rival")
+    assert imports.live() == []

@@ -241,6 +241,19 @@ class ScrubbedMechanic(Base):
     __table_args__ = (UniqueConstraint("report_code", "wcl_fight_id", "mechanic", name="uq_scrubbed_mechanic"),)
 
 
+class RaiderRename(Base):
+    """One player under an old and a new character name (app/services/raider_names.py): the import files
+    the old name under the new one. Per guild database; edited from the guild dropdown."""
+    __tablename__ = "raider_renames"
+
+    id = Column(Integer, primary_key=True)
+    old_name = Column(String(100), nullable=False)
+    new_name = Column(String(100), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (UniqueConstraint("old_name", name="uq_raider_rename_old"),)
+
+
 class ImproveReference(Base):
     """Improve tab: the top-player reference group for one boss + class + spec + metric + item-level
     bracket — the best recent WCL parses, with their build (JSON list). Shared by every raider of that

@@ -19,7 +19,8 @@ from statistics import median
 from typing import Callable, Optional
 
 from app.config import DATA_DIR, settings
-from app.database import SessionLocal
+from app import guilds
+from app.database import session_for
 from app.improve import DROP_AT_FLAGS, bracket_for, clean_play_flags, compare_build
 from app.mechanics import avoidable_hits, avoidable_mechanics
 from app.models import EncounterPhase, TrackedAbility
@@ -441,19 +442,20 @@ def interrupted_improve_analyses(db) -> int:
 
 
 class ImproveQueue:
-    """One analysis at a time, on request. Waits while an import runs (imports come first)."""
+    """One analysis at a time, on request. Waits while an import runs (imports come first). Each request
+    keeps the guild it was made in, so switching guilds meanwhile doesn't move it."""
 
-    def __init__(self, session_factory: Callable = SessionLocal, analyse: Callable = run_analysis,
+    def __init__(self, session_factory: Callable = session_for, analyse: Callable = run_analysis,
                  import_busy: Optional[Callable[[], bool]] = None):
         self._session_factory = session_factory
         self._analyse = analyse
         self._import_busy = import_busy
-        self._pending: list[tuple[int, str]] = []
+        self._pending: list[tuple[str, int, str]] = []
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._worker: Optional[threading.Thread] = None
 
-    def enqueue(self, db, raider_id: int, boss: str) -> ImproveAnalysis:
+    def enqueue(self, db, raider_id: int, boss: str, guild: Optional[str] = None) -> ImproveAnalysis:
         row = db.query(ImproveAnalysis).filter_by(raider_id=raider_id, boss_name=boss).first()
         if row and row.status in ("queued", "running"):
             return row
@@ -463,7 +465,7 @@ class ImproveQueue:
         row.status, row.message, row.updated_at = "queued", "Waiting to start", datetime.utcnow()
         db.commit()
         with self._lock:
-            self._pending.append((raider_id, boss))
+            self._pending.append((guild or guilds.current_id(), raider_id, boss))
             if not self._worker or not self._worker.is_alive():
                 self._worker = threading.Thread(target=self._run, name="improve", daemon=True)
                 self._worker.start()
@@ -485,8 +487,8 @@ class ImproveQueue:
                     return
             self.run_one(*job)
 
-    def run_one(self, raider_id: int, boss: str) -> None:
-        db = self._session_factory()
+    def run_one(self, guild: str, raider_id: int, boss: str) -> None:
+        db = self._session_factory(guild)
         try:
             row = db.query(ImproveAnalysis).filter_by(raider_id=raider_id, boss_name=boss).one()
 

@@ -28,27 +28,32 @@ def test_queues_finished_unimported_reports_oldest_first(db, monkeypatch):
     ]
     queue = MagicMock()
     queue.jobs.return_value = [{"code": "BUSY"}]
-    monkeypatch.setattr(auto_import, "is_enabled", lambda: True)
+    monkeypatch.setattr(auto_import, "is_enabled", lambda g: True)
     monkeypatch.setattr(auto_import.wcl_auth, "get_user_token", lambda: "tok")
-    monkeypatch.setattr(auto_import, "SessionLocal", lambda: db)
+    monkeypatch.setattr(auto_import, "session_for", lambda g: db)
     monkeypatch.setattr(auto_import, "import_queue", queue)
     monkeypatch.setattr(db, "close", lambda: None)
-    with patch("app.routers.wcl._fetch_my_reports", return_value={"reports": reports}):
-        queued = AutoImporter().check(now_ms=NOW)
+    with patch("app.services.guild_logs.guild_reports", return_value={"reports": reports}) as fetch:
+        queued = AutoImporter().check("other", now_ms=NOW)
+    assert fetch.call_args.args == ("tok", "other")
     assert queued == ["NEW1", "NEW2"]
     assert [c.args[0] for c in queue.enqueue.call_args_list] == ["NEW1", "NEW2"]
+    assert {c.kwargs["guild"] for c in queue.enqueue.call_args_list} == {"other"}
+    queue.jobs.assert_called_with("other")
 
 
 def test_does_nothing_when_off_or_signed_out(monkeypatch):
-    monkeypatch.setattr(auto_import, "is_enabled", lambda: False)
-    assert AutoImporter().check(now_ms=NOW) == []
-    monkeypatch.setattr(auto_import, "is_enabled", lambda: True)
+    monkeypatch.setattr(auto_import, "is_enabled", lambda g: False)
+    assert AutoImporter().check("myguild", now_ms=NOW) == []
+    monkeypatch.setattr(auto_import, "is_enabled", lambda g: True)
     monkeypatch.setattr(auto_import.wcl_auth, "get_user_token", lambda: None)
-    assert AutoImporter().check(now_ms=NOW) == []
+    assert AutoImporter().check("myguild", now_ms=NOW) == []
 
 
-def test_setting_persists(tmp_path, monkeypatch):
-    monkeypatch.setattr(auto_import, "SETTINGS_FILE", tmp_path / "settings.json")
-    assert auto_import.is_enabled() is False
-    auto_import.set_enabled(True)
-    assert auto_import.is_enabled() is True
+def test_setting_is_per_guild(registry):
+    from app import guilds
+    other = guilds.add("Other", server="Ravencrest", server_slug="ravencrest", region="eu", wcl_id=7)
+    assert auto_import.is_enabled("myguild") is False
+    auto_import.set_enabled("myguild", True)
+    assert auto_import.is_enabled("myguild") is True
+    assert auto_import.is_enabled(other.id) is False

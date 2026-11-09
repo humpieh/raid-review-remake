@@ -80,6 +80,22 @@ body {
 .rr-brand-name { font-weight: 700; font-size: 1rem; line-height: 1.1; }
 .rr-brand-sub { font-size: 0.72rem; color: var(--rr-muted); }
 .rr-brand:hover { color: var(--rr-text-strong); }
+.rr-brand-letter {
+  width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--rr-active); color: var(--rr-text-strong); font-weight: 700; font-size: 1.1rem;
+}
+
+/* Guild dropdown: the guild every page shows (app/routers/guilds.py). */
+.rr-guild { margin: 0 0 6px; }
+.rr-guild-toggle {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  padding: 7px 10px; border-radius: 6px; border: 1px solid var(--rr-border);
+  background: var(--rr-surface); color: var(--rr-text-strong); font-weight: 600; font-size: 0.9rem; text-align: left;
+}
+.rr-guild-toggle:hover { background: var(--rr-hover); }
+.rr-guild-toggle::after { margin-left: auto; }
+.rr-guild-menu { min-width: 100%; max-width: 22rem; }
 
 .rr-nav-label {
   font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
@@ -407,13 +423,3 @@ a { text-decoration: none; }
 .cls-warrior { color: #9c6d3f !important; }
 a[class*="cls-"]:hover { text-decoration: underline; }
 
-/* Guild check (another guild's logs) */
-.gc-import { padding: 14px 16px; }
-.rr-scout-bar { margin: -8px 0 14px; font-size: 0.85rem; }
-.gc-note { padding: 12px 16px 0; }
-.gc-logs { margin: 0; padding-left: 18px; }
-.gc-job-failed { color: var(--rr-danger); }
-.badge.gc-few { opacity: 0.45; }
-.gc-few-row .rr-player { opacity: 0.6; }
-.gc-table th.gc-mech { white-space: nowrap; }
-.gc-boss { display: block; font-size: 0.7rem; font-weight: 500; color: var(--rr-muted); }

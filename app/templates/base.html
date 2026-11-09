@@ -8,17 +8,41 @@
   <link href="{{ asset('theme.css') }}" rel="stylesheet">
   {% block head %}{% endblock %}
 </head>
-<body data-page="{% block page_id %}unknown{% endblock %}">
+{% set gnav = guild_nav() %}
+<body data-page="{% block page_id %}unknown{% endblock %}" data-guild="{{ gnav.label }}">
 {% set path = request.url.path %}
 <div class="rr-shell">
   <aside class="rr-sidebar">
     <a class="rr-brand" href="/dashboard">
-      <img src="/static/MyGuild_v2.png" alt="MyGuild">
-      <span>
-        <span class="rr-brand-name d-block">Raid Review</span>
-        <span class="rr-brand-sub">MyGuild</span>
-      </span>
+      {% if gnav.is_default %}<img src="/static/MyGuild_v2.png" alt="MyGuild">
+      {% else %}<span class="rr-brand-letter" aria-hidden="true">{{ gnav.label[:1]|upper }}</span>{% endif %}
+      <span class="rr-brand-name">Raid Review</span>
     </a>
+
+    <div class="dropdown rr-guild" data-ui="guild-picker">
+      <button type="button" class="rr-guild-toggle dropdown-toggle" data-bs-toggle="dropdown" id="guildToggle"
+              title="The guild every page shows">
+        <span class="text-truncate">{{ gnav.label }}</span>
+      </button>
+      <div class="dropdown-menu rr-guild-menu">
+        <div class="dropdown-header">Guild</div>
+        {% for g in gnav.guilds %}
+        <button type="button" class="dropdown-item d-flex align-items-center gap-2 js-guild{% if g.id == gnav.current %} active{% endif %}"
+                data-guild="{{ g.id }}">
+          <span class="flex-grow-1 text-truncate">{{ g.label }}</span>
+          {% if g.server %}<span class="small text-muted">{{ g.server }}{% if g.region %} · {{ g.region }}{% endif %}</span>{% endif %}
+          {% if g.live %}<span class="rr-live">LIVE</span>{% endif %}
+        </button>
+        {% endfor %}
+        <div class="dropdown-divider"></div>
+        <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#guildAddModal">+ Add guild…</button>
+        <button type="button" class="dropdown-item" id="guildLabelBtn">Rename “{{ gnav.label }}”…</button>
+        <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#guildRenamesModal">Character renames…</button>
+        {% if not gnav.is_default %}
+        <button type="button" class="dropdown-item text-danger" id="guildDeleteBtn" data-guild="{{ gnav.current }}">Delete “{{ gnav.label }}”…</button>
+        {% endif %}
+      </div>
+    </div>
 
     <div class="rr-nav-label">Analyse</div>
     <a class="rr-nav-link {% if path == '/dashboard' or path.startswith('/raiders') %}active{% endif %}" href="/dashboard">
@@ -36,10 +60,6 @@
     <a class="rr-nav-link {% if path == '/mechanics' %}active{% endif %}" href="/mechanics">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
       Mechanics
-    </a>
-    <a class="rr-nav-link {% if path.startswith('/guild-check') %}active{% endif %}" href="/guild-check">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16" y2="16"/></svg>
-      Guild check
     </a>
 
     <div class="rr-nav-label">Data</div>
@@ -97,7 +117,53 @@
   </main>
 </div>
 
+<div class="modal fade" id="guildAddModal" tabindex="-1" data-ui="guild-add">
+  <div class="modal-dialog">
+    <form class="modal-content" id="guildAddForm">
+      <div class="modal-header">
+        <h5 class="modal-title">Add guild</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label small fw-semibold" for="guildAddUrl">One of the guild's Warcraft Logs reports</label>
+        <input class="form-control" id="guildAddUrl" placeholder="https://www.warcraftlogs.com/reports/…" autocomplete="off" required>
+        <div class="small text-muted mt-2">The guild (name, server, region) comes from the log. It gets its own database,
+          and all its logs in that log's raid are imported. Logs with no Mythic pull are skipped.</div>
+        <div class="small text-danger mt-2" id="guildAddError"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-sm btn-primary" id="guildAddBtn">Add guild</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal fade" id="guildRenamesModal" tabindex="-1" data-ui="guild-renames">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Character renames · {{ gnav.label }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="small text-muted mb-2">One player under two character names: the old name's data is filed under the
+          new one, now and on every import.</div>
+        <table class="table table-sm align-middle mb-2"><tbody id="guildRenamesList"></tbody></table>
+        <form class="d-flex gap-2" id="guildRenameForm">
+          <input class="form-control form-control-sm" id="guildRenameOld" placeholder="Old name" required>
+          <span class="align-self-center">→</span>
+          <input class="form-control form-control-sm" id="guildRenameNew" placeholder="Current name" required>
+          <button type="submit" class="btn btn-sm btn-primary">Add</button>
+        </form>
+        <div class="small text-danger mt-2" id="guildRenameError"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="{{ asset('vendor/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ asset('guilds.js') }}"></script>
 <script src="{{ asset('wcl-logs.js') }}"></script>
 <script src="{{ asset('page-ref.js') }}"></script>
 <script src="{{ asset('filters-nav.js') }}"></script>

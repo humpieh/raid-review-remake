@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app import guilds
 from app.database import get_db
 from statistics import median
 
@@ -64,5 +65,5 @@ class StartRequest(BaseModel):
 @router.post("/raiders/{raider_id}/improve")
 def improve_start(raider_id: int, body: StartRequest, request: Request, db: Session = Depends(get_db)):
     """Start (or Update) the analysis of this raider on this boss, in the background."""
-    improve_queue.enqueue(db, raider_id, body.boss)
+    improve_queue.enqueue(db, raider_id, body.boss, guilds.current_id())
     return _state(request, db, raider_id, body.boss)

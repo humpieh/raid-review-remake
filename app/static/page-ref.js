@@ -16,6 +16,7 @@
     const page = document.body.dataset.page || 'unknown';
     const heading = clean(document.querySelector('.rr-page-title')?.textContent);
     lines.push(`Raid Review page: ${page}${heading ? ` ("${heading}")` : ''}`);
+    if (document.body.dataset.guild) lines.push(`Guild: ${document.body.dataset.guild}`);
     lines.push(`URL: ${location.pathname}${location.search}`);
 
     const tab = document.querySelector('.nav-tabs .nav-link.active, .nav-pills .nav-link.active');

@@ -7,6 +7,8 @@ Needs the app running (it reads the raider pages from http://127.0.0.1:47820).
 import os, re, sys
 import httpx
 sys.path.insert(0, os.getcwd())
+from app.guild_cli import per_guild
+per_guild(__file__, fan_out=False)   # the app's pages show the guild picked there: check that one
 from app.database import SessionLocal
 from app.mechanics import BOSS_MECHANICS
 from app.models import Tier

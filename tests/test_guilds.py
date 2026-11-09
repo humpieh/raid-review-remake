@@ -1,0 +1,135 @@
+"""Tracked guilds: a database per guild, the dropdown's endpoints, and adding a guild from one of its logs."""
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import guilds
+from app.main import app
+
+
+def test_myguild_is_there_by_default_and_selected():
+    assert [g.id for g in guilds.all_guilds()] == ["myguild"]
+    assert guilds.current_id() == "myguild" and guilds.current().name == "MyGuild"
+
+
+def test_add_select_label_remove():
+    a = guilds.add("Rival", server="Kazzak", server_slug="kazzak", region="eu", wcl_id=1)
+    b = guilds.add("Rival", server="Draenor", server_slug="draenor", region="eu", wcl_id=2)
+    assert (a.id, b.id) == ("rival", "rival-draenor")
+    assert guilds.labels() == {"myguild": "MyGuild", "rival": "Rival (Kazzak)", "rival-draenor": "Rival (Draenor)"}
+    guilds.update(a.id, label="Scout")
+    assert guilds.label(a.id) == "Scout"
+    assert guilds.find(wcl_id=2).id == b.id
+    guilds.select(b.id)
+    assert guilds.current_id() == b.id
+    guilds.remove(b.id)
+    assert guilds.current_id() == "myguild"
+    with pytest.raises(ValueError):
+        guilds.remove("myguild")
+
+
+def test_rr_guild_pins_a_process(monkeypatch):
+    g = guilds.add("Rival", wcl_id=1)
+    monkeypatch.setenv("RR_GUILD", g.id)
+    assert guilds.current_id() == g.id and guilds.selected_id() == "myguild"
+
+
+def test_a_new_guild_gets_its_own_migrated_database():
+    from app.database import session_for
+    from app.db_setup import prepare_guild
+    from app.models import RaiderRename, TrackedAbility
+    g = guilds.add("Fresh Guild", wcl_id=9)
+    prepare_guild(g.id)
+    assert g.db_path.exists() and g.db_path.parent.name == g.id
+    with session_for(g.id) as db:
+        assert db.query(TrackedAbility).count() > 0
+        assert db.query(RaiderRename).count() == 0   # MyGuild's rename stays MyGuild's
+
+
+def test_import_jobs_are_kept_per_guild():
+    from app.services.import_queue import ImportQueue
+    q = ImportQueue(ingest=lambda *a, **k: None)
+    q._run = lambda: None
+    q.enqueue("A" * 16, guild="myguild")
+    q.enqueue("A" * 16, guild="rival")   # same code, another guild: its own job
+    assert [j["guild"] for j in q.jobs()] == ["myguild", "rival"]
+    assert [j["guild"] for j in q.jobs("rival")] == ["rival"]
+    assert q.active("rival") and not q.active("other")
+
+
+@pytest.fixture()
+def client():
+    yield TestClient(app)   # no `with`: skip lifespan
+
+
+def _report_info(guild_id=42):
+    return {"title": "Their night", "zone": {"id": 46, "name": "The Raid"},
+            "guild": {"id": guild_id, "name": "Rival", "server": {"name": "Kazzak", "slug": "kazzak", "region": {"slug": "EU"}}}}
+
+
+def test_add_guild_from_a_log_imports_its_tier(client):
+    queue = MagicMock()
+    tier = [{"code": "OLD1" * 4, "title": "Night 1"}, {"code": "PAST" * 4, "title": "Night 2"}]
+    with patch("app.services.guild_logs.report_guild", return_value=_report_info()), \
+         patch("app.services.guild_logs.tier_reports", return_value=tier) as listed, \
+         patch("app.routers.guilds.import_queue", queue):
+        resp = client.post("/guilds/add", json={"url": "https://www.warcraftlogs.com/reports/" + "PAST" * 4 + "#fight=3"})
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["new"] and data["queued"] == 2 and data["label"] == "Rival"
+    g = guilds.get(data["guild"])
+    assert (g.wcl_id, g.server, g.region, g.zone_id) == (42, "Kazzak", "eu", 46)
+    assert guilds.current_id() == g.id and g.db_path.exists()
+    listed.assert_called_once_with(42, 46)
+    calls = [(c.args[0], c.kwargs["guild"], c.kwargs["quiet_empty"]) for c in queue.enqueue.call_args_list]
+    assert calls == [("OLD1" * 4, g.id, True), ("PAST" * 4, g.id, False)]   # the pasted log isn't quiet
+
+    # The same guild again: switched to, not added twice.
+    guilds.select("myguild")
+    with patch("app.services.guild_logs.report_guild", return_value=_report_info()), \
+         patch("app.routers.guilds.import_queue", queue):
+        data = client.post("/guilds/add", json={"url": "NEWW" * 4}).json()
+    assert not data["new"] and data["guild"] == g.id and guilds.current_id() == g.id
+    assert len(guilds.all_guilds()) == 2
+
+
+def test_add_guild_refuses_a_personal_log(client):
+    info = {**_report_info(), "guild": None}
+    with patch("app.services.guild_logs.report_guild", return_value=info):
+        resp = client.post("/guilds/add", json={"url": "PERS" * 4})
+    assert resp.status_code == 400 and "personal log" in resp.json()["detail"]
+    assert client.post("/guilds/add", json={"url": "not a log"}).status_code == 400
+
+
+def test_switch_and_delete(client):
+    from app.db_setup import prepare_guild
+    g = guilds.add("Rival", wcl_id=42)
+    prepare_guild(g.id)
+    assert client.post("/guilds/select", json={"id": g.id}).json() == {"ok": True}
+    page = client.get("/dashboard").text
+    assert 'data-guild="Rival"' in page and "Delete “Rival”" in page
+    assert client.post("/guilds/select", json={"id": "nope"}).status_code == 404
+    assert client.post("/guilds/myguild/delete").status_code == 400
+    assert client.post(f"/guilds/{g.id}/delete").json() == {"ok": True}
+    assert guilds.get(g.id) is None and not g.folder.exists()
+    assert guilds.current_id() == "myguild"
+
+
+def test_renames_are_per_guild(client):
+    from app.database import session_for
+    from app.db_setup import prepare_guild
+    from app.models import Raider
+    g = guilds.add("Rival", wcl_id=42)
+    prepare_guild(g.id)
+    guilds.select(g.id)
+    with session_for(g.id) as db:
+        db.add_all([Raider(name="Oldname"), Raider(name="Newname")])
+        db.commit()
+    assert client.post("/guilds/renames", json={"old_name": "Oldname", "new_name": "Newname"}).json() == {
+        "renames": [{"old_name": "Oldname", "new_name": "Newname"}]}
+    with session_for(g.id) as db:
+        assert [r.name for r in db.query(Raider)] == ["Newname"]   # merged straight away
+    assert client.post("/guilds/renames", json={"old_name": "X", "new_name": "x"}).status_code == 400
+    assert client.post("/guilds/renames/remove", json={"old_name": "Oldname"}).json() == {"renames": []}
