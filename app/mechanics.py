@@ -14,7 +14,7 @@ IDs were identified from MyGuild's own logs (2026-10).
 Adding/changing a damage/debuff mechanic needs a re-ingest of the affected reports
 (cheap: the raw WCL cache only downloads the new queries); death mechanics don't.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from app.death_limit import DEFAULT_DEATH_LIMIT, trigger_counts
 
@@ -661,8 +661,12 @@ def counted_events(db, fight_ids, raider_id=None, limit=DEFAULT_DEATH_LIMIT) -> 
         aid = next((trigger.blame_ability if k == "caustic" else trigger.break_debuff for k in cause_keys(cause)
                     if k in ("caustic", "venom")), trigger.carrier_debuff)
         for rid, by_hand in who.items():
-            out.extend(own.get((fid, rid)) or [CountedEvent(fid, rid, trigger.mechanic, aid, at, None,
-                                                             by_hand or cause_text(trigger, cause), True)])
+            reason = by_hand or cause_text(trigger, cause)
+            # Own events without a detail show the pull's cause (10-22 #16: Fenwick died to the splash
+            # before its debuff landed, so no "collided with" was stored for Dellaris's).
+            mine = [e if any(o.detail for o in own[(fid, rid)]) else replace(e, detail=reason)
+                    for e in own.get((fid, rid), ())]
+            out.extend(mine or [CountedEvent(fid, rid, trigger.mechanic, aid, at, None, reason, True)])
     out.sort(key=lambda e: (e.fight_id, e.time_ms))
     return out
 
