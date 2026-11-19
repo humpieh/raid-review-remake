@@ -54,3 +54,30 @@ def test_only_pulls_lost_to_a_trigger(db):
     rep, f, a, b = _pull(db, lost=False)
     with pytest.raises(ValueError):
         add_blames(db, f.id, [a.id])
+
+
+def test_automatic_blame_taken_off_by_hand(db):
+    """Owner, 2026-11-19 (10-25 pull 27): an automatic blame taken off by hand stays off through a re-import."""
+    rep, f, a, b = _pull(db)
+    db.add_all([WipeBlame(fight_id=f.id, raider_id=a.id), WipeBlame(fight_id=f.id, raider_id=b.id)])
+    db.add(ManualBlame(report_code=rep.wcl_code, wcl_fight_id=3, raider_name="Emberly", removed=True))
+    db.flush()
+    sync_manual_blames(db, rep.wcl_code)
+    assert _blames(db, f) == [("Jorvik", False, None)]
+    db.add(WipeBlame(fight_id=f.id, raider_id=a.id))   # a re-import makes it again
+    db.flush()
+    sync_manual_blames(db, rep.wcl_code)
+    assert _blames(db, f) == [("Jorvik", False, None)]
+    add_blames(db, f.id, [a.id], "after all")          # blaming by hand undoes it
+    assert _blames(db, f) == [("Emberly", True, "after all"), ("Jorvik", False, None)]
+
+
+def test_cause_set_by_hand(db):
+    """10-25 pull 27 (owner, VOD): a carrier died with their egg, nobody's fault — kept through a re-import."""
+    from app.models import ManualCause
+    rep, f, a, b = _pull(db)
+    f.lost_cause = "collision"
+    db.add(ManualCause(report_code=rep.wcl_code, wcl_fight_id=3, cause="carrier-died"))
+    db.flush()
+    sync_manual_blames(db, rep.wcl_code)
+    assert f.lost_cause == "carrier-died"

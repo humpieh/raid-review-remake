@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import DeclarativeBase, relationship
 
@@ -220,9 +221,28 @@ class ManualBlame(Base):
     wcl_fight_id = Column(Integer, nullable=False)
     raider_name = Column(String(100), nullable=False)
     note = Column(String(200), nullable=True)
+    # True: an automatic blame the owner took off (10-25 pull 27: the viper was Isolde's egg, VOD, not the
+    # Lunavar/Dellaris "collision" the positions suggested). No button yet: added on request.
+    removed = Column(Boolean, nullable=False, default=False, server_default=false())
     created_at = Column(DateTime, default=datetime.utcnow)
 
     __table_args__ = (UniqueConstraint("report_code", "wcl_fight_id", "raider_name", name="uq_manual_blame"),)
+
+
+class ManualCause(Base):
+    """A wipe-trigger cause the owner set by hand from the VOD (10-25 pull 27: Isolde died carrying an egg, nobody's
+    fault), keyed by log and pull so a re-import keeps it; copied into Fight.lost_cause after every import
+    (app/services/manual_blames.py). Its players' automatic blames are taken off with ManualBlame.removed."""
+    __tablename__ = "manual_causes"
+
+    id = Column(Integer, primary_key=True)
+    report_code = Column(String(32), nullable=False)
+    wcl_fight_id = Column(Integer, nullable=False)
+    cause = Column(String(30), nullable=False)          # a WipeTrigger.causes key
+    note = Column(String(200), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (UniqueConstraint("report_code", "wcl_fight_id", name="uq_manual_cause"),)
 
 
 class ScrubbedMechanic(Base):

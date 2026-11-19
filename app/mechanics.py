@@ -381,7 +381,9 @@ WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
                             "add": "a Blightscale Spawn was still alive at Toxic Incubation",
                             "clutch": "a Blightscale Clutch hatched before it died",
                             "venom": "they stepped into the venom",
-                            "spawn-egg": "a Blightscale Spawn's egg wasn't picked up"},
+                            "spawn-egg": "a Blightscale Spawn's egg wasn't picked up",
+                            # Set by hand from the VOD only (manual_causes): 10-25 #27, nobody's fault.
+                            "carrier-died": "a carrier died with their egg"},
                     break_debuff=1297338, add_npc_ids=(265644, 268121), mechanic="egg-hatched"),
         # Owner's rule (2026-10-25): a Doomscale Warden finishing a 2nd Writhing Gestation 1302950 loses the
         # pull. Its 1st, ~3 s into Stage Two, comes on every kill (12 top-guild kills: both Wardens cast it at
