@@ -60,10 +60,17 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   ground blows up every orb within **8 yd, 6 yd from the 2026-10-13 hotfix**; purple-purple too) → every such
   carrier. Orbs on the ground (`orb_ground`): every landing (spawn or drop) is an orb cast with its position, one
   per orb NPC instance; a pickup takes the nearest orb of its colour ≤ 4 yd; a Sever takes the orbs in its 45° cone;
-  a phase start clears them; a purple older than a Sever 10.5 s ago is gone. Not counted: an orb of the carrier's own
-  colour ≤ 4 yd (the pile they took theirs from), and an orb they were already in range of 0.3-1.5 s before (it
-  would have blown up then). Checked on normal play: the rule names someone at 0.8-1.5% of non-wipe moments, against
-  53% of the wipes. Anything else: *cause unknown, check VOD*. In our logs (to 12-01), before Deluge/Near:
+  a phase start clears them; a purple older than a Sever 10.5 s ago is gone. **Plus every orb still pulsing** (owner
+  2026-12-12): each orb on the ground hits the raid with Coalesced Venom 1282408, a green every 2 s and a purple every
+  1 s from its landing (one hit per orb; 95%+ of them matched to an orb). An orb is on the ground while those hits
+  come (± 30 ms, gone after 2 missed, counted 3 periods past its last hit), unless a pickup of its colour ≤ 4 yd came
+  after its last hit. (The model above loses live orbs: WCL reuses orb NPC instances, 90% of drops land from another
+  one, and the Sever cone has no range; 20% of pickups had no orb in it.) Not counted: an orb of the carrier's own
+  colour ≤ 4 yd **of where they picked theirs up** (the pile they took it from), and an orb they were already in range
+  of **0.7**-1.5 s before (it would have blown up then; carriers come into range 0.06-0.55 s before the wave). Player
+  positions: the carry abilities' hits, plus every event with a position in the 6 s before the wave. Checked on normal
+  play: the rule names someone at 3.4% of non-wipe moments (1.4% before the pulses), against 57% of the wipes.
+  Anything else: *cause unknown, check VOD*. In our logs (to 12-01), before Deluge/Near:
   86 pulls — missed Sever 10 (5 blamed), touch 10, unknown 66. Mechanics column **Orbs blew up** (`orb-wipe`, owner
   2026-12-12): exactly the pull's `wipe_blames` (by hand too, any role), like Ula'tek's egg column; nothing else counts there.
   **Scrubbed mechanic** (owner, 2026-11-02): a mechanic the owner takes off one pull isn't counted there for anyone

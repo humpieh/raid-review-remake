@@ -14,6 +14,7 @@ IDs were identified from MyGuild's own logs (2026-10).
 Adding/changing a damage/debuff mechanic needs a re-ingest of the affected reports
 (cheap: the raw WCL cache only downloads the new queries); death mechanics don't.
 """
+import bisect
 import math
 from dataclasses import dataclass, field, replace
 
@@ -367,6 +368,9 @@ class WipeTrigger:
     orb_spawns: tuple = ()
     deluge_cast: int = 0
     position_abilities: tuple = ()
+    # `tick_ability`: the raid-wide pulse every orb on the ground deals (one per orb, every orb_spawns period
+    # from its landing): proves which orbs are still there (orb_tick_orbs).
+    tick_ability: int = 0
 
 
 # Owner's rules (2026-10-24), checked on 20 top-guild kills: none had 2+ vipers, 13 had none, 5 of the
@@ -438,7 +442,7 @@ WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
                     burst_debuff=1299838, skip_casts=(1299684, 1307292), swap=(1282419, 1310498),
                     pop_debuff=1310498, pop_after_ms=(9_800, 10_500), carrier_debuff=1310498, mechanic="orb-wipe",
                     orb_spawns=((1282403, 1282419), (1309742, 1310498)), deluge_cast=1299960,
-                    position_abilities=(1282288, 1310691, 1299838),
+                    position_abilities=(1282288, 1310691, 1299838), tick_ability=1282408,
                     causes={"missed-sever": "a purple orb the Sever missed blew up",
                             "touch": "they walked into a purple orb carrying a green one",
                             "near": "they carried an orb within a purple's blast range of another orb",
@@ -497,7 +501,15 @@ BLAST_YD, BLAST_YD_FROM_HOTFIX, BLAST_HOTFIX = 8, 6, "2026-10-13"   # a purple's
 PICK_YD, PICK_POS_MS = 4, 1_200   # a pickup takes the nearest orb of its colour this close (position ≤ this old)
 AT_BURST_POS_MS = 120     # a carrier's position at the burst: a sample this close (Venom Rupture's own hit)
 SEVER_CONE_DEG = 45       # a Sever hits the ground orbs within this of its facing (half-angle)
-ENTER_MS = (300, 1_500)   # a carrier's earlier positions (this long before the burst) must be out of range
+ENTER_MS = (700, 1_500)   # a carrier's earlier positions (this long before the burst) must be out of range
+                          # (carriers come into range 0.06-0.55 s before the wave: 2026-12-12, 24 pulls)
+# Orb pulses (tick_ability): one per orb on the ground, green every 2 s and purple every 1 s from its landing.
+# One pulse reaches the raid over a few ms (TICK_SAME_MS); an orb's pulse is the one within TICK_TOL_MS of its
+# due time; it's gone after TICK_MISSES missed pulses, and counts TICK_GRACE periods past its last pulse (a
+# pulse can be late or lost, and the wave kills the raid before the next one).
+TICK_PERIOD_MS = {1282403: 2_000, 1309742: 1_000}
+TICK_SAME_MS, TICK_TOL_MS, TICK_MISSES, TICK_GRACE = 15, 30, 2, 3
+ORB_POSITIONS_BEFORE_MS = 6_000   # every player's position fetched from this long before a burst (a carry is 5 s)
 STALE_AFTER_SEVER_MS = 10_500   # a purple older than a Sever this long ago is gone (hit, or it would have popped)
 
 
@@ -512,12 +524,61 @@ def _position_at(samples: list, t: int, max_ms: int):
     return best[1:] if best and abs(best[0] - t) <= max_ms else None
 
 
+def orb_tick_orbs(trigger: WipeTrigger, casts: list[dict], ticks: list[int]) -> list[dict]:
+    """Every orb that landed (orb_spawns cast with a position) with its last pulse: [{"c", "x", "y", "t", "per",
+    "last": ms or None}]. ticks: the tick_ability's timestamps on the players (any number of players)."""
+    moments = []
+    for t in sorted(ticks):
+        if not moments or t - moments[-1] > TICK_SAME_MS:
+            moments.append(t)
+    end = moments[-1] if moments else 0
+    colour = dict(trigger.orb_spawns)
+    out = []
+    for e in sorted((e for e in casts if e.get("abilityGameID") in colour and "x" in e), key=lambda e: e["timestamp"]):
+        per = TICK_PERIOD_MS.get(e["abilityGameID"], 1_000)
+        t0, k, miss, last = e["timestamp"], 1, 0, None
+        while t0 + per * k <= end + per:   # each orb on its own: a pulse can be two orbs' (same phase)
+            due = t0 + per * k
+            i = bisect.bisect_left(moments, due - TICK_TOL_MS)
+            if i < len(moments) and moments[i] <= due + TICK_TOL_MS:
+                last, miss = due, 0
+            else:
+                miss += 1
+                if miss >= TICK_MISSES:
+                    break
+            k += 1
+        out.append({"c": colour[e["abilityGameID"]], "x": e["x"] / 100, "y": e["y"] / 100, "t": t0, "per": per, "last": last})
+    return out
+
+
+def _ticking(trigger: WipeTrigger, until: int, debuff_events: list[dict], positions: dict, phase_starts: list,
+             orbs: list[dict]) -> list[dict]:
+    """The orbs (orb_tick_orbs) still pulsing just before `until`: landed before it, pulsed within TICK_GRACE
+    periods (or landed that recently), no phase start since; a pickup after an orb's last pulse takes the nearest
+    such orb of its colour within PICK_YD."""
+    alive = {i: q for i, q in enumerate(orbs)
+             if q["t"] < until - 30 and (q["last"] or q["t"]) + TICK_GRACE * q["per"] + TICK_TOL_MS >= until
+             and not any(q["t"] < start <= until for _, start in phase_starts)}
+    colours = set(dict(trigger.orb_spawns).values())
+    for e in sorted((e for e in debuff_events if e.get("abilityGameID") in colours and e.get("type") == "applydebuff"
+                     and e["timestamp"] < until - 30), key=lambda e: e["timestamp"]):
+        me = _position_at(positions.get(e.get("targetID"), []), e["timestamp"], PICK_POS_MS)
+        near = [(math.dist(me, (q["x"], q["y"])), i) for i, q in alive.items() if me and q["c"] == e["abilityGameID"]
+                and q["t"] < e["timestamp"] and (q["last"] is None or q["last"] <= e["timestamp"] + 50)]
+        near = [n for n in near if n[0] <= PICK_YD]
+        if near:
+            del alive[min(near)[1]]
+    return [{"c": q["c"], "x": q["x"], "y": q["y"], "t": q["t"]} for q in alive.values()]
+
+
 def orb_ground(trigger: WipeTrigger, until: int, debuff_events: list[dict], casts: list[dict],
-               positions: dict, phase_starts: list) -> list[dict]:
+               positions: dict, phase_starts: list, ticks: list = None) -> list[dict]:
     """The orbs on the ground just before `until`: [{"c": carry debuff id, "x", "y" (yd), "t": landed}].
     Every orb that lands (spawned or dropped) is an orb_spawns cast with its position; a pickup (the carry
     debuff starting) takes the nearest orb of its colour within PICK_YD; a Sever takes the orbs in its cone; a
     phase start clears them all; a purple (pop_debuff) older than a Sever STALE_AFTER_SEVER_MS ago is gone.
+    With `ticks` (the tick_ability's timestamps), every orb still pulsing is on the ground too (_ticking): the
+    model above loses orbs (WCL reuses orb NPC instances; the Sever cone has no range), their pulses don't.
     positions: {actor id: [(ms, x yd, y yd), ...]}."""
     colour = dict(trigger.orb_spawns)
     ev = [(e["timestamp"], 0, e) for e in casts if e.get("abilityGameID") in colour and "x" in e]
@@ -544,15 +605,20 @@ def orb_ground(trigger: WipeTrigger, until: int, debuff_events: list[dict], cast
             ground.clear()
     severs = [e["timestamp"] for e in casts if e.get("abilityGameID") in trigger.skip_casts]
     stale = max((s for s in severs if s < until - STALE_AFTER_SEVER_MS), default=None)
-    return [o for o in ground.values() if not (o["c"] == trigger.pop_debuff and stale is not None and o["t"] < stale)]
+    out = [o for o in ground.values() if not (o["c"] == trigger.pop_debuff and stale is not None and o["t"] < stale)]
+    if ticks:
+        for o in _ticking(trigger, until, debuff_events, positions, phase_starts, orb_tick_orbs(trigger, casts, ticks)):
+            if not any(g["c"] == o["c"] and abs(g["x"] - o["x"]) < 0.5 and abs(g["y"] - o["y"]) < 0.5 for g in out):
+                out.append(o)
+    return out
 
 
 def orb_near(trigger: WipeTrigger, burst: int, debuff_events: list[dict], casts: list[dict], positions: dict,
-             phase_starts: list, blast: int) -> tuple:
+             phase_starts: list, blast: int, ticks: list = None) -> tuple:
     """Carriers at the burst within `blast` yd of an orb on the ground, a purple (pop_debuff) on one side
     or the other (their own drop aside), closest first."""
     colours = set(dict(trigger.orb_spawns).values())
-    ground = orb_ground(trigger, burst, debuff_events, casts, positions, phase_starts)
+    ground = orb_ground(trigger, burst, debuff_events, casts, positions, phase_starts, ticks)
     open_, carries = {}, []
     for e in sorted(debuff_events, key=lambda e: e["timestamp"]):
         k = (e.get("abilityGameID"), e.get("targetID"))
@@ -569,6 +635,7 @@ def orb_near(trigger: WipeTrigger, burst: int, debuff_events: list[dict], casts:
             continue
         samples = positions.get(who, [])
         me = _position_at(samples, burst, AT_BURST_POS_MS)
+        picked_at = _position_at(samples, t0, PICK_POS_MS)
         # where they stood a moment before (ENTER_MS back, since they picked it up): in range there too
         # means the orb wasn't really there (it would have blown up then), so it isn't theirs
         before = [s for s in samples if max(t0, burst - ENTER_MS[1]) <= s[0] <= burst - ENTER_MS[0]]
@@ -576,7 +643,8 @@ def orb_near(trigger: WipeTrigger, burst: int, debuff_events: list[dict], casts:
             if abs(o["t"] - t1) <= 50 or trigger.pop_debuff not in (c, o["c"]):
                 continue
             d = math.dist(me, (o["x"], o["y"]))
-            if o["c"] == c and d <= PICK_YD:   # their own colour underfoot: the orb (or pile) they took theirs from
+            # their own colour where they picked theirs up: the orb (or pile) they took it from
+            if o["c"] == c and o["t"] < t0 and math.dist(picked_at or me, (o["x"], o["y"])) <= PICK_YD:
                 continue
             if any(s[0] > o["t"] and math.dist(s[1:], (o["x"], o["y"])) <= blast for s in before):
                 continue
@@ -586,7 +654,7 @@ def orb_near(trigger: WipeTrigger, burst: int, debuff_events: list[dict], casts:
 
 
 def orb_pull_lost(trigger: WipeTrigger, burst: int, debuff_events: list[dict], casts: list[dict],
-                  positions: dict = None, phase_starts: list = (), blast: int = BLAST_YD) -> "PullLoss":
+                  positions: dict = None, phase_starts: list = (), blast: int = BLAST_YD, ticks: list = None) -> "PullLoss":
     """Why a burst (orb_bursts) lost the pull: see the Coiled Altar rules above WIPE_TRIGGERS.
     positions ({actor id: [(ms, x, y), ...]}) and the casts' positions are needed for "near" only."""
     cast_times = sorted(e["timestamp"] for e in casts if e.get("abilityGameID") in trigger.skip_casts and e.get("type", "cast") == "cast")
@@ -608,7 +676,7 @@ def orb_pull_lost(trigger: WipeTrigger, burst: int, debuff_events: list[dict], c
                                   if any(s.get("targetID") == e["targetID"] and 0 <= s["timestamp"] - e["timestamp"] <= SWAP_MS for s in starts)))
     if swapped:
         return PullLoss(burst, "touch", swapped)
-    near = orb_near(trigger, burst, debuff_events, casts, positions, phase_starts, blast) if positions else ()
+    near = orb_near(trigger, burst, debuff_events, casts, positions, phase_starts, blast, ticks) if positions else ()
     if near:
         return PullLoss(burst, "near", near)
     return PullLoss(burst)

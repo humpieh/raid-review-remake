@@ -158,3 +158,49 @@ def test_a_carrier_already_in_range_earlier_is_not_the_blast():
     events = [debuff(95_000, "applydebuff", 4, PURPLE)] + wave(96_600)
     positions = {4: [(95_600, 14, 0), (96_610, 15, 0)]}
     assert orb_pull_lost(T, 96_600, events, casts, positions, [], blast=6).cause is None
+
+
+# --- Orbs on the ground from their pulses, the pile at the pickup spot, entering range late (owner, 2026-12-12) ---
+
+def pulses(t0, per, until):
+    """The tick_ability's hits from one orb that landed at t0: every `per` ms until `until`."""
+    return list(range(t0 + per, until + 1, per))
+
+
+def test_an_orb_still_pulsing_stays_on_the_ground_when_its_npc_lands_another():
+    # WCL reuses orb NPC instances: instance 1 lands a green at (0, 10), then lands another at (30, 0);
+    # the first green keeps pulsing, so it is still there (9-20 #2: picked up there 5.5 s later)
+    casts = [orb(1_000, G_ORB, 0, 10, 1), orb(5_000, G_ORB, 30, 0, 1)]
+    assert [o["x"] for o in orb_ground(T, 8_000, [], casts, {}, [])] == [30]
+    ticks = pulses(1_000, 2_000, 8_000) + pulses(5_000, 2_000, 8_000)
+    assert sorted(o["x"] for o in orb_ground(T, 8_000, [], casts, {}, [], ticks)) == [0, 30]
+
+
+def test_an_orb_whose_pulses_stopped_is_not_added():
+    casts = [orb(1_000, G_ORB, 0, 10, 1), orb(5_500, G_ORB, 30, 0, 1)]   # off each other's phase
+    ticks = pulses(1_000, 2_000, 3_000) + pulses(5_500, 2_000, 20_000)   # the first stopped at 3 s
+    assert [o["x"] for o in orb_ground(T, 20_000, [], casts, {}, [], ticks)] == [30]
+
+
+def test_a_pickup_after_an_orbs_last_pulse_takes_it():
+    casts = [orb(1_000, P_ORB, 0, 10, 1), orb(5_000, G_ORB, 30, 0, 1)]
+    ticks = pulses(1_000, 1_000, 4_000) + pulses(5_000, 2_000, 8_000)
+    events = [debuff(4_200, "applydebuff", 7, PURPLE)]
+    left = orb_ground(T, 6_000, events, casts, {7: [(4_200, 0.5, 10)]}, [], ticks)
+    assert [o["x"] for o in left] == [30]
+
+
+def test_a_purple_by_another_purple_away_from_their_pickup_is_a_blast():
+    # 9-24 #14: Dellaris picked his purple 13 yd away, then walked within 3.4 yd of another purple
+    casts = [orb(90_000, P_ORB, 10, 0, 1), orb(90_000, P_ORB, -10, 0, 2)]
+    events = [debuff(96_000, "applydebuff", 4, PURPLE)] + wave(96_600)
+    positions = {4: [(96_000, -10, 0), (96_610, 6.6, 0)]}
+    assert orb_pull_lost(T, 96_600, events, casts, positions, [], blast=8).blamed == (4,)
+
+
+def test_a_carrier_coming_into_range_half_a_second_before_is_the_blast():
+    # carriers come into range 0.06-0.55 s before the wave
+    casts = [orb(90_000, G_ORB, 10, 0, 1)]
+    events = [debuff(95_000, "applydebuff", 4, PURPLE)] + wave(96_600)
+    positions = {4: [(95_500, 30, 0), (96_100, 15, 0), (96_610, 15, 0)]}
+    assert orb_pull_lost(T, 96_600, events, casts, positions, [], blast=6).blamed == (4,)

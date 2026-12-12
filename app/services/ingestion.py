@@ -9,7 +9,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.mechanics import (BOSS_MECHANICS, IGNORED_BOSSES, WIPE_TRIGGERS, carrier_hits, collisions, mechanic_for,
-                           ADD_POSITIONS_BEFORE_MS, NPCS_TOGETHER_MS, PullLoss, blast_yd, cast_trigger_at, merge_losses, orb_bursts,
+                           ADD_POSITIONS_BEFORE_MS, NPCS_TOGETHER_MS, ORB_POSITIONS_BEFORE_MS, PullLoss, blast_yd, cast_trigger_at, merge_losses, orb_bursts,
                            orb_pull_lost, pull_lost)
 from app.models import (
     CastEvent,
@@ -612,13 +612,31 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                     if "x" in e:
                         positions.setdefault(e["fight"], {}).setdefault(e.get("targetID"), []).append(
                             (e["timestamp"], e["x"] / 100, e["y"] / 100))
+                # Every player's position just before the burst (the carry abilities alone are too sparse), and the
+                # orbs' pulses over the whole pull (which orbs are still on the ground: orb_ground).
+                near_pos = wcl.fetch_window_positions(code, {fid: (first_hits[fid][0] - ORB_POSITIONS_BEFORE_MS,
+                                                                   first_hits[fid][0] + 200) for fid in lost_fids})
+                players = {aid for aid, a in actors.items() if a.get("type") == "Player"}
+                for e in near_pos if isinstance(near_pos, list) else []:
+                    if e.get("actor") in players:
+                        positions.setdefault(e["fight"], {}).setdefault(e["actor"], []).append(
+                            (e["timestamp"], e["x"] / 100, e["y"] / 100))
+                for by_actor in positions.values():
+                    for samples in by_actor.values():
+                        samples.sort()
+                ticks: dict = {}
+                if t.tick_ability:
+                    tick_events = wcl.fetch_tick_times(code, {fid: (fight_map[fid].start_time_ms or 0, first_hits[fid][0] + 1000)
+                                                              for fid in lost_fids}, t.tick_ability)
+                    for e in tick_events if isinstance(tick_events, list) else []:
+                        ticks.setdefault(e["fight"], []).append(e["timestamp"])
             else:
-                at_casts, positions = {}, {}
+                at_casts, positions, ticks = {}, {}, {}
             for fid in lost_fids:
                 phases = _json.loads(fight_map[fid].phase_starts or "[]")
                 losses[fid] = orb_pull_lost(t, first_hits[fid][0], inputs["debuffs"].get(fid, []),
                                             at_casts.get(fid) or inputs["casts"].get(fid, []),
-                                            positions.get(fid), phases, blast_yd(report.report_date))
+                                            positions.get(fid), phases, blast_yd(report.report_date), ticks.get(fid))
             store_losses(t, losses, first_hits)
             continue
         first_hits = first_job.result()

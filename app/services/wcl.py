@@ -379,6 +379,48 @@ query GetEnemyPositions($code: String!, $fightIds: [Int]!, $targetId: Int!, $sta
 }
 """
 
+GET_WINDOW_ALL_QUERY = """
+query GetWindowAll($code: String!, $fightIds: [Int]!, $startTime: Float, $endTime: Float) {
+  reportData {
+    report(code: $code) {
+      events(
+        fightIDs: $fightIds
+        dataType: All
+        hostilityType: Friendlies
+        includeResources: true
+        limit: 10000
+        startTime: $startTime
+        endTime: $endTime
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
+GET_TICKS_QUERY = """
+query GetTicks($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: Float, $endTime: Float) {
+  reportData {
+    report(code: $code) {
+      events(
+        fightIDs: $fightIds
+        dataType: DamageTaken
+        hostilityType: Friendlies
+        filterExpression: $filter
+        limit: 10000
+        startTime: $startTime
+        endTime: $endTime
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
 GET_POSITIONS_QUERY = """
 query GetPositions($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: Float) {
   reportData {
@@ -743,6 +785,28 @@ class WCLClient:
             fid: {"code": code, "fightIds": [fid], "filter": f"ability.id IN ({', '.join(str(i) for i in ids)})"}
             for fid in fight_ids})
         return [{k: e[k] for k in ("fight", "timestamp", "targetID", "x", "y") if k in e} for e in events]
+
+    def fetch_window_positions(self, code: str, windows: dict) -> List[dict]:
+        """Where every friendly actor stood in a window {fight id: (start ms, end ms)}: every event with resources
+        (x/y in WCL hundredths of a yard; resourceActor 1 = the source's, 2 = the target's), one query per fight.
+        Returns [{"fight", "timestamp", "actor", "x", "y"}]; the caller keeps the players."""
+        events = self._paged_events_per_fight(GET_WINDOW_ALL_QUERY, {
+            fid: {"code": code, "fightIds": [fid], "startTime": start, "endTime": end} for fid, (start, end) in windows.items()})
+        out = []
+        for e in events:
+            if "x" not in e:
+                continue
+            who = e.get("sourceID") if e.get("resourceActor") == 1 else e.get("targetID")
+            out.append({"fight": e.get("fight"), "timestamp": e["timestamp"], "actor": who, "x": e["x"], "y": e["y"]})
+        return out
+
+    def fetch_tick_times(self, code: str, windows: dict, ability_id: int) -> List[dict]:
+        """When one ability hit players, per fight in a window {fight id: (start ms, end ms)}, one query per fight.
+        Slimmed to fight and timestamp."""
+        events = self._paged_events_per_fight(GET_TICKS_QUERY, {
+            fid: {"code": code, "fightIds": [fid], "filter": f"ability.id = {ability_id}", "startTime": start, "endTime": end}
+            for fid, (start, end) in windows.items()})
+        return [{"fight": e.get("fight"), "timestamp": e["timestamp"]} for e in events]
 
     def fetch_enemy_positions(self, code: str, windows: dict, actor_ids: List[int]) -> List[dict]:
         """Damage done to the given NPCs (report actor ids: targetID works on DamageDone only, a
