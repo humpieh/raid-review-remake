@@ -9,7 +9,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.mechanics import (BOSS_MECHANICS, IGNORED_BOSSES, WIPE_TRIGGERS, carrier_hits, collisions, mechanic_for,
-                           ADD_POSITIONS_BEFORE_MS, NPCS_TOGETHER_MS, PullLoss, cast_trigger_at, merge_losses, orb_bursts,
+                           ADD_POSITIONS_BEFORE_MS, NPCS_TOGETHER_MS, PullLoss, blast_yd, cast_trigger_at, merge_losses, orb_bursts,
                            orb_pull_lost, pull_lost)
 from app.models import (
     CastEvent,
@@ -601,7 +601,24 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 bursts = orb_bursts(t, debuffs, casts, _json.loads(fight_map[fid].phase_starts or "[]"))
                 if bursts:
                     first_hits[fid] = (bursts[0], None)
-                    losses[fid] = orb_pull_lost(t, bursts[0], debuffs, casts)
+            # Pulls a burst lost: where the orbs lay and the players stood (orb_near), fetched for these only.
+            lost_fids = list(first_hits)
+            if lost_fids and t.orb_spawns:
+                ids = [c for c, _ in t.orb_spawns] + list(t.skip_casts) + ([t.deluge_cast] if t.deluge_cast else [])
+                at_casts = _by_fight(r if isinstance(r := wcl.fetch_enemy_casts_at(code, lost_fids, ids), list) else [])
+                pos_events = wcl.fetch_positions(code, lost_fids, list(t.position_abilities))
+                positions: dict = {}
+                for e in pos_events if isinstance(pos_events, list) else []:
+                    if "x" in e:
+                        positions.setdefault(e["fight"], {}).setdefault(e.get("targetID"), []).append(
+                            (e["timestamp"], e["x"] / 100, e["y"] / 100))
+            else:
+                at_casts, positions = {}, {}
+            for fid in lost_fids:
+                phases = _json.loads(fight_map[fid].phase_starts or "[]")
+                losses[fid] = orb_pull_lost(t, first_hits[fid][0], inputs["debuffs"].get(fid, []),
+                                            at_casts.get(fid) or inputs["casts"].get(fid, []),
+                                            positions.get(fid), phases, blast_yd(report.report_date))
             store_losses(t, losses, first_hits)
             continue
         first_hits = first_job.result()

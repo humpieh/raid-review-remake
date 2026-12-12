@@ -88,3 +88,73 @@ def test_orb_column_counts_the_blamed_players(db):
     db.commit()
     rows = {r["raider"].name: r["counts"].get("orb-wipe", 0) for r in _mechanic_rows(db, tier.id, "The Coiled Altar")}
     assert rows.get("Halvorn") == 1 and rows.get("Tank") == 1 and rows.get("Other", 0) == 0
+
+
+# --- Toxic Deluge and a purple's blast range (owner, 2026-12-12; wiki + Method) ---
+from app.mechanics import blast_yd, orb_ground  # noqa: E402
+
+G_ORB, P_ORB, DELUGE = 1282403, 1309742, 1299960
+
+
+def orb(t, kind, x, y, inst):
+    """An orb landing at (x, y) yd: a cast by the orb NPC, WCL positions in hundredths of a yard."""
+    return {"timestamp": t, "type": "cast", "abilityGameID": kind, "sourceID": 50, "sourceInstance": inst,
+            "x": x * 100, "y": y * 100}
+
+
+def test_a_wave_at_toxic_deluge_is_the_purples_left_on_the_ground():
+    lost = orb_pull_lost(T, 45_020, wave(45_020), [{"timestamp": 45_000, "type": "cast", "abilityGameID": DELUGE}])
+    assert (lost.cause, lost.blamed) == ("deluge", ())
+
+
+def test_blast_range_is_8_yd_then_6_from_the_hotfix():
+    assert blast_yd("2026-10-12") == 8 and blast_yd("2026-10-13") == 6
+
+
+def test_a_purple_carrier_within_range_of_a_green_is_blamed():
+    # 11-19 #2: Bramwyk's purple came within 5.8 yd of a green on the ground as the raid blew up
+    casts = [orb(90_000, G_ORB, 10, 0, 1)]
+    events = [debuff(95_000, "applydebuff", 4, PURPLE)] + wave(96_600)
+    positions = {4: [(95_000, 30, 0), (96_610, 15.8, 0)], 5: [(96_610, 13, 0)]}
+    lost = orb_pull_lost(T, 96_600, events, casts, positions, [], blast=6)
+    assert (lost.cause, lost.blamed) == ("near", (4,))
+    # the same spot outside the range: no cause
+    assert orb_pull_lost(T, 96_600, events, casts, positions, [], blast=5).cause is None
+
+
+def test_a_green_carrier_near_a_green_is_not_a_blast():
+    casts = [orb(90_000, G_ORB, 10, 0, 1)]
+    events = [debuff(95_000, "applydebuff", 4, GREEN)] + wave(96_600)
+    lost = orb_pull_lost(T, 96_600, events, casts, {4: [(96_610, 12, 0)]}, [], blast=8)
+    assert lost.cause is None
+
+
+def test_orbs_on_the_ground_follow_pickups_severs_and_phases():
+    casts = [orb(1_000, G_ORB, 0, 10, 1), orb(1_000, P_ORB, 20, 0, 2), orb(1_000, P_ORB, -20, 0, 3)]
+    # player 7 picks up the green at 2 s; a Sever at 3 s, its cone toward +x (WCL facing + 180°)
+    events = [debuff(2_000, "applydebuff", 7, GREEN)]
+    positions = {7: [(2_000, 0.5, 10)]}
+    sever_cast = {"timestamp": 3_000, "type": "cast", "abilityGameID": SEVER, "x": 0, "y": 0, "facing": 314}
+    left = orb_ground(T, 2_500, events, casts, positions, [])
+    assert sorted(o["x"] for o in left) == [-20, 20]
+    left = orb_ground(T, 3_500, events, casts + [sever_cast], positions, [])
+    assert [o["x"] for o in left] == [-20]         # the Sever's cone (toward +x) took the purple there
+    assert orb_ground(T, 3_500, events, casts, positions, [[2, 3_200]]) == []
+    # a purple older than a Sever 10.5 s ago is gone (hit, or it would have blown up)
+    assert orb_ground(T, 14_000, events, casts + [dict(sever_cast, facing=0)], positions, []) == []
+
+
+def test_a_purple_carrier_on_the_purple_they_took_is_not_a_blast():
+    # just picked up from a pile of purples: one still underfoot isn't a blast (0.8-1.5% false hits, else ~8%)
+    casts = [orb(90_000, P_ORB, 10, 0, 1), orb(90_000, P_ORB, 11, 0, 2)]
+    events = [debuff(96_000, "applydebuff", 4, PURPLE)] + wave(96_600)
+    positions = {4: [(96_000, 10, 0), (96_610, 12, 0)]}
+    assert orb_pull_lost(T, 96_600, events, casts, positions, [], blast=8).cause is None
+
+
+def test_a_carrier_already_in_range_earlier_is_not_the_blast():
+    # in range of that green a second before without a blow-up: the orb wasn't really there
+    casts = [orb(90_000, G_ORB, 10, 0, 1)]
+    events = [debuff(95_000, "applydebuff", 4, PURPLE)] + wave(96_600)
+    positions = {4: [(95_600, 14, 0), (96_610, 15, 0)]}
+    assert orb_pull_lost(T, 96_600, events, casts, positions, [], blast=6).cause is None

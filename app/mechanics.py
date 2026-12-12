@@ -14,6 +14,7 @@ IDs were identified from MyGuild's own logs (2026-10).
 Adding/changing a damage/debuff mechanic needs a re-ingest of the affected reports
 (cheap: the raw WCL cache only downloads the new queries); death mechanics don't.
 """
+import math
 from dataclasses import dataclass, field, replace
 
 from app.death_limit import DEFAULT_DEATH_LIMIT, trigger_counts
@@ -360,6 +361,12 @@ class WipeTrigger:
     swap: tuple = ()
     pop_debuff: int = 0
     pop_after_ms: tuple = ()
+    # Orbs on the ground (orb_ground): ((orb cast id, carry debuff id), ...) — every orb, spawned or dropped,
+    # is a cast with its position; picking it up is the carry debuff. `deluge_cast`: a cast that blows up the
+    # pop_debuff orbs still on the ground. `position_abilities`: players' damage taken that carries positions.
+    orb_spawns: tuple = ()
+    deluge_cast: int = 0
+    position_abilities: tuple = ()
 
 
 # Owner's rules (2026-10-24), checked on 20 top-guild kills: none had 2+ vipers, 13 had none, 5 of the
@@ -419,13 +426,23 @@ WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
     #    Never the tank (owner).
     #  - a green carrier walked onto a purple: their green ends and a purple starts in the same moment (VOD
     #    11-19 #1: Alderan, 22.09 / 22.10 s, then the wave at 22.24 s; 7 pulls) -> that player.
+    #  - a Toxic Deluge 1299960 cast with the wave (≤ 0.3 s): the purples still on the ground blow up (wiki,
+    #    Method; 3 pulls, 0-20 ms after the cast) -> nobody (owner, 2026-12-12).
+    #  - a carrier within a purple's blast range of another orb: a purple (carried or on the ground) blows up
+    #    every orb within 8 yd, 6 yd from the 2026-10-13 hotfix (wiki, Method; owner 2026-12-12). Carriers at the
+    #    wave stand 5-8 yd (4.8-5.8 after the hotfix) from the orb: the moment they step into range; players
+    #    otherwise stay at 9-10 yd. Orbs on the ground: orb_ground -> every carrier in range.
     #  - anything else: cause unknown, check VOD.
     "The Coiled Altar": [
         WipeTrigger("orb", "Orbs blew up", npc_game_id=271982, phases=(1, 2, 3, 4, 5),
                     burst_debuff=1299838, skip_casts=(1299684, 1307292), swap=(1282419, 1310498),
                     pop_debuff=1310498, pop_after_ms=(9_800, 10_500), carrier_debuff=1310498, mechanic="orb-wipe",
+                    orb_spawns=((1282403, 1282419), (1309742, 1310498)), deluge_cast=1299960,
+                    position_abilities=(1282288, 1310691, 1299838),
                     causes={"missed-sever": "a purple orb the Sever missed blew up",
-                            "touch": "they walked into a purple orb carrying a green one"}),
+                            "touch": "they walked into a purple orb carrying a green one",
+                            "near": "they carried an orb within a purple's blast range of another orb",
+                            "deluge": "purple orbs were still on the ground at Toxic Deluge"}),
     ],
 }
 
@@ -475,8 +492,103 @@ def orb_bursts(trigger: WipeTrigger, debuff_events: list[dict], casts: list[dict
     return out
 
 
-def orb_pull_lost(trigger: WipeTrigger, burst: int, debuff_events: list[dict], casts: list[dict]) -> "PullLoss":
-    """Why a burst (orb_bursts) lost the pull: see the Coiled Altar rules above WIPE_TRIGGERS."""
+DELUGE_MS = 300           # a burst this close to a deluge_cast is that cast's
+BLAST_YD, BLAST_YD_FROM_HOTFIX, BLAST_HOTFIX = 8, 6, "2026-10-13"   # a purple's blast range (hotfix 2026-10-13)
+PICK_YD, PICK_POS_MS = 4, 1_200   # a pickup takes the nearest orb of its colour this close (position ≤ this old)
+AT_BURST_POS_MS = 120     # a carrier's position at the burst: a sample this close (Venom Rupture's own hit)
+SEVER_CONE_DEG = 45       # a Sever hits the ground orbs within this of its facing (half-angle)
+ENTER_MS = (300, 1_500)   # a carrier's earlier positions (this long before the burst) must be out of range
+STALE_AFTER_SEVER_MS = 10_500   # a purple older than a Sever this long ago is gone (hit, or it would have popped)
+
+
+def blast_yd(report_date) -> int:
+    """A purple's blast range on a log's date (str or datetime)."""
+    return BLAST_YD if str(report_date)[:10] < BLAST_HOTFIX else BLAST_YD_FROM_HOTFIX
+
+
+def _position_at(samples: list, t: int, max_ms: int):
+    """(x, y) yd of the sample [(ms, x, y), ...] closest to t, or None if none is within max_ms."""
+    best = min(samples, key=lambda s: abs(s[0] - t), default=None)
+    return best[1:] if best and abs(best[0] - t) <= max_ms else None
+
+
+def orb_ground(trigger: WipeTrigger, until: int, debuff_events: list[dict], casts: list[dict],
+               positions: dict, phase_starts: list) -> list[dict]:
+    """The orbs on the ground just before `until`: [{"c": carry debuff id, "x", "y" (yd), "t": landed}].
+    Every orb that lands (spawned or dropped) is an orb_spawns cast with its position; a pickup (the carry
+    debuff starting) takes the nearest orb of its colour within PICK_YD; a Sever takes the orbs in its cone; a
+    phase start clears them all; a purple (pop_debuff) older than a Sever STALE_AFTER_SEVER_MS ago is gone.
+    positions: {actor id: [(ms, x yd, y yd), ...]}."""
+    colour = dict(trigger.orb_spawns)
+    ev = [(e["timestamp"], 0, e) for e in casts if e.get("abilityGameID") in colour and "x" in e]
+    ev += [(e["timestamp"], 1, e) for e in debuff_events if e.get("abilityGameID") in colour.values() and e.get("type") == "applydebuff"]
+    ev += [(e["timestamp"], 2, e) for e in casts if e.get("abilityGameID") in trigger.skip_casts and "x" in e]
+    ev += [(start, 3, None) for _, start in phase_starts]
+    ground: dict = {}
+    for t, kind, e in sorted((x for x in ev if x[0] < until - 30), key=lambda x: (x[0], x[1])):
+        if kind == 0:
+            ground[(e.get("sourceID"), e.get("sourceInstance"))] = {   # one orb NPC: its new cast replaces its old spot
+                "c": colour[e["abilityGameID"]], "x": e["x"] / 100, "y": e["y"] / 100, "t": t}
+        elif kind == 1:
+            me = _position_at(positions.get(e.get("targetID"), []), t, PICK_POS_MS)
+            near = sorted((math.dist(me, (o["x"], o["y"])), k) for k, o in ground.items()
+                          if o["c"] == e["abilityGameID"]) if me else []
+            if near and near[0][0] <= PICK_YD:
+                del ground[near[0][1]]
+        elif kind == 2:
+            bx, by, facing = e["x"] / 100, e["y"] / 100, math.degrees(e.get("facing", 0) / 100) + 180
+            for k in [k for k, o in ground.items()
+                      if abs((math.degrees(math.atan2(o["y"] - by, o["x"] - bx)) - facing + 180) % 360 - 180) <= SEVER_CONE_DEG]:
+                del ground[k]
+        else:
+            ground.clear()
+    severs = [e["timestamp"] for e in casts if e.get("abilityGameID") in trigger.skip_casts]
+    stale = max((s for s in severs if s < until - STALE_AFTER_SEVER_MS), default=None)
+    return [o for o in ground.values() if not (o["c"] == trigger.pop_debuff and stale is not None and o["t"] < stale)]
+
+
+def orb_near(trigger: WipeTrigger, burst: int, debuff_events: list[dict], casts: list[dict], positions: dict,
+             phase_starts: list, blast: int) -> tuple:
+    """Carriers at the burst within `blast` yd of an orb on the ground, a purple (pop_debuff) on one side
+    or the other (their own drop aside), closest first."""
+    colours = set(dict(trigger.orb_spawns).values())
+    ground = orb_ground(trigger, burst, debuff_events, casts, positions, phase_starts)
+    open_, carries = {}, []
+    for e in sorted(debuff_events, key=lambda e: e["timestamp"]):
+        k = (e.get("abilityGameID"), e.get("targetID"))
+        if k[0] not in colours:
+            continue
+        if e.get("type") == "applydebuff":
+            open_[k] = e["timestamp"]
+        elif e.get("type") == "removedebuff" and k in open_:
+            carries.append((k[0], k[1], open_.pop(k), e["timestamp"]))
+    carries += [(c, who, t0, burst) for (c, who), t0 in open_.items()]
+    found = {}
+    for c, who, t0, t1 in carries:
+        if not t0 <= burst <= t1 + 60:
+            continue
+        samples = positions.get(who, [])
+        me = _position_at(samples, burst, AT_BURST_POS_MS)
+        # where they stood a moment before (ENTER_MS back, since they picked it up): in range there too
+        # means the orb wasn't really there (it would have blown up then), so it isn't theirs
+        before = [s for s in samples if max(t0, burst - ENTER_MS[1]) <= s[0] <= burst - ENTER_MS[0]]
+        for o in ground if me else ():
+            if abs(o["t"] - t1) <= 50 or trigger.pop_debuff not in (c, o["c"]):
+                continue
+            d = math.dist(me, (o["x"], o["y"]))
+            if o["c"] == c and d <= PICK_YD:   # their own colour underfoot: the orb (or pile) they took theirs from
+                continue
+            if any(s[0] > o["t"] and math.dist(s[1:], (o["x"], o["y"])) <= blast for s in before):
+                continue
+            if d <= blast and d < found.get(who, 99):
+                found[who] = d
+    return tuple(sorted(found, key=found.get))
+
+
+def orb_pull_lost(trigger: WipeTrigger, burst: int, debuff_events: list[dict], casts: list[dict],
+                  positions: dict = None, phase_starts: list = (), blast: int = BLAST_YD) -> "PullLoss":
+    """Why a burst (orb_bursts) lost the pull: see the Coiled Altar rules above WIPE_TRIGGERS.
+    positions ({actor id: [(ms, x, y), ...]}) and the casts' positions are needed for "near" only."""
     cast_times = sorted(e["timestamp"] for e in casts if e.get("abilityGameID") in trigger.skip_casts and e.get("type", "cast") == "cast")
     last = max((c for c in cast_times if c < burst), default=None)
     lo, hi = trigger.pop_after_ms
@@ -485,6 +597,9 @@ def orb_pull_lost(trigger: WipeTrigger, burst: int, debuff_events: list[dict], c
                                   if e.get("abilityGameID") == trigger.pop_debuff and e.get("type") == "removedebuff"
                                   and abs(e["timestamp"] - last) <= POP_CARRY_MS))
         return PullLoss(burst, "missed-sever", hit)
+    if trigger.deluge_cast and any(e.get("abilityGameID") == trigger.deluge_cast and abs(burst - e["timestamp"]) <= DELUGE_MS
+                                   for e in casts):
+        return PullLoss(burst, "deluge")
     a, b = trigger.swap
     ends = [e for e in debuff_events if e.get("abilityGameID") == a and e.get("type") == "removedebuff"
             and 0 <= burst - e["timestamp"] <= SWAP_BEFORE_MS]
@@ -493,6 +608,9 @@ def orb_pull_lost(trigger: WipeTrigger, burst: int, debuff_events: list[dict], c
                                   if any(s.get("targetID") == e["targetID"] and 0 <= s["timestamp"] - e["timestamp"] <= SWAP_MS for s in starts)))
     if swapped:
         return PullLoss(burst, "touch", swapped)
+    near = orb_near(trigger, burst, debuff_events, casts, positions, phase_starts, blast) if positions else ()
+    if near:
+        return PullLoss(burst, "near", near)
     return PullLoss(burst)
 
 # A viper is first hit from 0.5 s before (log order) to 2.5 s after its egg's end is logged

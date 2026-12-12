@@ -54,7 +54,16 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   (a purple it missed pops ~10.1 s after the cast; owner's VOD 11-19 #3) → blamed: the purple carrier whose carry ended
   within 150 ms of that cast (hit by it while carrying), else nobody, cause shown; **never the tank** (owner). **Touch** =
   a player's green ended and a purple started ≤ 100 ms later, ≤ 2 s before the wave (walked onto a purple carrying a
-  green; owner's VOD 11-19 #1, Alderan) → that player. Anything else: *cause unknown, check VOD*. In our logs (to 12-01):
+  green; owner's VOD 11-19 #1, Alderan) → that player. **Toxic Deluge** (owner 2026-12-12; wiki, Method) = a Toxic Deluge
+  1299960 cast ≤ 0.3 s from the wave: the purples left on the ground blew up → nobody. **Near** (owner 2026-12-12;
+  wiki, Method) = a carrier within a purple's blast range of another orb at the wave (a purple carried or on the
+  ground blows up every orb within **8 yd, 6 yd from the 2026-10-13 hotfix**; purple-purple too) → every such
+  carrier. Orbs on the ground (`orb_ground`): every landing (spawn or drop) is an orb cast with its position, one
+  per orb NPC instance; a pickup takes the nearest orb of its colour ≤ 4 yd; a Sever takes the orbs in its 45° cone;
+  a phase start clears them; a purple older than a Sever 10.5 s ago is gone. Not counted: an orb of the carrier's own
+  colour ≤ 4 yd (the pile they took theirs from), and an orb they were already in range of 0.3-1.5 s before (it
+  would have blown up then). Checked on normal play: the rule names someone at 0.8-1.5% of non-wipe moments, against
+  53% of the wipes. Anything else: *cause unknown, check VOD*. In our logs (to 12-01), before Deluge/Near:
   86 pulls — missed Sever 10 (5 blamed), touch 10, unknown 66. Mechanics column **Orbs blew up** (`orb-wipe`, owner
   2026-12-12): exactly the pull's `wipe_blames` (by hand too, any role), like Ula'tek's egg column; nothing else counts there.
   **Scrubbed mechanic** (owner, 2026-11-02): a mechanic the owner takes off one pull isn't counted there for anyone

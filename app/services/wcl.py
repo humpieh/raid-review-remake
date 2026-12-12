@@ -256,6 +256,27 @@ query GetEnemyCasts($code: String!, $fightIds: [Int]!, $filter: String!, $startT
 }
 """
 
+GET_ENEMY_CASTS_AT_QUERY = """
+query GetEnemyCastsAt($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: Float) {
+  reportData {
+    report(code: $code) {
+      events(
+        fightIDs: $fightIds
+        dataType: All
+        hostilityType: Enemies
+        filterExpression: $filter
+        includeResources: true
+        limit: 10000
+        startTime: $startTime
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
 GET_DAMAGE_TAKEN_QUERY = """
 query GetDamageTaken($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: Float) {
   reportData {
@@ -713,12 +734,14 @@ class WCLClient:
                     first[fid] = (ev["timestamp"], (ev["x"] / 100, ev["y"] / 100) if "x" in ev else None)
         return first
 
-    def fetch_positions(self, code: str, fight_ids: List[int], ability_id: int) -> List[dict]:
-        """Damage taken from one ability (e.g. a debuff's periodic damage on its carrier) with the
+    def fetch_positions(self, code: str, fight_ids: List[int], ability_id) -> List[dict]:
+        """Damage taken from one ability or several (e.g. a debuff's periodic damage on its carrier) with the
         target's position (x/y, WCL hundredths of a yard), one query per fight. Slimmed to the fields
         used, since resource data is large."""
+        ids = ability_id if isinstance(ability_id, (list, tuple)) else [ability_id]
         events = self._paged_events_per_fight(GET_POSITIONS_QUERY, {
-            fid: {"code": code, "fightIds": [fid], "filter": f"ability.id = {ability_id}"} for fid in fight_ids})
+            fid: {"code": code, "fightIds": [fid], "filter": f"ability.id IN ({', '.join(str(i) for i in ids)})"}
+            for fid in fight_ids})
         return [{k: e[k] for k in ("fight", "timestamp", "targetID", "x", "y") if k in e} for e in events]
 
     def fetch_enemy_positions(self, code: str, windows: dict, actor_ids: List[int]) -> List[dict]:
@@ -768,6 +791,16 @@ class WCLClient:
         return self._paged_events_per_fight(GET_ENEMY_CASTS_QUERY, {
             fid: {"code": code, "fightIds": [fid], "filter": filter_expr} for fid in fight_ids
         })
+
+    def fetch_enemy_casts_at(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
+        """fetch_enemy_casts with where the caster stood and faced (x/y in WCL hundredths of a yard, facing in
+        hundredths of a radian), one query per fight. Slimmed to the fields used. dataType All: Casts leaves out
+        casts by some NPCs (the Coiled Altar's orbs)."""
+        filter_expr = f"type = 'cast' AND ability.id IN ({', '.join(str(i) for i in ability_ids)})"
+        events = self._paged_events_per_fight(GET_ENEMY_CASTS_AT_QUERY, {
+            fid: {"code": code, "fightIds": [fid], "filter": filter_expr} for fid in fight_ids})
+        keep = ("fight", "timestamp", "type", "abilityGameID", "sourceID", "sourceInstance", "x", "y", "facing")
+        return [{k: e[k] for k in keep if k in e} for e in events]
 
     def fetch_all_casts(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """Cast events for the given ability IDs, one query per fight."""
