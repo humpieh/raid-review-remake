@@ -9,7 +9,8 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from app.mechanics import (BOSS_MECHANICS, IGNORED_BOSSES, WIPE_TRIGGERS, carrier_hits, collisions, mechanic_for,
-                           ADD_POSITIONS_BEFORE_MS, NPCS_TOGETHER_MS, PullLoss, cast_trigger_at, merge_losses, pull_lost)
+                           ADD_POSITIONS_BEFORE_MS, NPCS_TOGETHER_MS, PullLoss, cast_trigger_at, merge_losses, orb_bursts,
+                           orb_pull_lost, pull_lost)
 from app.models import (
     CastEvent,
     Death,
@@ -338,6 +339,12 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
                 npc_actors = [aid for aid, a in actors.items() if a.get("gameID") == t.npc_game_id]
                 if not npc_actors:
                     continue   # never appeared in this log
+                if t.burst_debuff:   # a burst trigger (orb_bursts): the raid's debuff waves and the casts that explain them
+                    ids = list(dict.fromkeys(i for i in (t.burst_debuff, *t.swap, t.pop_debuff) if i))
+                    trigger_jobs.append((t, boss_fight_ids, npc_actors, None, {
+                        "debuffs": pool.submit(wcl.fetch_debuff_events, code, boss_fight_ids, ids),
+                        "casts": pool.submit(wcl.fetch_enemy_casts, code, boss_fight_ids, list(t.skip_casts))}))
+                    continue
                 inputs = {
                     "carrier_events": t.carrier_debuff and pool.submit(wcl.fetch_debuff_events, code, boss_fight_ids, [t.carrier_debuff]),
                     "blame_hits": t.blame_ability and pool.submit(wcl.fetch_damage_taken_by_ability, code, boss_fight_ids, [t.blame_ability]),
@@ -554,7 +561,49 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     # 2026-10-24). Stored for every pull with lost_from_deaths (the smallest wipe limit it loses the pull
     # at); nothing after it counts at those limits: deaths, defensives and mechanics, all at query time.
     wipe_blames = []
+
+    def store_losses(t, losses, first_hits):
+        nonlocal wipe_blames
+        for fid, lost in losses.items():
+            fight = fight_map[fid]
+            if lost and t.cast_id:
+                lost = PullLoss(lost.lost_at, "cast")
+            if not lost:
+                continue
+            # Stored only if the NPC's first hit came before the MAX_DEATH_LIMIT-th death: an egg broken by a
+            # mass wipe spawns its viper after everyone died. It loses the pull at limits whose last death came
+            # after the cut (the egg's end, else the first hit or cast), not the first hit (owner, 2026-10-30):
+            # a carrier killed by their own hatch never beats their viper, and a higher limit never counts fewer deaths.
+            died_by = lambda ms: sum(1 for r in death_rows if r.fight_id == fight.id and r.death_order > 0 and r.time_ms <= ms)
+            if died_by(first_hits[fid][0]) >= MAX_DEATH_LIMIT:
+                continue
+            lost_from = 1 + died_by(lost.lost_at)
+            if fight.lost_at_ms is not None:   # another trigger lost it too: the earlier one counts
+                if fight.lost_at_ms <= lost.lost_at:
+                    continue
+                wipe_blames = [b for b in wipe_blames if b.fight_id != fight.id]
+            fight.lost_at_ms, fight.lost_to, fight.lost_cause = lost.lost_at, t.key, lost.cause
+            fight.lost_from_deaths = lost_from
+            for actor_id in lost.blamed:
+                actor = actors.get(actor_id, {})
+                raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
+                if raider:
+                    wipe_blames.append(WipeBlame(fight_id=fight.id, raider_id=raider.id))
+
     for t, boss_fight_ids, npc_actors, first_job, input_jobs in trigger_jobs:
+        if t.burst_debuff:   # The Coiled Altar's orbs: the first unexplained burst loses the pull (orb_pull_lost)
+            inputs = {k: _by_fight(r if isinstance(r := job.result(), list) else []) for k, job in input_jobs.items()}
+            losses, first_hits = {}, {}
+            for fid in boss_fight_ids:
+                if fight_map[fid].is_kill:
+                    continue
+                debuffs, casts = inputs["debuffs"].get(fid, []), inputs["casts"].get(fid, [])
+                bursts = orb_bursts(t, debuffs, casts, _json.loads(fight_map[fid].phase_starts or "[]"))
+                if bursts:
+                    first_hits[fid] = (bursts[0], None)
+                    losses[fid] = orb_pull_lost(t, bursts[0], debuffs, casts)
+            store_losses(t, losses, first_hits)
+            continue
         first_hits = first_job.result()
         if t.cast_id and isinstance(first_hits, list):   # a cast trigger: its moment, as a "first hit" with no position
             casts = _by_fight(first_hits)
@@ -599,31 +648,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
             for fid in unknown:
                 judged[fid] = [judge(fid, h, add_positions.get(fid, [])) for h in hits[fid]]
         losses.update({fid: merge_losses(ls) for fid, ls in judged.items()})
-        for fid, lost in losses.items():
-            fight = fight_map[fid]
-            if lost and t.cast_id:
-                lost = PullLoss(lost.lost_at, "cast")
-            if not lost:
-                continue
-            # Stored only if the NPC's first hit came before the MAX_DEATH_LIMIT-th death: an egg broken by a
-            # mass wipe spawns its viper after everyone died. It loses the pull at limits whose last death came
-            # after the cut (the egg's end, else the first hit or cast), not the first hit (owner, 2026-10-30):
-            # a carrier killed by their own hatch never beats their viper, and a higher limit never counts fewer deaths.
-            died_by = lambda ms: sum(1 for r in death_rows if r.fight_id == fight.id and r.death_order > 0 and r.time_ms <= ms)
-            if died_by(first_hits[fid][0]) >= MAX_DEATH_LIMIT:
-                continue
-            lost_from = 1 + died_by(lost.lost_at)
-            if fight.lost_at_ms is not None:   # another trigger lost it too: the earlier one counts
-                if fight.lost_at_ms <= lost.lost_at:
-                    continue
-                wipe_blames = [b for b in wipe_blames if b.fight_id != fight.id]
-            fight.lost_at_ms, fight.lost_to, fight.lost_cause = lost.lost_at, t.key, lost.cause
-            fight.lost_from_deaths = lost_from
-            for actor_id in lost.blamed:
-                actor = actors.get(actor_id, {})
-                raider = get_or_cache_raider(actor.get("name", "Unknown"), actor.get("subType"), actor.get("icon"))
-                if raider:
-                    wipe_blames.append(WipeBlame(fight_id=fight.id, raider_id=raider.id))
+        store_losses(t, losses, first_hits)
     db.add_all(wipe_blames)
 
     # Role/spec each player played in each pull (used by spec filters below and step 9).

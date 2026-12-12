@@ -38,7 +38,7 @@ from app import guilds
 from app.services.raider_names import current_name, load_renames
 from app.database import SessionLocal
 from app.death_limit import DEFAULT_DEATH_LIMIT, MAX_DEATH_LIMIT, counted_casts, counted_deaths
-from app.mechanics import (BOSS_MECHANICS, HIT_MERGE_MS, IGNORED_BOSSES, LATE_HIT_MS, SOAK_AFTER_MS, SOAK_BEFORE_MS, WIPE_TRIGGERS,
+from app.mechanics import (BOSS_MECHANICS, HIT_MERGE_MS, IGNORED_BOSSES, LATE_HIT_MS, SOAK_AFTER_MS, SOAK_BEFORE_MS, WIPE_TRIGGERS, orb_bursts,
                            boss_order_key, carrier_hits, count_hits, counted_events, mechanic_cutoff, scrubbed_mechanics, phase_id_at, pull_cutoffs,
                            hit_clusters, pull_rules_filter)
 from app.models import CastEvent, Death, EncounterPhase, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier, WipeBlame
@@ -172,7 +172,15 @@ for rep in reports if w else []:
             if not npcs:
                 continue
             moment = {}
-            if t.cast_id:
+            if t.burst_debuff:   # The Coiled Altar's orbs: the first Venom Rupture wave no Sever or phase change explains
+                deb = w.fetch_debuff_events(code, tfids, list(dict.fromkeys(i for i in (t.burst_debuff, *t.swap, t.pop_debuff) if i)))
+                casts = w.fetch_enemy_casts(code, tfids, list(t.skip_casts))
+                for wfid in tfids:
+                    b = orb_bursts(t, [e for e in deb if e["fight"] == wfid], [e for e in casts if e["fight"] == wfid],
+                                   json.loads(stored[wfid].phase_starts or "[]"))
+                    if b:
+                        moment[wfid] = b[0]
+            elif t.cast_id:
                 n_casts = Counter()
                 for e in sorted(w.fetch_enemy_casts(code, tfids, [t.cast_id]), key=lambda e: e["timestamp"]):
                     who = (e["fight"], e.get("sourceID"), e.get("sourceInstance"))

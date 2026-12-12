@@ -344,6 +344,15 @@ class WipeTrigger:
     mechanic: str = ""
     cast_id: int = 0
     nth_cast: int = 0
+    # A burst trigger (orb_bursts / orb_pull_lost) instead of an NPC: a raid-wide wave of `burst_debuff`
+    # that no `skip_casts` cast and no phase change explains. `swap` = (debuff A, debuff B): a player whose
+    # A ends as B starts walked into an orb of the other kind; `pop_debuff`: carriers of it whose carry
+    # ended at the skip cast that came `pop_after_ms` (min, max) before the burst.
+    burst_debuff: int = 0
+    skip_casts: tuple = ()
+    swap: tuple = ()
+    pop_debuff: int = 0
+    pop_after_ms: tuple = ()
 
 
 # Owner's rules (2026-10-24), checked on 20 top-guild kills: none had 2+ vipers, 13 had none, 5 of the
@@ -392,7 +401,92 @@ WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
                     cast_id=1302950, nth_cast=2,
                     causes={"cast": "a Doomscale Warden lived to cast it again"}),
     ],
+    # Owner's rules (2026-12-12). Carried orbs: Volatile Venom 1282419 (green, drops a Coalesced Venom
+    # Stalker) and Mutagenic Venom 1310498 (purple, drops a Virulent Mutation, NPC 271982), 5 s each. Every
+    # orb that blows up gives the whole raid a Venom Rupture 1299838 stack: a Sever 1299684 / Blighted Sever
+    # 1307292 blows up the orbs it hits (fine), the end of Stage One blows up the rest (fine). Any other
+    # raid-wide Venom Rupture wave loses the pull (59 in our logs, every one followed by the wipe):
+    #  - 9.8-10.5 s after a Sever: a purple the Sever missed popped (owner, VOD 11-19 #3: Halvorn, late, was hit
+    #    by the Sever carrying a purple, it dropped and popped 10.06 s after the cast; 5 pulls at 9.97-10.27 s,
+    #    all after the 77 s Sever) -> the purple carrier whose carry ended at that Sever (proven), else nobody.
+    #    Never the tank (owner).
+    #  - a green carrier walked onto a purple: their green ends and a purple starts in the same moment (VOD
+    #    11-19 #1: Alderan, 22.09 / 22.10 s, then the wave at 22.24 s; 7 pulls) -> that player.
+    #  - anything else: cause unknown, check VOD.
+    "The Coiled Altar": [
+        WipeTrigger("orb", "Orbs blew up", npc_game_id=271982, phases=(1, 2, 3, 4, 5),
+                    burst_debuff=1299838, skip_casts=(1299684, 1307292), swap=(1282419, 1310498),
+                    pop_debuff=1310498, pop_after_ms=(9_800, 10_500),
+                    causes={"missed-sever": "a purple orb the Sever missed blew up",
+                            "touch": "they walked into a purple orb carrying a green one"}),
+    ],
 }
+
+# A burst: Venom Rupture applications on at least BURST_PLAYERS players, each within BURST_GAP_MS of the
+# previous one. A skip cast up to BURST_AFTER_CAST_MS before it (or BURST_BEFORE_CAST_MS after: log order),
+# or a phase start within BURST_PHASE_MS, explains it. The Sever's wave comes 0-1.3 s after its cast.
+BURST_PLAYERS, BURST_GAP_MS = 8, 400
+BURST_AFTER_CAST_MS, BURST_BEFORE_CAST_MS, BURST_PHASE_MS = 1_500, 300, 1_500
+# Stage One's time limit (172.1 s into the pull) blows up every orb at once: 60-99 stacks in our logs, against
+# 1-13 for a missed Sever or a touch. A wave this big is that, not anyone's orb.
+TIME_LIMIT_STACKS = 30
+SWAP_MS = 100              # one debuff ends and the other starts this close together = a swap
+SWAP_BEFORE_MS = 2_000     # ... this long before the burst (Alderan: 0.14 s)
+POP_CARRY_MS = 150         # a pop_debuff carry ending this close to the skip cast was hit by it
+
+
+def orb_bursts(trigger: WipeTrigger, debuff_events: list[dict], casts: list[dict], phase_starts: list) -> list[int]:
+    """Start times of the burst_debuff waves in one pull that no skip cast or phase change explains."""
+    events = sorted((e for e in debuff_events if e.get("abilityGameID") == trigger.burst_debuff
+                     and e.get("type") in ("applydebuff", "applydebuffstack", "removedebuff")), key=lambda e: e["timestamp"])
+    stacks: dict = {}
+    waves, cur = [], None     # [start, last, {player: stacks gained}]
+    for e in events:
+        who, t = e.get("targetID"), e["timestamp"]
+        if e["type"] == "removedebuff":
+            stacks[who] = 0
+            continue
+        gain = e.get("stack", 1) - stacks.get(who, 0)
+        stacks[who] = e.get("stack", 1)
+        if cur and t - cur[1] <= BURST_GAP_MS:
+            cur[1] = t
+        else:
+            cur = [t, t, {}]; waves.append(cur)
+        cur[2][who] = cur[2].get(who, 0) + gain
+    cast_times = [e["timestamp"] for e in casts if e.get("abilityGameID") in trigger.skip_casts and e.get("type", "cast") == "cast"]
+    out = []
+    for t0, _, gained in waves:
+        if len(gained) < BURST_PLAYERS:
+            continue
+        if sorted(gained.values())[len(gained) // 2] >= TIME_LIMIT_STACKS:
+            continue   # Stage One ran out of time: every orb blows up at once (a DPS check, nobody's orb)
+        if any(-BURST_BEFORE_CAST_MS <= t0 - c <= BURST_AFTER_CAST_MS for c in cast_times):
+            continue
+        if any(abs(t0 - start) <= BURST_PHASE_MS for _, start in phase_starts):
+            continue
+        out.append(t0)
+    return out
+
+
+def orb_pull_lost(trigger: WipeTrigger, burst: int, debuff_events: list[dict], casts: list[dict]) -> "PullLoss":
+    """Why a burst (orb_bursts) lost the pull: see the Coiled Altar rules above WIPE_TRIGGERS."""
+    cast_times = sorted(e["timestamp"] for e in casts if e.get("abilityGameID") in trigger.skip_casts and e.get("type", "cast") == "cast")
+    last = max((c for c in cast_times if c < burst), default=None)
+    lo, hi = trigger.pop_after_ms
+    if last is not None and lo <= burst - last <= hi:
+        hit = tuple(dict.fromkeys(e["targetID"] for e in debuff_events
+                                  if e.get("abilityGameID") == trigger.pop_debuff and e.get("type") == "removedebuff"
+                                  and abs(e["timestamp"] - last) <= POP_CARRY_MS))
+        return PullLoss(burst, "missed-sever", hit)
+    a, b = trigger.swap
+    ends = [e for e in debuff_events if e.get("abilityGameID") == a and e.get("type") == "removedebuff"
+            and 0 <= burst - e["timestamp"] <= SWAP_BEFORE_MS]
+    starts = [e for e in debuff_events if e.get("abilityGameID") == b and e.get("type") == "applydebuff"]
+    swapped = tuple(dict.fromkeys(e["targetID"] for e in ends
+                                  if any(s.get("targetID") == e["targetID"] and 0 <= s["timestamp"] - e["timestamp"] <= SWAP_MS for s in starts)))
+    if swapped:
+        return PullLoss(burst, "touch", swapped)
+    return PullLoss(burst)
 
 # A viper is first hit from 0.5 s before (log order) to 2.5 s after its egg's end is logged
 # (3 s for the position rules, which don't rely on the exact moment). Sometimes nobody hits it for longer

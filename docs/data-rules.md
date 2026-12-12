@@ -44,6 +44,18 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   a trigger with a `mechanic` (Ula'tek viper -> *egg hatched*), that Mechanics column counts exactly the pull's
   `wipe_blames` (by hand too, tanks included) and nobody else; its other rules apply only to the other pulls.
   All pages count mechanics through `counted_events` (Mechanics page, raider tab, dashboard).
+- **The Coiled Altar: orbs blew up** (owner 2026-12-12; trigger `orb`, a *burst* trigger: `orb_bursts` / `orb_pull_lost`).
+  Carried orbs: Volatile Venom 1282419 (green) and Mutagenic Venom 1310498 (purple), 5 s each, dropped where the carry ends.
+  Every orb that blows up gives the whole raid a Venom Rupture 1299838 stack. A **raid-wide wave** (≥ 8 players, each
+  application ≤ 400 ms after the last) loses the pull, **except**: a Sever / Blighted Sever cast 0–1.5 s before it (or
+  ≤ 0.3 s after: log order) — the Sever blowing up the orbs it hits; a phase start within 1.5 s — the end of Stage
+  One; ≥ 30 stacks at once — Stage One's 172 s time limit (60–99 stacks; a DPS check, nobody's orb). The pull is lost
+  at the wave (the first one; none on our 3 kills). Causes: **missed Sever** = the wave comes 9.8–10.5 s after a Sever
+  (a purple it missed pops ~10.1 s after the cast; owner's VOD 11-19 #3) → blamed: the purple carrier whose carry ended
+  within 150 ms of that cast (hit by it while carrying), else nobody, cause shown; **never the tank** (owner). **Touch** =
+  a player's green ended and a purple started ≤ 100 ms later, ≤ 2 s before the wave (walked onto a purple carrying a
+  green; owner's VOD 11-19 #1, Alderan) → that player. Anything else: *cause unknown, check VOD*. In our logs (to 12-01):
+  86 pulls — missed Sever 10 (5 blamed), touch 10, unknown 66.
   **Scrubbed mechanic** (owner, 2026-11-02): a mechanic the owner takes off one pull isn't counted there for anyone
   (11-01 pull 25: the tank turned Ula'tek, so the raid's Caustic Waves hits aren't counted; Norrick blamed by hand).
   Kept in `scrubbed_mechanics` (log code + WCL fight id + mechanic key, survives re-imports); `counted_events` and
