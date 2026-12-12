@@ -63,3 +63,28 @@ def test_a_green_dropped_then_a_purple_picked_later_is_not_a_touch():
     events = [debuff(20_000, "removedebuff", 3, GREEN), debuff(20_500, "applydebuff", 3, PURPLE)]
     lost = orb_pull_lost(T, 21_000, events, [])
     assert (lost.cause, lost.blamed) == (None, ())
+
+
+def test_orb_column_counts_the_blamed_players(db):
+    """Owner, 2026-12-12: the Mechanics page has an 'Orbs blew up' column = the players blamed for the orb wipe
+    (by hand too, any role), like Ula'tek's egg column."""
+    from datetime import datetime
+    from app.models import Fight, FightPlayer, Raider, Report, Tier, WipeBlame
+    from app.routers.mechanics import _mechanic_rows
+    tier = Tier(name="Zone", wcl_zone_id=1, is_current=True)
+    db.add(tier)
+    db.flush()
+    rep = Report(wcl_code="C" * 16, tier_id=tier.id, report_date=datetime(2026, 11, 19), ingested_at=datetime.utcnow())
+    db.add(rep)
+    db.flush()
+    lost = Fight(report_id=rep.id, wcl_fight_id=3, boss_name="The Coiled Altar", pull_number=3, start_time_ms=0,
+                 lost_at_ms=87_120, lost_to="orb", lost_cause="missed-sever")
+    jopzi, tank, other = Raider(name="Halvorn", role="dps"), Raider(name="Tank", role="tank"), Raider(name="Other", role="dps")
+    db.add_all([lost, jopzi, tank, other])
+    db.flush()
+    db.add_all([FightPlayer(fight_id=lost.id, raider_id=r.id, role=r.role) for r in (jopzi, tank, other)]
+               + [WipeBlame(fight_id=lost.id, raider_id=jopzi.id),
+                  WipeBlame(fight_id=lost.id, raider_id=tank.id, manual=True, note="VOD")])
+    db.commit()
+    rows = {r["raider"].name: r["counts"].get("orb-wipe", 0) for r in _mechanic_rows(db, tier.id, "The Coiled Altar")}
+    assert rows.get("Halvorn") == 1 and rows.get("Tank") == 1 and rows.get("Other", 0) == 0

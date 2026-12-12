@@ -55,7 +55,8 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   within 150 ms of that cast (hit by it while carrying), else nobody, cause shown; **never the tank** (owner). **Touch** =
   a player's green ended and a purple started ≤ 100 ms later, ≤ 2 s before the wave (walked onto a purple carrying a
   green; owner's VOD 11-19 #1, Alderan) → that player. Anything else: *cause unknown, check VOD*. In our logs (to 12-01):
-  86 pulls — missed Sever 10 (5 blamed), touch 10, unknown 66.
+  86 pulls — missed Sever 10 (5 blamed), touch 10, unknown 66. Mechanics column **Orbs blew up** (`orb-wipe`, owner
+  2026-12-12): exactly the pull's `wipe_blames` (by hand too, any role), like Ula'tek's egg column; nothing else counts there.
   **Scrubbed mechanic** (owner, 2026-11-02): a mechanic the owner takes off one pull isn't counted there for anyone
   (11-01 pull 25: the tank turned Ula'tek, so the raid's Caustic Waves hits aren't counted; Norrick blamed by hand).
   Kept in `scrubbed_mechanics` (log code + WCL fight id + mechanic key, survives re-imports); `counted_events` and

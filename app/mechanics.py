@@ -67,6 +67,13 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
                  (("damage", 1283290),)),
         Mechanic("soul-sever", "Soul Sever", "P2 onwards — hit by the frontal Soul Sever",
                  (("damage", 1286620),)),
+        # Owner (2026-12-12): blame per player for the orb wipes, like Ula'tek's egg column. Nothing is
+        # fetched for it ("blame" isn't an event kind): on a pull lost to orbs it counts exactly the players
+        # blamed (wipe_blames, by hand too, any role: counted_events); there are no other events.
+        Mechanic("orb-wipe", "Orbs blew up",
+                 "A pull lost to orbs blowing up: the players blamed for it (same as Wipes caused, by hand too). "
+                 "A purple the Sever missed (its carrier was hit by the Sever), or walking into a purple carrying a green",
+                 (("blame", 1299838),)),
     ],
     "Sszorak": [
         # The debuff landing + the tornado's direct hit (not its ~5 s of damage ticks, so a 2nd tornado
@@ -416,7 +423,7 @@ WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
     "The Coiled Altar": [
         WipeTrigger("orb", "Orbs blew up", npc_game_id=271982, phases=(1, 2, 3, 4, 5),
                     burst_debuff=1299838, skip_casts=(1299684, 1307292), swap=(1282419, 1310498),
-                    pop_debuff=1310498, pop_after_ms=(9_800, 10_500),
+                    pop_debuff=1310498, pop_after_ms=(9_800, 10_500), carrier_debuff=1310498, mechanic="orb-wipe",
                     causes={"missed-sever": "a purple orb the Sever missed blew up",
                             "touch": "they walked into a purple orb carrying a green one"}),
     ],
