@@ -1,5 +1,5 @@
 # PyInstaller build of the desktop app: dist\RaidReview\Raid Review.exe plus its _internal folder.
-# Run through scripts\build-installer.ps1, which also makes the icon and the setup.exe.
+# Run through scripts\build-portable.ps1, which also makes the icon and the zip.
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_submodules

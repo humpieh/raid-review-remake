@@ -34,15 +34,18 @@ pots, parses and progression work on any boss.
 
 You need **Windows 10 or 11** and a free **Warcraft Logs account**.
 
-1. Download **`RaidReview-Setup-<version>.exe`** from the
+Raid Review is portable: there's nothing to install.
+
+1. Download **`RaidReview-<version>.zip`** from the
    [latest release](https://github.com/roberthlombardi/raid-review-app/releases/latest).
-2. Run it. Windows may show *"Windows protected your PC"* because the installer isn't code-signed: click
-   **More info → Run anyway**. The setup installs for your Windows user only (no admin rights needed) and adds
-   **Raid Review** to the Start menu.
-3. Raid Review opens on its welcome page and walks you through the rest (below).
+2. Right-click it → **Extract All…** and put the **Raid Review** folder anywhere you like (e.g. your Documents).
+3. Open the folder and run **Raid Review.exe**. Windows may show *"Windows protected your PC"* because the app
+   isn't code-signed: click **More info → Run anyway**. To start it from the Start menu or taskbar, right-click
+   the exe → **Pin to Start** / **Pin to taskbar**.
+4. Raid Review opens on its welcome page and walks you through the rest (below).
 
 Raid Review uses Microsoft's **WebView2** runtime to show its window. It's built into Windows 11 and comes with
-Microsoft Edge on Windows 10; if it's missing, the setup says so and opens the download page.
+Microsoft Edge on Windows 10; if it's missing, the app says so and opens the download page.
 
 ---
 
@@ -78,14 +81,15 @@ WOW_LOGS_DIR=D:\Games\World of Warcraft\_retail_\Logs
 ## Updating
 
 When a new version is out, **Update available** shows at the bottom of the sidebar (the app checks once a day).
-Click it, download the new setup and run it. Close Raid Review first (the setup offers to close it). Your guilds, data and Warcraft Logs client are
-kept, and database changes are applied by themselves at the next start.
+Click it and download the new zip. Close Raid Review, delete the old **Raid Review** folder and extract the new
+one in its place (re-pin it if you had pinned the old exe). Your guilds, data and Warcraft Logs client are kept,
+because they live outside the app folder (below), and database changes are applied by themselves at the next start.
 
 ---
 
 ## Where your data lives
 
-Everything is in `%LOCALAPPDATA%\RaidReview`:
+Not in the app folder: everything is in `%LOCALAPPDATA%\RaidReview`, so replacing or moving the app folder keeps it.
 
 | What | Where |
 |---|---|
@@ -97,8 +101,9 @@ Everything is in `%LOCALAPPDATA%\RaidReview`:
 | Warcraft Logs sign-in | `wcl_user_token.json` (**Sign out** in the Ingest menu deletes it) |
 | Talent / item names from Raidbots | `game_data\` |
 
-**Uninstall:** *Settings → Apps → Installed apps → Raid Review → Uninstall*. Your data stays; to remove it too,
-delete `%LOCALAPPDATA%\RaidReview`.
+**Remove:** delete the **Raid Review** folder. To remove your data too, delete `%LOCALAPPDATA%\RaidReview`.
+If you installed an older version with the setup (0.1.0 or 0.1.1), uninstall that one in *Settings → Apps →
+Installed apps*; the portable app uses the same data.
 
 ---
 
@@ -132,9 +137,9 @@ uv sync
 uv run python -m app.desktop
 ```
 
-The welcome page asks for the Warcraft Logs client as in the installed app (or put `WCL_CLIENT_ID` and
+The welcome page asks for the Warcraft Logs client as in the portable app (or put `WCL_CLIENT_ID` and
 `WCL_CLIENT_SECRET` in a `.env` in the repo, see `.env.example`). Run from source, the app keeps its data in
-`%LOCALAPPDATA%\RaidReviewLocal`, apart from an installed copy's. `scripts\install-shortcut.ps1` adds a
+`%LOCALAPPDATA%\RaidReviewLocal`, apart from the portable app's. `scripts\install-shortcut.ps1` adds a
 Start-menu shortcut to the source copy.
 
 Run the tests (no Warcraft Logs credentials needed):
@@ -149,18 +154,17 @@ Run the server with auto-reload in a normal browser while working on pages:
 uv run uvicorn app.main:app --reload --port 8000
 ```
 
-### Build the installer
+### Build the portable app
 
 ```powershell
-winget install --id JRSoftware.InnoSetup -e    # once
-powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
+powershell -ExecutionPolicy Bypass -File scripts\build-portable.ps1
 ```
 
-This makes `dist\RaidReview-Setup-<version>.exe`: PyInstaller bundles the app (`packaging\raid-review.spec`) and
-Inno Setup wraps it (`packaging\installer.iss`).
+This makes `dist\RaidReview-<version>.zip`: PyInstaller bundles the app (`packaging\raid-review.spec`), and the
+zip holds one **Raid Review** folder with the exe.
 
 **Releasing a version:** raise the version in `pyproject.toml` and `app/__init__.py` (a test checks they match),
-build, then make a GitHub release tagged `v<version>` with the setup attached. Installed apps see it within a day.
+build, then make a GitHub release tagged `v<version>` with the zip attached. Running copies see it within a day.
 
 ## License
 

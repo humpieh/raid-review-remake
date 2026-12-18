@@ -9,6 +9,8 @@ import logging
 import socket
 import threading
 import time
+import webbrowser
+import winreg
 
 from urllib.parse import urlparse
 
@@ -57,12 +59,39 @@ logging.basicConfig(
 )
 
 
+_WEBVIEW2_CLIENT = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+_WEBVIEW2_KEYS = ((winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\" + _WEBVIEW2_CLIENT),
+                  (winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\" + _WEBVIEW2_CLIENT),
+                  (winreg.HKEY_CURRENT_USER, "SOFTWARE\\" + _WEBVIEW2_CLIENT))
+
+
+def _has_webview2() -> bool:
+    """Microsoft's documented check: the runtime's 'pv' value is set and not 0.0.0.0."""
+    for root, key in _WEBVIEW2_KEYS:
+        try:
+            with winreg.OpenKey(root, key) as k:
+                version = winreg.QueryValueEx(k, "pv")[0]
+        except OSError:
+            continue
+        if version and version != "0.0.0.0":
+            return True
+    return False
+
+
 def _port_in_use(port: int) -> bool:
     with socket.socket() as s:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
 def main() -> None:
+    if not _has_webview2():
+        answer = ctypes.windll.user32.MessageBoxW(
+            None, "Raid Review needs the Microsoft Edge WebView2 Runtime, which is missing on this computer.\n\n"
+                  "Open Microsoft's download page now? (Install the \"Evergreen Bootstrapper\", then start Raid "
+                  "Review again.)", "Raid Review", 0x34)   # MB_YESNO | MB_ICONWARNING
+        if answer == 6:   # IDYES
+            webbrowser.open("https://developer.microsoft.com/microsoft-edge/webview2/")
+        return
     port = settings.port
     if _port_in_use(port):
         ctypes.windll.user32.MessageBoxW(

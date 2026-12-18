@@ -1,5 +1,5 @@
 # Draws app\static\app.ico: "RR" on a rounded blurple square (256px PNG embedded in an ICO container).
-# Used by install-shortcut.ps1 and build-installer.ps1.
+# Used by install-shortcut.ps1 and build-portable.ps1.
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 $repo = Split-Path $PSScriptRoot -Parent

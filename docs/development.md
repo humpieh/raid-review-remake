@@ -101,25 +101,26 @@ Dev scripts (`scripts/dev/`, run from the repo root with `.venv\Scripts\python.e
 
 ---
 
-## Installer (packaging)
+## Portable app (packaging)
 
-`scripts\build-installer.ps1` builds `dist\RaidReview-Setup-<version>.exe` (version from `pyproject.toml`; needs Inno
-Setup 6). PyInstaller (`packaging\raid-review.spec`, one folder, no console) bundles `packaging\raid_review.py` with
+`scripts\build-portable.ps1` builds `dist\RaidReview-<version>.zip` (version from `pyproject.toml`). PyInstaller
+(`packaging\raid-review.spec`, one folder, no console) bundles `packaging\raid_review.py` with
 `app/templates`, `app/static`, `alembic.ini` and the migrations as data files next to the code, so `APP_DIR` /
-`PROJECT_DIR` work as in a checkout. `raid_review.py` imports `app.main` because uvicorn loads it by name. Inno Setup
-(`packaging\installer.iss`) installs per user into `%LOCALAPPDATA%\Programs\Raid Review` (no admin), replaces
-`_internal` on update, checks for WebView2, and never touches the data.
+`PROJECT_DIR` work as in a checkout. `raid_review.py` imports `app.main` because uvicorn loads it by name. The zip holds one `Raid Review` folder
+(the bundle + LICENSE.txt); nothing is installed. `app/desktop.py` checks for the WebView2 runtime at start (registry
+`pv`, as Microsoft documents) and offers the download page when it's missing. Releases 0.1.0 and 0.1.1 shipped an
+Inno Setup installer instead; it used the same data folder.
 
-- **Data folder:** the installed (frozen) app uses `%LOCALAPPDATA%\RaidReview`; run from source it's
+- **Data folder:** the portable (frozen) app uses `%LOCALAPPDATA%\RaidReview`; run from source it's
   `%LOCALAPPDATA%\RaidReviewLocal` (`app/config.py`), so the two never share data. `RAIDREVIEW_DATA_DIR` overrides
   both. The paths in these notes are the source copy's.
 - **Trying a build without touching a running copy:** set `RAIDREVIEW_DATA_DIR` to a scratch folder and `PORT` to
   another port (e.g. 47821) before starting `dist\RaidReview\Raid Review.exe`. WCL sign-in needs the real port.
-- **Update notice** (`app/services/updates.py`, installed app only): asks GitHub's `releases/latest` at most once a
+- **Update notice** (`app/services/updates.py`, portable app only): asks GitHub's `releases/latest` at most once a
   day (answer kept in `update_check.json` in the data folder) and shows *Update available* at the bottom of the
   sidebar when its tag is newer than `app.__version__`. It only links to the release; nothing installs by itself.
   The version lives in `app/__init__.py` and `pyproject.toml` (a test checks they match).
-- The installer is not code-signed: SmartScreen warns on first run (README tells users how to continue).
+- The exe is not code-signed: SmartScreen warns on first run (README tells users how to continue).
 
 ## Migrations
 
