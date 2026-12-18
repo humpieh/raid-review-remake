@@ -77,8 +77,8 @@ WOW_LOGS_DIR=D:\Games\World of Warcraft\_retail_\Logs
 
 ## Updating
 
-Download the new setup from the [latest release](https://github.com/roberthlombardi/raid-review-app/releases/latest)
-and run it. Close Raid Review first (the setup offers to close it). Your guilds, data and Warcraft Logs client are
+When a new version is out, **Update available** shows at the bottom of the sidebar (the app checks once a day).
+Click it, download the new setup and run it. Close Raid Review first (the setup offers to close it). Your guilds, data and Warcraft Logs client are
 kept, and database changes are applied by themselves at the next start.
 
 ---
@@ -156,8 +156,11 @@ winget install --id JRSoftware.InnoSetup -e    # once
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 ```
 
-This makes `dist\RaidReview-Setup-<version>.exe` (version from `pyproject.toml`): PyInstaller bundles the app
-(`packaging\raid-review.spec`) and Inno Setup wraps it (`packaging\installer.iss`).
+This makes `dist\RaidReview-Setup-<version>.exe`: PyInstaller bundles the app (`packaging\raid-review.spec`) and
+Inno Setup wraps it (`packaging\installer.iss`).
+
+**Releasing a version:** raise the version in `pyproject.toml` and `app/__init__.py` (a test checks they match),
+build, then make a GitHub release tagged `v<version>` with the setup attached. Installed apps see it within a day.
 
 ## License
 

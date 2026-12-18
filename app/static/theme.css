@@ -62,6 +62,15 @@ body {
   padding: 14px 10px 64px;   /* bottom room for the page-reference widget */
   z-index: 1030;
 }
+/* Update notice (app/services/updates.py): the bottom of the sidebar, above the page-reference widget. */
+.rr-update {
+  margin-top: auto; display: block; padding: 8px 10px; border-radius: 6px;
+  border: 1px solid var(--rr-accent); background: color-mix(in srgb, var(--rr-accent) 8%, transparent);
+  text-decoration: none; font-size: 0.8rem; line-height: 1.35;
+}
+.rr-update:hover { background: color-mix(in srgb, var(--rr-accent) 16%, transparent); }
+.rr-update-title { display: block; font-weight: 600; color: var(--rr-accent); }
+.rr-update-sub { color: var(--rr-muted); }
 /* min-width: 0 lets wide tables scroll inside .table-responsive instead of widening the page. */
 .rr-main { flex: 1; min-width: 0; margin-left: var(--rr-sidebar-width); min-height: 100vh; }
 /* No max-width: on a wide or ultrawide screen the page uses the whole window. */

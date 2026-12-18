@@ -10,6 +10,7 @@ from app import guilds
 from app.config import APP_DIR
 from app.db_setup import prepare_guild
 from app.routers import bosses, dashboard, guilds as guilds_router, improve, mechanics, raiders, tools, wcl
+from app.services import updates
 from app.services.auto_import import auto_importer
 
 
@@ -18,6 +19,7 @@ async def lifespan(app: FastAPI):
     for g in guilds.all_guilds():
         prepare_guild(g.id)
     auto_importer.start()   # does nothing until switched on (Ingest dropdown, per guild)
+    updates.start()         # installed app only: is there a newer release?
     yield
 
 

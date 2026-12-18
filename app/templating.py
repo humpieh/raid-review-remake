@@ -68,3 +68,11 @@ def _guild_nav() -> dict:
 
 
 templates.env.globals["guild_nav"] = _guild_nav
+
+
+def _update_available():
+    from app.services.updates import available
+    return available()
+
+
+templates.env.globals["update_available"] = _update_available

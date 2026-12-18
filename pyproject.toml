@@ -1,6 +1,6 @@
 [project]
 name = "raid-review-app"
-version = "0.1.0"
+version = "0.1.1"
 description = "Local desktop app to review Mythic raid performance from Warcraft Logs"
 license = "MIT"
 requires-python = ">=3.13"

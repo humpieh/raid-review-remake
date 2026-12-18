@@ -115,6 +115,10 @@ Setup 6). PyInstaller (`packaging\raid-review.spec`, one folder, no console) bun
   both. The paths in these notes are the source copy's.
 - **Trying a build without touching a running copy:** set `RAIDREVIEW_DATA_DIR` to a scratch folder and `PORT` to
   another port (e.g. 47821) before starting `dist\RaidReview\Raid Review.exe`. WCL sign-in needs the real port.
+- **Update notice** (`app/services/updates.py`, installed app only): asks GitHub's `releases/latest` at most once a
+  day (answer kept in `update_check.json` in the data folder) and shows *Update available* at the bottom of the
+  sidebar when its tag is newer than `app.__version__`. It only links to the release; nothing installs by itself.
+  The version lives in `app/__init__.py` and `pyproject.toml` (a test checks they match).
 - The installer is not code-signed: SmartScreen warns on first run (README tells users how to continue).
 
 ## Migrations
