@@ -85,6 +85,10 @@ Click it and download the new zip. Close Raid Review, delete the old **Raid Revi
 one in its place (re-pin it if you had pinned the old exe). Your guilds, data and Warcraft Logs client are kept,
 because they live outside the app folder (below), and database changes are applied by themselves at the next start.
 
+**Coming from the setup version (0.1.0 or 0.1.1)?** Extract the zip as above, then uninstall the old version in
+*Settings → Apps → Installed apps → Raid Review*. The portable app uses the same data folder, so your guilds and
+Warcraft Logs client carry over. (0.1.0 has no update notice, so it won't tell you about new versions.)
+
 ---
 
 ## Where your data lives
@@ -102,8 +106,6 @@ Not in the app folder: everything is in `%LOCALAPPDATA%\RaidReview`, so replacin
 | Talent / item names from Raidbots | `game_data\` |
 
 **Remove:** delete the **Raid Review** folder. To remove your data too, delete `%LOCALAPPDATA%\RaidReview`.
-If you installed an older version with the setup (0.1.0 or 0.1.1), uninstall that one in *Settings → Apps →
-Installed apps*; the portable app uses the same data.
 
 ---
 
@@ -111,6 +113,7 @@ Installed apps*; the portable app uses the same data.
 
 | Problem | Fix |
 |---|---|
+| It won't start, or closes right away | Extract the zip first (**Extract All…**): running the exe from inside the zip doesn't work |
 | The window opens blank, or not at all | Install the WebView2 runtime; check `%LOCALAPPDATA%\RaidReview\app.log` |
 | *Warcraft Logs didn't accept that client ID and secret* | Copy both again from warcraftlogs.com/api/clients (the secret is shown only when the client is created; make a new client if it's lost) |
 | *redirect_uri mismatch* when signing in | The API client's redirect URL must be exactly `http://127.0.0.1:47820/auth/wcl/callback` |
