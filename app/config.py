@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 
 from pydantic_settings import BaseSettings
@@ -6,8 +7,11 @@ from pydantic_settings import BaseSettings
 APP_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = APP_DIR.parent
 
-# Per-user data folder (database lives here, outside the repo).
-DATA_DIR = Path(os.environ.get("RAIDREVIEW_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "RaidReviewLocal")
+# Per-user data folder (database lives here, outside the repo). The installed app (a PyInstaller build) keeps its
+# own folder, so it never shares data with a copy run from source on the same computer.
+FROZEN = getattr(sys, "frozen", False)
+DATA_DIR = Path(os.environ.get("RAIDREVIEW_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA") or Path.home())
+                / ("RaidReview" if FROZEN else "RaidReviewLocal"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 

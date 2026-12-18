@@ -9,7 +9,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
 from app import guilds
-from app.config import DATA_DIR, PROJECT_DIR, settings
+from app.config import DATA_DIR, settings
+from app.services.wcl_auth import TOKEN_URL
 from app.templating import templates
 from app.database import dispose, session_for
 from app.dependencies import flash
@@ -38,10 +39,42 @@ def welcome(request: Request):
     """First run: no guild tracked yet (main.py sends every page here until one is added)."""
     if guilds.all_guilds():
         return RedirectResponse(url="/dashboard", status_code=302)
-    env = PROJECT_DIR / ".env" if (PROJECT_DIR / ".env").exists() else DATA_DIR / ".env"
     return templates.TemplateResponse(request, "welcome.html", {
-        "has_credentials": bool(settings.wcl_client_id and settings.wcl_client_secret),
-        "env_path": str(env), "port": settings.port})
+        "has_credentials": bool(settings.wcl_client_id and settings.wcl_client_secret), "port": settings.port})
+
+
+class CredentialsRequest(BaseModel):
+    client_id: str
+    client_secret: str
+
+
+def _save_credentials(client_id: str, client_secret: str) -> None:
+    """Writes the WCL client into the data folder's .env (other lines kept) and uses it at once."""
+    env = DATA_DIR / ".env"
+    keep = [ln for ln in (env.read_text(encoding="utf-8").splitlines() if env.exists() else [])
+            if not ln.strip().upper().startswith(("WCL_CLIENT_ID=", "WCL_CLIENT_SECRET="))]
+    env.write_text("\n".join([*keep, f"WCL_CLIENT_ID={client_id}", f"WCL_CLIENT_SECRET={client_secret}"]) + "\n",
+                   encoding="utf-8")
+    settings.wcl_client_id, settings.wcl_client_secret = client_id, client_secret
+
+
+@router.post("/settings/wcl-client")
+def set_wcl_client(body: CredentialsRequest):
+    """First run: the user's own WCL API client, checked against WCL before it's saved."""
+    client_id, client_secret = body.client_id.strip(), body.client_secret.strip()
+    if not client_id or not client_secret:
+        raise HTTPException(status_code=400, detail="Fill in both the client ID and the client secret.")
+    try:
+        resp = httpx.post(TOKEN_URL, data={"grant_type": "client_credentials"},
+                          auth=(client_id, client_secret), timeout=30)
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Couldn't reach Warcraft Logs. Check your internet connection.")
+    if resp.status_code in (400, 401):
+        raise HTTPException(status_code=400, detail="Warcraft Logs didn't accept that client ID and secret.")
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"Warcraft Logs answered HTTP {resp.status_code}. Try again.")
+    _save_credentials(client_id, client_secret)
+    return {"ok": True}
 
 
 class SelectRequest(BaseModel):

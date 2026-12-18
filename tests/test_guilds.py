@@ -9,7 +9,10 @@ from app import guilds
 from app.main import app
 
 
-def test_a_fresh_install_tracks_no_guild_and_shows_the_welcome_page(registry):
+def test_a_fresh_install_tracks_no_guild_and_shows_the_welcome_page(registry, monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "wcl_client_id", "id")
+    monkeypatch.setattr(settings, "wcl_client_secret", "secret")
     registry.unlink()
     assert guilds.all_guilds() == [] and guilds.current_id() == "" and guilds.current() is None
     client = TestClient(app)
@@ -21,6 +24,32 @@ def test_a_fresh_install_tracks_no_guild_and_shows_the_welcome_page(registry):
     g = guilds.add("First", wcl_id=5)
     assert guilds.current_id() == g.id   # the only guild is the shown one
     assert client.get("/welcome", follow_redirects=False).headers["location"] == "/dashboard"
+
+
+def test_the_welcome_page_asks_for_the_wcl_client_checks_it_and_saves_it(registry, monkeypatch, tmp_path):
+    from app.config import settings
+    from app.routers import guilds as guilds_router
+    monkeypatch.setattr(settings, "wcl_client_id", "")
+    monkeypatch.setattr(settings, "wcl_client_secret", "")
+    monkeypatch.setattr(guilds_router, "DATA_DIR", tmp_path)
+    (tmp_path / ".env").write_text("WOW_LOGS_DIR=D:\\Logs\nWCL_CLIENT_ID=old\n", encoding="utf-8")
+    registry.unlink()
+    client = TestClient(app)
+    assert 'data-ui="welcome-credentials"' in client.get("/welcome").text
+
+    with patch.object(guilds_router.httpx, "post", return_value=SimpleNamespace(status_code=401)):
+        resp = client.post("/settings/wcl-client", json={"client_id": "bad", "client_secret": "bad"})
+    assert resp.status_code == 400 and "didn't accept" in resp.json()["detail"]
+    assert settings.wcl_client_id == ""
+    assert client.post("/settings/wcl-client", json={"client_id": " ", "client_secret": "x"}).status_code == 400
+
+    with patch.object(guilds_router.httpx, "post", return_value=SimpleNamespace(status_code=200)) as post:
+        assert client.post("/settings/wcl-client", json={"client_id": " abc ", "client_secret": "s3"}).json() == {"ok": True}
+    assert post.call_args.kwargs["auth"] == ("abc", "s3")
+    assert (settings.wcl_client_id, settings.wcl_client_secret) == ("abc", "s3")
+    assert (tmp_path / ".env").read_text(encoding="utf-8").splitlines() == [
+        "WOW_LOGS_DIR=D:\\Logs", "WCL_CLIENT_ID=abc", "WCL_CLIENT_SECRET=s3"]
+    assert 'data-ui="welcome-add"' in client.get("/welcome").text
 
 
 def test_an_older_registry_keeps_its_first_guild_on_the_data_folder_database(registry, monkeypatch, tmp_path):

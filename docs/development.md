@@ -48,7 +48,7 @@ Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_r
 The **guild dropdown** at the top of the sidebar picks the guild the **whole app** shows; the choice is kept in `guilds.json` and survives restarts. Every guild has its **own SQLite database** (`app/guilds.py`, `app/database.py`: `SessionLocal()` / `get_db` = the shown guild, `session_for(id)` = a given one); the WCL cache, sign-in, game data, boss mechanics, wipe triggers, boss order, ignored bosses and every data rule are shared. Every guild gets the full import and every page (Improve, notes, statuses, manual blames). Switching clears the Tier / Raid night / Boss filters (ids differ per database) and opens the Dashboard from a raider page.
 
 - **Add guild…**: paste one of their log links. The guild (name, server, region, WCL id) comes from the log; it gets a database (`app/db_setup.py: prepare_guild`) and every log of theirs in that log's raid (WCL `reports(guildID, zoneID)`, up to 100) is queued, oldest first. Logs with no Mythic pull fail quietly. Pasting a log of a guild already tracked switches to it (and queues the log if new). Cost: ~3 points to look up, then ~4 points per Mythic pull (a 29-pull night: 119).
-- **Rename "…"**: the dropdown label (empty = the name; the server is added when two guilds share a name). **Delete "…"**: the guild and its database. A fresh install tracks no guild: every page opens the welcome page (paste one of your guild's logs) until one is added.
+- **Rename "…"**: the dropdown label (empty = the name; the server is added when two guilds share a name). **Delete "…"**: the guild and its database. A fresh install tracks no guild: every page opens the welcome page until one is added. Without a WCL API client it first asks for one (`POST /settings/wcl-client`: checked with a client-credentials token request, then written to the data folder's `.env` and used at once, no restart), then for one of your guild's logs.
 - **Character renames…**: per guild, in its `raider_renames` table (was `RENAMED` in code); adding one merges the old name's raider into the new one straight away.
 - One import queue for all guilds (each job carries its guild); the Improve queue keeps the guild a run was started in. A guild's WCL id comes from the pasted log (a guild from an older install without one is looked up once among your WCL guilds by name). An older install's first guild keeps its database at `%LOCALAPPDATA%\RaidReviewLocal\raidreview.db` (`db_file` in `guilds.json`).
 - The page-reference widget adds a `Guild:` line.
@@ -100,6 +100,22 @@ Dev scripts (`scripts/dev/`, run from the repo root with `.venv\Scripts\python.e
 | `improve_run.py <raider> "<boss>"` | Run the Improve analysis and print a compact summary (+ WCL points spent); `--json` keeps the full result. |
 
 ---
+
+## Installer (packaging)
+
+`scripts\build-installer.ps1` builds `dist\RaidReview-Setup-<version>.exe` (version from `pyproject.toml`; needs Inno
+Setup 6). PyInstaller (`packaging\raid-review.spec`, one folder, no console) bundles `packaging\raid_review.py` with
+`app/templates`, `app/static`, `alembic.ini` and the migrations as data files next to the code, so `APP_DIR` /
+`PROJECT_DIR` work as in a checkout. `raid_review.py` imports `app.main` because uvicorn loads it by name. Inno Setup
+(`packaging\installer.iss`) installs per user into `%LOCALAPPDATA%\Programs\Raid Review` (no admin), replaces
+`_internal` on update, checks for WebView2, and never touches the data.
+
+- **Data folder:** the installed (frozen) app uses `%LOCALAPPDATA%\RaidReview`; run from source it's
+  `%LOCALAPPDATA%\RaidReviewLocal` (`app/config.py`), so the two never share data. `RAIDREVIEW_DATA_DIR` overrides
+  both. The paths in these notes are the source copy's.
+- **Trying a build without touching a running copy:** set `RAIDREVIEW_DATA_DIR` to a scratch folder and `PORT` to
+  another port (e.g. 47821) before starting `dist\RaidReview\Raid Review.exe`. WCL sign-in needs the real port.
+- The installer is not code-signed: SmartScreen warns on first run (README tells users how to continue).
 
 ## Migrations
 

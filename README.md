@@ -30,92 +30,44 @@ pots, parses and progression work on any boss.
 
 ---
 
-## Requirements
-
-- **Windows 10 or 11** with the Microsoft Edge **WebView2** runtime (built into Windows 11; on Windows 10 it
-  comes with Microsoft Edge, or get it from Microsoft's WebView2 download page)
-- **[uv](https://docs.astral.sh/uv/)**, the Python package manager: it installs the right Python (3.13) by itself
-- A **Warcraft Logs account** (free)
-- Optional: **Git**, to download and update the app
-
----
-
 ## Installation
 
-### 1. Install uv
+You need **Windows 10 or 11** and a free **Warcraft Logs account**.
 
-In PowerShell:
+1. Download **`RaidReview-Setup-<version>.exe`** from the
+   [latest release](https://github.com/roberthlombardi/raid-review-app/releases/latest).
+2. Run it. Windows may show *"Windows protected your PC"* because the installer isn't code-signed: click
+   **More info → Run anyway**. The setup installs for your Windows user only (no admin rights needed) and adds
+   **Raid Review** to the Start menu.
+3. Raid Review opens on its welcome page and walks you through the rest (below).
 
-```powershell
-winget install --id astral-sh.uv -e
-```
-
-(or follow the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/)). Open a new
-PowerShell window afterwards so `uv` is found.
-
-### 2. Download Raid Review
-
-```powershell
-git clone https://github.com/roberthlombardi/raid-review-app.git
-cd raid-review-app
-```
-
-No Git? Use **Code → Download ZIP** on GitHub, unzip it somewhere permanent (for example `Documents\raid-review-app`)
-and open PowerShell in that folder.
-
-### 3. Install the dependencies
-
-```powershell
-uv sync
-```
-
-This creates a `.venv` folder with Python 3.13 and everything the app needs.
-
-### 4. Create a Warcraft Logs API client
-
-The app reads logs through the Warcraft Logs API with your own API client:
-
-1. Sign in on [warcraftlogs.com](https://www.warcraftlogs.com) and open
-   **[warcraftlogs.com/api/clients](https://www.warcraftlogs.com/api/clients)**.
-2. **Create Client**: any name (e.g. *Raid Review*), and the redirect URL
-   `http://127.0.0.1:47820/auth/wcl/callback` — exactly that.
-3. Copy the **client ID** and **client secret** it shows.
-
-### 5. Put the credentials in `.env`
-
-```powershell
-copy .env.example .env
-notepad .env
-```
-
-Fill in `WCL_CLIENT_ID` and `WCL_CLIENT_SECRET`, and save. The file stays on your computer (it's in `.gitignore`).
-
-### 6. Add a Start-menu shortcut
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install-shortcut.ps1
-```
-
-Then start **Raid Review** from the Start menu. (Without the shortcut: `uv run python -m app.desktop`.)
+Raid Review uses Microsoft's **WebView2** runtime to show its window. It's built into Windows 11 and comes with
+Microsoft Edge on Windows 10; if it's missing, the setup says so and opens the download page.
 
 ---
 
 ## First run
 
-1. The app opens on a welcome page. Paste a link to one of your guild's Warcraft Logs reports and press
-   **Add guild**. The guild (name, realm, region) is read from the log, and all of the guild's logs in that raid
-   are imported in the background (progress shows on **Ingest** in the sidebar).
-2. Open **Ingest → Sign in with Warcraft Logs** to see your guild's newest logs (private and unlisted ones too)
-   and import new ones. Turn on **Auto-import new logs** there to have them imported by themselves.
-3. Add more guilds any time from the guild menu at the top of the sidebar.
+1. **Connect to Warcraft Logs.** The app reads logs through your own (free) Warcraft Logs API client:
+   - Open [warcraftlogs.com/api/clients](https://www.warcraftlogs.com/api/clients) and press **Create Client**.
+   - Name: anything (e.g. *Raid Review*). Redirect URL, exactly: `http://127.0.0.1:47820/auth/wcl/callback`
+     (the welcome page has a **Copy** button for it).
+   - Paste the **client ID** and **client secret** into the welcome page and press **Connect**. The app checks
+     them with Warcraft Logs and saves them on your computer.
+2. **Add your guild.** Paste a link to one of your guild's Warcraft Logs reports and press **Add guild**. The guild
+   (name, realm, region) is read from the log, and all of the guild's logs in that raid are imported in the
+   background (progress shows on **Ingest** in the sidebar).
+3. Optional: **Ingest → Sign in with Warcraft Logs** shows your guild's newest logs (private and unlisted ones too).
+   Turn on **Auto-import new logs** there to have them imported by themselves.
 
-Only **Mythic** pulls are imported.
+Add more guilds any time from the guild menu at the top of the sidebar. Only **Mythic** pulls are imported.
 
 ### Live mode (optional)
 
 Live mode (in the Ingest menu) imports new pulls every minute while you raid. If you log combat yourself, it
 also watches WoW's combat log folder and fetches a pull from Warcraft Logs as soon as it ends. When WoW isn't
-installed in the default place, set the folder in `.env`:
+installed in the default place, add this line to `%LOCALAPPDATA%\RaidReview\.env` (Notepad is fine) and restart
+the app:
 
 ```
 WOW_LOGS_DIR=D:\Games\World of Warcraft\_retail_\Logs
@@ -125,29 +77,28 @@ WOW_LOGS_DIR=D:\Games\World of Warcraft\_retail_\Logs
 
 ## Updating
 
-```powershell
-git pull        # or download the new ZIP over the old folder (keep your .env)
-uv sync
-```
-
-Restart the app. Database changes are applied by themselves at startup; your data is kept.
+Download the new setup from the [latest release](https://github.com/roberthlombardi/raid-review-app/releases/latest)
+and run it. Close Raid Review first (the setup offers to close it). Your guilds, data and Warcraft Logs client are
+kept, and database changes are applied by themselves at the next start.
 
 ---
 
 ## Where your data lives
 
-Everything is in `%LOCALAPPDATA%\RaidReviewLocal`:
+Everything is in `%LOCALAPPDATA%\RaidReview`:
 
 | What | Where |
 |---|---|
 | A guild's database | `guilds\<guild>\raidreview.db` |
 | Tracked guilds | `guilds.json` |
+| Your Warcraft Logs API client | `.env` |
 | Log file | `app.log` |
 | Warcraft Logs cache (safe to delete) | `wcl_cache.db` |
 | Warcraft Logs sign-in | `wcl_user_token.json` (**Sign out** in the Ingest menu deletes it) |
 | Talent / item names from Raidbots | `game_data\` |
 
-**Uninstall:** delete the app folder, the *Raid Review* Start-menu shortcut, and `%LOCALAPPDATA%\RaidReviewLocal`.
+**Uninstall:** *Settings → Apps → Installed apps → Raid Review → Uninstall*. Your data stays; to remove it too,
+delete `%LOCALAPPDATA%\RaidReview`.
 
 ---
 
@@ -155,9 +106,10 @@ Everything is in `%LOCALAPPDATA%\RaidReviewLocal`:
 
 | Problem | Fix |
 |---|---|
-| The window opens blank, or not at all | Install the WebView2 runtime; check `%LOCALAPPDATA%\RaidReviewLocal\app.log` |
+| The window opens blank, or not at all | Install the WebView2 runtime; check `%LOCALAPPDATA%\RaidReview\app.log` |
+| *Warcraft Logs didn't accept that client ID and secret* | Copy both again from warcraftlogs.com/api/clients (the secret is shown only when the client is created; make a new client if it's lost) |
 | *redirect_uri mismatch* when signing in | The API client's redirect URL must be exactly `http://127.0.0.1:47820/auth/wcl/callback` |
-| The app doesn't start: port 47820 in use | Another copy is already running (look for `pythonw.exe` in Task Manager) |
+| *Raid Review is already running* | Another copy is open (look for *Raid Review* in Task Manager) |
 | *That's a personal log* when adding a guild | Paste a log uploaded to the guild, not a personal one |
 | Warcraft Logs says you're out of points | The API allows a set number of points per hour; imports resume later. Re-imports mostly come from the cache |
 
@@ -168,6 +120,22 @@ Everything is in `%LOCALAPPDATA%\RaidReviewLocal`:
 - **[docs/development.md](docs/development.md)** — stack, import pipeline, pages, WCL quirks, data model, commands, architecture
 - **[docs/data-rules.md](docs/data-rules.md)** — how deaths, wipes, mechanic hits and blame are counted
 - **[docs/adding-a-mechanic.md](docs/adding-a-mechanic.md)** — tracking a new boss mechanic
+
+### Run from source
+
+Needs [uv](https://docs.astral.sh/uv/) (`winget install --id astral-sh.uv -e`), which installs Python 3.13 by itself.
+
+```powershell
+git clone https://github.com/roberthlombardi/raid-review-app.git
+cd raid-review-app
+uv sync
+uv run python -m app.desktop
+```
+
+The welcome page asks for the Warcraft Logs client as in the installed app (or put `WCL_CLIENT_ID` and
+`WCL_CLIENT_SECRET` in a `.env` in the repo, see `.env.example`). Run from source, the app keeps its data in
+`%LOCALAPPDATA%\RaidReviewLocal`, apart from an installed copy's. `scripts\install-shortcut.ps1` adds a
+Start-menu shortcut to the source copy.
 
 Run the tests (no Warcraft Logs credentials needed):
 
@@ -180,6 +148,16 @@ Run the server with auto-reload in a normal browser while working on pages:
 ```powershell
 uv run uvicorn app.main:app --reload --port 8000
 ```
+
+### Build the installer
+
+```powershell
+winget install --id JRSoftware.InnoSetup -e    # once
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
+```
+
+This makes `dist\RaidReview-Setup-<version>.exe` (version from `pyproject.toml`): PyInstaller bundles the app
+(`packaging\raid-review.spec`) and Inno Setup wraps it (`packaging\installer.iss`).
 
 ## License
 

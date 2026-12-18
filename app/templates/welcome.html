@@ -14,19 +14,31 @@
     <p class="text-muted small mb-4">Mythic raid reviews from Warcraft Logs, kept on this computer.</p>
 
     {% if not has_credentials %}
-    <div data-ui="welcome-credentials">
-      <h2 class="h6">1 · Warcraft Logs API client</h2>
+    <form id="credentialsForm" data-ui="welcome-credentials">
+      <h2 class="h6">Step 1 of 2 · Connect to Warcraft Logs</h2>
+      <p class="small mb-2">Raid Review reads logs through your own (free) Warcraft Logs API client. It takes a minute:</p>
       <ol class="small">
-        <li>Open <span class="font-monospace">https://www.warcraftlogs.com/api/clients</span> and create a client.</li>
-        <li>Redirect URL: <span class="font-monospace">http://127.0.0.1:{{ port }}/auth/wcl/callback</span></li>
-        <li>Put its id and secret in <span class="font-monospace">{{ env_path }}</span>:
-          <pre class="small bg-body-tertiary p-2 mt-1 mb-0">WCL_CLIENT_ID=…
-WCL_CLIENT_SECRET=…</pre></li>
-        <li>Close and reopen Raid Review.</li>
+        <li>Open <a href="https://www.warcraftlogs.com/api/clients" target="_blank" rel="noopener">warcraftlogs.com/api/clients</a>
+          (sign in if asked) and press <strong>Create Client</strong>.</li>
+        <li>Name: anything, for example <em>Raid Review</em>. Redirect URL, exactly:
+          <div class="input-group input-group-sm mt-1">
+            <input class="form-control font-monospace" id="redirectUrl" readonly
+                   value="http://127.0.0.1:{{ port }}/auth/wcl/callback">
+            <button class="btn btn-outline-secondary" type="button" id="copyRedirect">Copy</button>
+          </div></li>
+        <li>Paste the <strong>client ID</strong> and <strong>client secret</strong> it shows:</li>
       </ol>
-    </div>
+      <label class="form-label small fw-semibold" for="clientId">Client ID</label>
+      <input class="form-control mb-2" id="clientId" autocomplete="off" required>
+      <label class="form-label small fw-semibold" for="clientSecret">Client secret</label>
+      <input class="form-control" id="clientSecret" type="password" autocomplete="off" required>
+      <div class="small text-muted mt-2">Saved on this computer only.</div>
+      <div class="small text-danger mt-2" id="credentialsError"></div>
+      <button type="submit" class="btn btn-primary mt-3" id="credentialsBtn">Connect</button>
+    </form>
     {% else %}
     <form id="welcomeForm" data-ui="welcome-add">
+      <h2 class="h6">Step 2 of 2 · Add your guild</h2>
       <label class="form-label small fw-semibold" for="welcomeUrl">Paste one of your guild's Warcraft Logs reports</label>
       <input class="form-control" id="welcomeUrl" placeholder="https://www.warcraftlogs.com/reports/…" autocomplete="off" required>
       <div class="small text-muted mt-2">The guild (name, server, region) comes from the log, and all its logs in that
@@ -38,6 +50,24 @@ WCL_CLIENT_SECRET=…</pre></li>
   </div>
 </main>
 <script>
+document.getElementById('copyRedirect')?.addEventListener('click', (e) => {
+  const input = document.getElementById('redirectUrl');
+  input.select();
+  navigator.clipboard?.writeText(input.value).catch(() => document.execCommand('copy'));
+  e.target.textContent = 'Copied';
+});
+document.getElementById('credentialsForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('credentialsBtn'), error = document.getElementById('credentialsError');
+  btn.disabled = true; error.textContent = ''; btn.textContent = 'Checking…';
+  const resp = await fetch('/settings/wcl-client', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client_id: document.getElementById('clientId').value,
+                           client_secret: document.getElementById('clientSecret').value }) });
+  const data = await resp.json().catch(() => ({}));
+  if (resp.ok) { location.reload(); return; }
+  error.textContent = data.detail || `HTTP ${resp.status}`;
+  btn.disabled = false; btn.textContent = 'Connect';
+});
 document.getElementById('welcomeForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = document.getElementById('welcomeBtn'), error = document.getElementById('welcomeError');
