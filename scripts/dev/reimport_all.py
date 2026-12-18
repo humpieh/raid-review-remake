@@ -2,7 +2,7 @@ r"""Back up a guild's DB (keeping only its newest backup), then re-import every 
 (applies migrations first). Every tracked guild by default, one after another; --guild <id> for one.
 
 Use after changing ingestion or adding mechanics. Mostly served from the raw WCL cache,
-so it's quick. Close the app first (see the dev notes).
+so it's quick. Close the app first.
 
     .venv\Scripts\python.exe scripts\dev\reimport_all.py [--guild <id>]
 """

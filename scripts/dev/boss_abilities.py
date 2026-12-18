@@ -1,6 +1,6 @@
 """Discover a boss's ability IDs: everything that damaged / debuffed players, over all imported pulls.
 
-First step when adding mechanics for a boss (see the dev notes, "Adding a boss mechanic").
+First step when adding mechanics for a boss (see docs/adding-a-mechanic.md).
 
     .venv\\Scripts\\python.exe scripts\\dev\\boss_abilities.py "Ula'tek"
 """

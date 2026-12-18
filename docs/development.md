@@ -453,3 +453,68 @@ Existing ingested reports only pick up new abilities on re-ingest.
 | `tracked_abilities` | Configurable list. `wcl_data_type` = cast\|heal\|buff. Optional `spec_filter` (comma-separated). |
 | `raider_notes`      | Unused (officer notes UI removed). |
 | `raider_status`     | Unused (status UI removed); ingestion still creates a default row per raider. |
+
+---
+
+## Working on the code
+
+### Commands (Python: `.venv\Scripts\python.exe`)
+
+```powershell
+.venv\Scripts\python.exe -m pytest -q -p no:warnings                 # tests (fast, no network)
+uv add <package>; uv run alembic revision --autogenerate --rev-id 0NN -m "..."   # alembic: the guild the app shows
+.venv\Scripts\python.exe scripts\dev\reimport_all.py                 # close the app first; backs up (newest only)
+.venv\Scripts\python.exe scripts\dev\backup_db.py
+# validate / death_audit / reimport_all / backup_db: every guild by default, --guild <id> for one.
+# The probes (wcltool, improve_run, boss_abilities, ...): the guild the app shows, or --guild <id>.
+```
+
+App: **http://127.0.0.1:47820** (fixed port, needed by the WCL sign-in redirect). Log:
+`%LOCALAPPDATA%\RaidReviewLocal\app.log`. Templates and static files reload by themselves; Python changes
+need a restart.
+
+Dev scripts (`scripts/dev/`): `death_audit.py` (must print `pulls_ok == pulls`), `boss_abilities.py "<boss>"`,
+`ability_patterns.py "<boss>" damage|debuff <ids…>`, `check_mechanics.py` (app running), `screenshot.py`,
+`wcltool.py`, `improve_run.py`. The README has a short description of each.
+
+### Architecture
+
+- `app/desktop.py`: pywebview window + uvicorn. `app/main.py`: FastAPI; migrations, seeding and auto-import at startup.
+- `app/services/ingestion.py`: `run_ingestion` / `ingest_report`, the whole import (`update=True` = only new pulls).
+- `app/services/wcl.py`: GraphQL client (batched 10 per request, ≤ 6 in flight, retries, raw-response cache
+  in `wcl_cache.py`). Also `wcl_auth.py` (OAuth), `import_queue.py`, `auto_import.py`.
+- `app/mechanics.py`: `BOSS_MECHANICS`, `WIPE_TRIGGERS`, `BOSS_ORDER` / `boss_order_key`, hit counting.
+- Improve tab: `app/improve.py` and `app/rotation.py` (pure rules), `app/services/improve.py` (references,
+  `ImproveQueue`), `app/services/improve_rotation.py` (WCL fetches), `app/services/game_data.py` (Raidbots
+  names), `app/routers/improve.py`, `templates/_improve.html`.
+- `app/routers/`: `dashboard`, `bosses`, `tools` (Defensives), `mechanics`, `raiders`, `wcl`, `improve`.
+- `app/templates/`: Jinja, with `_ui.html` macros used by every page. `app/templating.py` holds the filters and `asset()`.
+- `app/static/`: `theme.css` (all colours and components), `page-common.js`, `wcl-logs.js`, `page-ref.js`.
+- DB: one SQLite file per guild (`app/guilds.py`; list + choice in `guilds.json`):
+  `%LOCALAPPDATA%\RaidReviewLocal\guilds\<id>\raidreview.db` (or a guild's `db_file`); tables in `app/models.py`.
+  No guild tracked = every page redirects to `/welcome` (`app/main.py`).
+  `SessionLocal()` / `get_db` = the guild the app shows; background work uses `session_for(guild_id)` (import
+  queue, auto-import, live mode and Improve jobs carry their guild). Migrations run per guild (`app/db_setup.py`).
+  Ad-hoc scripts: `from app.guild_cli import current_db_path`, not a hard-coded path.
+
+### UI conventions
+
+- Every page uses `{% block page_id %}`, `ui.page_header` and `ui.filter_bar` (the same Tier / Raid night / Boss
+  dropdowns, kept in `rr_*` sessionStorage keys). Player names go through `ui.player`. New sections get `data-ui="…"`.
+- Static files are linked with `{{ asset('file.js') }}`. Colours only in `theme.css`. No CDNs.
+- SVGs need explicit `width` and `height`. Wide tables go in `.table-responsive`.
+
+### Gotchas
+
+- Starlette 1.x: `templates.TemplateResponse(request, "x.html", {...})` (request first).
+- SQLite migrations use batch mode; new rev ids continue `0NN`. Migrations hold schema only, never one guild's data.
+- `pythonw.exe` is a launcher, and the real app is its child: to restart the app, stop the child too.
+- For multi-line commit messages, use `git commit -F file`.
+- PowerShell mangles inline `python -c`. Write a small script file instead.
+- Ad-hoc DB scripts: the session is `app.database.SessionLocal`; migrations are in `migrations/versions/`. Print
+  `pragma table_info(<table>)` (or read `app/models.py`) **before** writing a query: don't guess column names
+  (e.g. `mechanic_events.time_ms`, `reports.report_date`). Run with `PYTHONIOENCODING=utf-8`: the console is cp1252
+  and chokes on `→`, `—` and player names.
+- WCL: never fetch events over several fights in one query (use `_paged_events_per_fight`). More quirks in docs/development.md.
+- Tests use an in-memory DB and a temp data folder (`tests/conftest.py`). `TestClient(app)` without `with`
+  skips the lifespan.

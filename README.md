@@ -165,7 +165,7 @@ Everything is in `%LOCALAPPDATA%\RaidReviewLocal`:
 
 ## Development
 
-- **[docs/development.md](docs/development.md)** — stack, import pipeline, pages, WCL quirks, data model
+- **[docs/development.md](docs/development.md)** — stack, import pipeline, pages, WCL quirks, data model, commands, architecture
 - **[docs/data-rules.md](docs/data-rules.md)** — how deaths, wipes, mechanic hits and blame are counted
 - **[docs/adding-a-mechanic.md](docs/adding-a-mechanic.md)** — tracking a new boss mechanic
 
