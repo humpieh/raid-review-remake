@@ -56,11 +56,11 @@ PowerShell window afterwards so `uv` is found.
 ### 2. Download Raid Review
 
 ```powershell
-git clone https://github.com/<owner>/raid-review-local.git
-cd raid-review-local
+git clone https://github.com/roberthlombardi/raid-review-app.git
+cd raid-review-app
 ```
 
-No Git? Use **Code → Download ZIP** on GitHub, unzip it somewhere permanent (for example `Documents\raid-review-local`)
+No Git? Use **Code → Download ZIP** on GitHub, unzip it somewhere permanent (for example `Documents\raid-review-app`)
 and open PowerShell in that folder.
 
 ### 3. Install the dependencies

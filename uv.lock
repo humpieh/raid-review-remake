@@ -692,7 +692,7 @@ wheels = [
 ]
 
 [[package]]
-name = "raid-review-local"
+name = "raid-review-app"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
