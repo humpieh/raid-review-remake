@@ -7,19 +7,24 @@ $repo = Split-Path $PSScriptRoot -Parent
 $pythonw = Join-Path $repo ".venv\Scripts\pythonw.exe"
 if (-not (Test-Path $pythonw)) { throw "Missing $pythonw - run 'uv sync' in $repo first." }
 
-# Build app.ico from the guild logo (256px PNG embedded in an ICO container).
-$png = Join-Path $repo "app\static\MyGuild_v2.png"
+# Draw app.ico: "RR" on a rounded blurple square (256px PNG embedded in an ICO container).
 $ico = Join-Path $repo "app\static\app.ico"
-$src = [System.Drawing.Image]::FromFile($png)
 $bmp = New-Object System.Drawing.Bitmap 256, 256
 $g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-$scale = [Math]::Min(256 / $src.Width, 256 / $src.Height)
-$w = [int]($src.Width * $scale); $h = [int]($src.Height * $scale)
-$g.DrawImage($src, [int]((256 - $w) / 2), [int]((256 - $h) / 2), $w, $h)
+$g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+$g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+$path = New-Object System.Drawing.Drawing2D.GraphicsPath
+$r = 56
+$path.AddArc(8, 8, $r, $r, 180, 90); $path.AddArc(248 - $r, 8, $r, $r, 270, 90)
+$path.AddArc(248 - $r, 248 - $r, $r, $r, 0, 90); $path.AddArc(8, 248 - $r, $r, $r, 90, 90); $path.CloseFigure()
+$g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(88, 101, 242))), $path)
+$font = New-Object System.Drawing.Font "Segoe UI", 100, ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)
+$fmt = New-Object System.Drawing.StringFormat
+$fmt.Alignment = [System.Drawing.StringAlignment]::Center; $fmt.LineAlignment = [System.Drawing.StringAlignment]::Center
+$g.DrawString("RR", $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF 0, 6, 256, 256), $fmt)
 $ms = New-Object System.IO.MemoryStream
 $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
-$g.Dispose(); $bmp.Dispose(); $src.Dispose()
+$g.Dispose(); $bmp.Dispose()
 $pngBytes = $ms.ToArray()
 $fs = [System.IO.File]::Create($ico)
 $bw = New-Object System.IO.BinaryWriter $fs

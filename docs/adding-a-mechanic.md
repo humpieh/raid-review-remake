@@ -7,5 +7,5 @@
    If position matters, player x/y come from **Casts** events with `includeResources: true`
    (only approximate: last cast can be 1–2 s old).
 4. Add/adjust the `Mechanic(...)` in `BOSS_MECHANICS` with a comment on how it was verified.
-5. Back up → `reimport_all.py` → `check_mechanics.py` → screenshot → update README → commit/push.
+5. Back up → `reimport_all.py` → `check_mechanics.py` → screenshot → update docs/development.md → commit.
 6. Report per-player numbers and how the rule counts; ask if anything is a judgement call.

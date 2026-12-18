@@ -9,31 +9,50 @@ from app import guilds
 from app.main import app
 
 
-def test_myguild_is_there_by_default_and_selected():
-    assert [g.id for g in guilds.all_guilds()] == ["myguild"]
-    assert guilds.current_id() == "myguild" and guilds.current().name == "MyGuild"
+def test_a_fresh_install_tracks_no_guild_and_shows_the_welcome_page(registry):
+    registry.unlink()
+    assert guilds.all_guilds() == [] and guilds.current_id() == "" and guilds.current() is None
+    client = TestClient(app)
+    resp = client.get("/dashboard", headers={"accept": "text/html"}, follow_redirects=False)
+    assert resp.status_code == 302 and resp.headers["location"] == "/welcome"
+    assert client.get("/wcl/reports").status_code == 409
+    page = client.get("/welcome").text
+    assert 'data-ui="welcome-add"' in page
+    g = guilds.add("First", wcl_id=5)
+    assert guilds.current_id() == g.id   # the only guild is the shown one
+    assert client.get("/welcome", follow_redirects=False).headers["location"] == "/dashboard"
+
+
+def test_an_older_registry_keeps_its_first_guild_on_the_data_folder_database(registry, monkeypatch, tmp_path):
+    import json
+    monkeypatch.setattr(guilds, "DATA_DIR", tmp_path)
+    (tmp_path / "raidreview.db").write_bytes(b"")
+    registry.write_text(json.dumps({"selected": "old", "guilds": [{"id": "old", "name": "Old"}, {"id": "two", "name": "Two"}]}))
+    old, two = guilds.all_guilds()
+    assert old.db_path == tmp_path / "raidreview.db" and two.db_path == tmp_path / "guilds" / "two" / "raidreview.db"
+    assert json.loads(registry.read_text())["version"] == guilds.VERSION
 
 
 def test_add_select_label_remove():
     a = guilds.add("Rival", server="Kazzak", server_slug="kazzak", region="eu", wcl_id=1)
     b = guilds.add("Rival", server="Draenor", server_slug="draenor", region="eu", wcl_id=2)
     assert (a.id, b.id) == ("rival", "rival-draenor")
-    assert guilds.labels() == {"myguild": "MyGuild", "rival": "Rival (Kazzak)", "rival-draenor": "Rival (Draenor)"}
+    assert guilds.labels() == {"main": "Testguild", "rival": "Rival (Kazzak)", "rival-draenor": "Rival (Draenor)"}
     guilds.update(a.id, label="Scout")
     assert guilds.label(a.id) == "Scout"
     assert guilds.find(wcl_id=2).id == b.id
     guilds.select(b.id)
     assert guilds.current_id() == b.id
     guilds.remove(b.id)
-    assert guilds.current_id() == "myguild"
-    with pytest.raises(ValueError):
-        guilds.remove("myguild")
+    assert guilds.current_id() == "main"
+    guilds.remove("main")   # any guild can go, the shown one too
+    assert guilds.current_id() == a.id
 
 
 def test_rr_guild_pins_a_process(monkeypatch):
     g = guilds.add("Rival", wcl_id=1)
     monkeypatch.setenv("RR_GUILD", g.id)
-    assert guilds.current_id() == g.id and guilds.selected_id() == "myguild"
+    assert guilds.current_id() == g.id and guilds.selected_id() == "main"
 
 
 def test_a_new_guild_gets_its_own_migrated_database():
@@ -45,16 +64,16 @@ def test_a_new_guild_gets_its_own_migrated_database():
     assert g.db_path.exists() and g.db_path.parent.name == g.id
     with session_for(g.id) as db:
         assert db.query(TrackedAbility).count() > 0
-        assert db.query(RaiderRename).count() == 0   # MyGuild's rename stays MyGuild's
+        assert db.query(RaiderRename).count() == 0
 
 
 def test_import_jobs_are_kept_per_guild():
     from app.services.import_queue import ImportQueue
     q = ImportQueue(ingest=lambda *a, **k: None)
     q._run = lambda: None
-    q.enqueue("A" * 16, guild="myguild")
+    q.enqueue("A" * 16, guild="main")
     q.enqueue("A" * 16, guild="rival")   # same code, another guild: its own job
-    assert [j["guild"] for j in q.jobs()] == ["myguild", "rival"]
+    assert [j["guild"] for j in q.jobs()] == ["main", "rival"]
     assert [j["guild"] for j in q.jobs("rival")] == ["rival"]
     assert q.active("rival") and not q.active("other")
 
@@ -87,7 +106,7 @@ def test_add_guild_from_a_log_imports_its_tier(client):
     assert calls == [("OLD1" * 4, g.id, True), ("PAST" * 4, g.id, False)]   # the pasted log isn't quiet
 
     # The same guild again: switched to, not added twice.
-    guilds.select("myguild")
+    guilds.select("main")
     with patch("app.services.guild_logs.report_guild", return_value=_report_info()), \
          patch("app.routers.guilds.import_queue", queue):
         data = client.post("/guilds/add", json={"url": "NEWW" * 4}).json()
@@ -111,10 +130,10 @@ def test_switch_and_delete(client):
     page = client.get("/dashboard").text
     assert 'data-guild="Rival"' in page and "Delete “Rival”" in page
     assert client.post("/guilds/select", json={"id": "nope"}).status_code == 404
-    assert client.post("/guilds/myguild/delete").status_code == 400
+    assert client.post("/guilds/nope/delete").status_code == 404
     assert client.post(f"/guilds/{g.id}/delete").json() == {"ok": True}
     assert guilds.get(g.id) is None and not g.folder.exists()
-    assert guilds.current_id() == "myguild"
+    assert guilds.current_id() == "main"
 
 
 def test_renames_are_per_guild(client):

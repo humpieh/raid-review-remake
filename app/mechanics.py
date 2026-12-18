@@ -9,7 +9,7 @@ Each mechanic is one or more WCL ability IDs, read as one of:
              same instant (stored in mechanic_events with "collided with <names>" as detail)
   "carrier-hit" — damage from the ability landing while the player carries `carrier_debuff`
              (stored with "hit by <ability>" as detail)
-IDs were identified from MyGuild's own logs (2026-10).
+IDs were identified from real guild logs (2026-10).
 
 Adding/changing a damage/debuff mechanic needs a re-ingest of the affected reports
 (cheap: the raw WCL cache only downloads the new queries); death mechanics don't.

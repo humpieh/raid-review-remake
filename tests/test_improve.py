@@ -212,7 +212,7 @@ def test_job_waits_for_imports_and_stores_the_result(db):
     db.add(ImproveAnalysis(raider_id=raider.id, boss_name="Ula'tek", status="queued", updated_at=datetime.utcnow()))
     db.commit()
     with patch("app.services.improve.time.sleep") as sleep:
-        q.run_one("myguild", raider.id, "Ula'tek")
+        q.run_one("main", raider.id, "Ula'tek")
     sleep.assert_called_once()                                     # waited one round for the import
     row = db.query(ImproveAnalysis).one()
     assert (row.status, json.loads(row.result), row.last_fight_id) == ("done", {"ok": "Ula'tek"}, fight_id)

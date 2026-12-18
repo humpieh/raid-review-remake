@@ -86,7 +86,7 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
 **Pulls & roles** — pulls = pulls the raider was actually in (`fight_players`). Roles are
 judged **per pull** (`fight_players.role` from WCL playerDetails) — players swap (Emberly tanked a night).
 
-**Mechanics** (`app/mechanics.py`; details and IDs in README)
+**Mechanics** (`app/mechanics.py`; details and IDs in docs/development.md)
 - Kinds: `damage`, `debuff`, `death` (killing blow), `collision` (debuff on 2+ players at
   once), `carrier-hit` (damage while carrying a debuff). Options: `ticks_only`, `skip_ticks`,
   `exclude_roles` (default **tanks not counted**), `carrier_debuff`, `first_players` (per pull only the

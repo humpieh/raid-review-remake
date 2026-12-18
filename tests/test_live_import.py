@@ -23,7 +23,7 @@ def _setup(db, monkeypatch, reports):
     return queue, fetch
 
 
-def _live(now=NOW, guild="myguild"):
+def _live(now=NOW, guild="main"):
     live = LiveImporter(guild)
     live.enabled, live.last_new_pull = True, datetime.fromtimestamp(now)
     return live
@@ -35,14 +35,14 @@ def test_imports_the_live_log_then_updates_it(db, monkeypatch):
     live = _live()
     with fetch as f:
         assert live.check(now=NOW) == "LIVE"
-        queue.enqueue.assert_called_with("LIVE", "Raid LIVE", update=False, live=True, guild="myguild")
+        queue.enqueue.assert_called_with("LIVE", "Raid LIVE", update=False, live=True, guild="main")
         tier = Tier(name="Zone", wcl_zone_id=1)
         db.add(tier)
         db.flush()
         db.add(Report(wcl_code="LIVE", tier_id=tier.id, ingested_at=datetime.utcnow()))
         db.commit()
         assert live.check(now=NOW + 60) == "LIVE"
-        queue.enqueue.assert_called_with("LIVE", "Raid LIVE", update=True, live=True, guild="myguild")
+        queue.enqueue.assert_called_with("LIVE", "Raid LIVE", update=True, live=True, guild="main")
         assert f.call_count == 1   # the log list isn't read again every minute
 
 
@@ -139,22 +139,22 @@ def test_each_guild_follows_its_own_log(db, monkeypatch):
     monkeypatch.setattr(live_import, "session_for", lambda g: db)
     monkeypatch.setattr(live_import, "import_queue", queue)
     monkeypatch.setattr(db, "close", lambda: None)
-    logs = {"myguild": [_report("OURS", NOW * 1000)], "rival": [_report("THEIRS", NOW * 1000)]}
+    logs = {"main": [_report("OURS", NOW * 1000)], "rival": [_report("THEIRS", NOW * 1000)]}
     with patch("app.services.guild_logs.guild_reports", side_effect=lambda tok, g: {"reports": logs[g]}):
-        assert _live(guild="myguild").check(now=NOW) == "OURS"
+        assert _live(guild="main").check(now=NOW) == "OURS"
         assert _live(guild="rival").check(now=NOW) == "THEIRS"
-    assert [c.kwargs["guild"] for c in queue.enqueue.call_args_list] == ["myguild", "rival"]
+    assert [c.kwargs["guild"] for c in queue.enqueue.call_args_list] == ["main", "rival"]
 
 
 def test_several_guilds_live_at_once(monkeypatch, tmp_path):
     monkeypatch.setattr(live_import.settings, "wow_logs_dir", str(tmp_path))
     imports = LiveImports()
     monkeypatch.setattr(imports, "_run", lambda: None)   # no thread work in a test
-    imports.set_enabled("myguild", True)
+    imports.set_enabled("main", True)
     imports.set_enabled("rival", True)
-    assert {i.guild for i in imports.live()} == {"myguild", "rival"}
-    assert imports.status("myguild")["others_live"] == ["rival"]
-    imports.set_enabled("myguild", False)
+    assert {i.guild for i in imports.live()} == {"main", "rival"}
+    assert imports.status("main")["others_live"] == ["rival"]
+    imports.set_enabled("main", False)
     assert [i.guild for i in imports.live()] == ["rival"] and imports._tail is not None
     imports.forget("rival")
     assert imports.live() == []

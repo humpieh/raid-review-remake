@@ -10,7 +10,11 @@ if config.config_file_name is not None and not config.attributes.get("skip_loggi
 # Use the app's database URL unless the caller (app startup) already set one.
 from app.config import settings  # noqa: E402
 if not config.get_main_option("sqlalchemy.url"):
-    config.set_main_option("sqlalchemy.url", settings.database_url)
+    from app import guilds  # noqa: E402
+    url = settings.database_url or (guilds.current().db_url if guilds.current() else "")
+    if not url:
+        raise SystemExit("No database: set DATABASE_URL, or add a guild in the app first.")
+    config.set_main_option("sqlalchemy.url", url)
 
 # Import models so autogenerate can see them
 from app.models import Base  # noqa: E402

@@ -1,7 +1,6 @@
-"""Tracked guilds (owner, 2026-11-09): every guild has its own SQLite database, and the sidebar's guild dropdown
-picks which one the whole app shows. MyGuild (the default guild) keeps the original raidreview.db in the data
-folder; any other guild lives in guilds/<id>/raidreview.db. The WCL cache, the sign-in, game data, boss
-mechanics and data rules are shared.
+"""Tracked guilds: every guild has its own SQLite database (guilds/<id>/raidreview.db in the data folder), and the
+sidebar's guild dropdown picks which one the whole app shows. A fresh install tracks no guild: the welcome page
+asks for one of the guild's logs. The WCL cache, the sign-in, game data, boss mechanics and data rules are shared.
 
 The list and the selection are kept in guilds.json in the data folder. A process can pin a guild with the
 RR_GUILD environment variable (dev scripts: --guild <id>, see app/guild_cli.py).
@@ -14,10 +13,10 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Optional
 
-from app.config import DATA_DIR, settings
+from app.config import DATA_DIR
 
 REGISTRY = DATA_DIR / "guilds.json"
-DEFAULT_ID = "myguild"
+VERSION = 2
 _lock = threading.RLock()
 
 
@@ -32,10 +31,7 @@ class Guild:
     label: str = ""           # set by the owner; empty = the name
     auto_import: bool = False
     zone_id: Optional[int] = None   # the raid the guild was added for (its current-tier import)
-
-    @property
-    def is_default(self) -> bool:
-        return self.id == DEFAULT_ID
+    db_file: str = ""         # the database's path when it isn't in the guild's folder (an older install)
 
     @property
     def folder(self) -> Path:
@@ -43,8 +39,8 @@ class Guild:
 
     @property
     def db_url(self) -> str:
-        if self.is_default:
-            return settings.database_url
+        if self.db_file:
+            return self.db_file if self.db_file.startswith("sqlite:") else f"sqlite:///{Path(self.db_file).as_posix()}"
         return f"sqlite:///{(self.folder / 'raidreview.db').as_posix()}"
 
     @property
@@ -56,14 +52,12 @@ class Guild:
         return Path(url[len("sqlite:///"):])
 
 
-def _default() -> Guild:
-    # The old single-guild setting: auto-import's on/off switch lived in settings.json.
-    auto = False
-    try:
-        auto = bool(json.loads((DATA_DIR / "settings.json").read_text()).get("auto_import"))
-    except (OSError, ValueError):
-        pass
-    return Guild(id=DEFAULT_ID, name=settings.wcl_guild or "MyGuild", auto_import=auto)
+def _upgrade(data: dict, guilds: list[Guild]) -> None:
+    """Version 1 (single-guild installs grown into several): the first guild was the built-in one, and its
+    database was raidreview.db in the data folder. It keeps that file."""
+    root = DATA_DIR / "raidreview.db"
+    if guilds and not guilds[0].db_file and root.exists():
+        guilds[0].db_file = str(root)
 
 
 def _load() -> dict:
@@ -72,13 +66,14 @@ def _load() -> dict:
         guilds = [Guild(**g) for g in data.get("guilds", [])]
     except (OSError, ValueError, TypeError):
         data, guilds = {}, []
-    if not any(g.is_default for g in guilds):
-        guilds.insert(0, _default())
-    return {"selected": data.get("selected") or DEFAULT_ID, "guilds": guilds}
+    if data and data.get("version", 1) < VERSION:
+        _upgrade(data, guilds)
+        _save({"selected": data.get("selected"), "guilds": guilds})
+    return {"selected": data.get("selected"), "guilds": guilds}
 
 
 def _save(data: dict) -> None:
-    out = {"selected": data["selected"], "guilds": [asdict(g) for g in data["guilds"]]}
+    out = {"version": VERSION, "selected": data["selected"], "guilds": [asdict(g) for g in data["guilds"]]}
     tmp = REGISTRY.with_suffix(".tmp")
     tmp.write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
     tmp.replace(REGISTRY)
@@ -93,26 +88,29 @@ def get(guild_id: str) -> Optional[Guild]:
     return next((g for g in all_guilds() if g.id == guild_id), None)
 
 
+def _selected(data: dict) -> str:
+    ids = [g.id for g in data["guilds"]]
+    return data["selected"] if data["selected"] in ids else (ids[0] if ids else "")
+
+
 def current_id() -> str:
-    """The guild this process shows: RR_GUILD (dev scripts) or the dropdown's choice."""
+    """The guild this process shows: RR_GUILD (dev scripts) or the dropdown's choice ("" = no guild tracked yet)."""
     with _lock:
         data = _load()
-    ids = {g.id for g in data["guilds"]}
     pinned = os.environ.get("RR_GUILD")
-    if pinned in ids:
+    if pinned and any(g.id == pinned for g in data["guilds"]):
         return pinned
-    return data["selected"] if data["selected"] in ids else DEFAULT_ID
+    return _selected(data)
 
 
 def selected_id() -> str:
     """The dropdown's choice (what the running app shows), whatever RR_GUILD says."""
     with _lock:
-        data = _load()
-    return data["selected"] if any(g.id == data["selected"] for g in data["guilds"]) else DEFAULT_ID
+        return _selected(_load())
 
 
-def current() -> Guild:
-    return get(current_id()) or _default()
+def current() -> Optional[Guild]:
+    return get(current_id())
 
 
 def select(guild_id: str) -> None:
@@ -166,13 +164,11 @@ def add(name: str, server: str = "", server_slug: str = "", region: str = "", wc
 
 
 def remove(guild_id: str) -> None:
-    if guild_id == DEFAULT_ID:
-        raise ValueError("MyGuild can't be deleted.")
     with _lock:
         data = _load()
         data["guilds"] = [g for g in data["guilds"] if g.id != guild_id]
         if data["selected"] == guild_id:
-            data["selected"] = DEFAULT_ID
+            data["selected"] = data["guilds"][0].id if data["guilds"] else None
         _save(data)
 
 

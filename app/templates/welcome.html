@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Raid Review · Welcome</title>
+  <link href="{{ asset('vendor/bootstrap.min.css') }}" rel="stylesheet">
+  <link href="{{ asset('theme.css') }}" rel="stylesheet">
+</head>
+<body data-page="welcome">
+<main class="rr-welcome" data-ui="welcome">
+  <div class="rr-card p-4">
+    <h1 class="h4 mb-1">Welcome to Raid Review</h1>
+    <p class="text-muted small mb-4">Mythic raid reviews from Warcraft Logs, kept on this computer.</p>
+
+    {% if not has_credentials %}
+    <div data-ui="welcome-credentials">
+      <h2 class="h6">1 · Warcraft Logs API client</h2>
+      <ol class="small">
+        <li>Open <span class="font-monospace">https://www.warcraftlogs.com/api/clients</span> and create a client.</li>
+        <li>Redirect URL: <span class="font-monospace">http://127.0.0.1:{{ port }}/auth/wcl/callback</span></li>
+        <li>Put its id and secret in <span class="font-monospace">{{ env_path }}</span>:
+          <pre class="small bg-body-tertiary p-2 mt-1 mb-0">WCL_CLIENT_ID=…
+WCL_CLIENT_SECRET=…</pre></li>
+        <li>Close and reopen Raid Review.</li>
+      </ol>
+    </div>
+    {% else %}
+    <form id="welcomeForm" data-ui="welcome-add">
+      <label class="form-label small fw-semibold" for="welcomeUrl">Paste one of your guild's Warcraft Logs reports</label>
+      <input class="form-control" id="welcomeUrl" placeholder="https://www.warcraftlogs.com/reports/…" autocomplete="off" required>
+      <div class="small text-muted mt-2">The guild (name, server, region) comes from the log, and all its logs in that
+        log's raid are imported. You can add more guilds later from the guild menu in the sidebar.</div>
+      <div class="small text-danger mt-2" id="welcomeError"></div>
+      <button type="submit" class="btn btn-primary mt-3" id="welcomeBtn">Add guild</button>
+    </form>
+    {% endif %}
+  </div>
+</main>
+<script>
+document.getElementById('welcomeForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('welcomeBtn'), error = document.getElementById('welcomeError');
+  btn.disabled = true; error.textContent = ''; btn.textContent = 'Reading the log…';
+  const resp = await fetch('/guilds/add', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: document.getElementById('welcomeUrl').value }) });
+  const data = await resp.json().catch(() => ({}));
+  if (resp.ok) { location.href = '/dashboard'; return; }
+  error.textContent = data.detail || `HTTP ${resp.status}`;
+  btn.disabled = false; btn.textContent = 'Add guild';
+});
+</script>
+</body>
+</html>

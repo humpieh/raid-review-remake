@@ -44,16 +44,16 @@ def test_queues_finished_unimported_reports_oldest_first(db, monkeypatch):
 
 def test_does_nothing_when_off_or_signed_out(monkeypatch):
     monkeypatch.setattr(auto_import, "is_enabled", lambda g: False)
-    assert AutoImporter().check("myguild", now_ms=NOW) == []
+    assert AutoImporter().check("main", now_ms=NOW) == []
     monkeypatch.setattr(auto_import, "is_enabled", lambda g: True)
     monkeypatch.setattr(auto_import.wcl_auth, "get_user_token", lambda: None)
-    assert AutoImporter().check("myguild", now_ms=NOW) == []
+    assert AutoImporter().check("main", now_ms=NOW) == []
 
 
 def test_setting_is_per_guild(registry):
     from app import guilds
     other = guilds.add("Other", server="Ravencrest", server_slug="ravencrest", region="eu", wcl_id=7)
-    assert auto_import.is_enabled("myguild") is False
-    auto_import.set_enabled("myguild", True)
-    assert auto_import.is_enabled("myguild") is True
+    assert auto_import.is_enabled("main") is False
+    auto_import.set_enabled("main", True)
+    assert auto_import.is_enabled("main") is True
     assert auto_import.is_enabled(other.id) is False

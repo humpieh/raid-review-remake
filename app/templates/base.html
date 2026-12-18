@@ -14,8 +14,7 @@
 <div class="rr-shell">
   <aside class="rr-sidebar">
     <a class="rr-brand" href="/dashboard">
-      {% if gnav.is_default %}<img src="/static/MyGuild_v2.png" alt="MyGuild">
-      {% else %}<span class="rr-brand-letter" aria-hidden="true">{{ gnav.label[:1]|upper }}</span>{% endif %}
+      <span class="rr-brand-letter" aria-hidden="true">{{ gnav.label[:1]|upper }}</span>
       <span class="rr-brand-name">Raid Review</span>
     </a>
 
@@ -38,7 +37,7 @@
         <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#guildAddModal">+ Add guild…</button>
         <button type="button" class="dropdown-item" id="guildLabelBtn">Rename “{{ gnav.label }}”…</button>
         <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#guildRenamesModal">Character renames…</button>
-        {% if not gnav.is_default %}
+        {% if gnav.current %}
         <button type="button" class="dropdown-item text-danger" id="guildDeleteBtn" data-guild="{{ gnav.current }}">Delete “{{ gnav.label }}”…</button>
         {% endif %}
       </div>

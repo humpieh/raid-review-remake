@@ -25,7 +25,7 @@ class ImportJob:
     code: str
     title: str
     force: bool
-    guild: str = guilds.DEFAULT_ID
+    guild: str = ""
     update: bool = False            # only the pulls added since it was imported
     live: bool = False              # queued by live mode (app/services/live_import.py)
     quiet_empty: bool = False       # a log with no Mythic pull isn't an error (a guild's tier import)

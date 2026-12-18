@@ -5,9 +5,12 @@ import shutil
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
 from app import guilds
+from app.config import DATA_DIR, PROJECT_DIR, settings
+from app.templating import templates
 from app.database import dispose, session_for
 from app.dependencies import flash
 from app.models import RaiderRename, Report
@@ -25,9 +28,20 @@ def guild_nav() -> dict:
     names = guilds.labels()
     live = {i.guild for i in live_imports.live()}
     current = guilds.current_id()
-    return {"current": current, "label": names.get(current, current), "is_default": current == guilds.DEFAULT_ID,
+    return {"current": current, "label": names.get(current, current) or "No guild",
             "guilds": [{"id": g.id, "label": names[g.id], "server": g.server, "region": g.region.upper(),
                         "live": g.id in live, "auto": g.auto_import} for g in guilds.all_guilds()]}
+
+
+@router.get("/welcome", response_class=HTMLResponse)
+def welcome(request: Request):
+    """First run: no guild tracked yet (main.py sends every page here until one is added)."""
+    if guilds.all_guilds():
+        return RedirectResponse(url="/dashboard", status_code=302)
+    env = PROJECT_DIR / ".env" if (PROJECT_DIR / ".env").exists() else DATA_DIR / ".env"
+    return templates.TemplateResponse(request, "welcome.html", {
+        "has_credentials": bool(settings.wcl_client_id and settings.wcl_client_secret),
+        "env_path": str(env), "port": settings.port})
 
 
 class SelectRequest(BaseModel):
@@ -94,9 +108,6 @@ def add_guild(body: AddRequest, request: Request):
     server = wg.get("server") or {}
     region = ((server.get("region") or {}).get("slug") or "").lower()
     g = guilds.find(wcl_id=wg["id"], name=wg["name"], server_slug=server.get("slug") or "", region=region)
-    default = guilds.get(guilds.DEFAULT_ID)
-    if g is None and default.wcl_id is None and default.name.lower() == wg["name"].lower():
-        g = guilds.update(default.id, wcl_id=wg["id"])   # MyGuild before its WCL id was looked up
     zone_id = (info.get("zone") or {}).get("id")
     new = g is None
     if new:
@@ -133,14 +144,12 @@ def set_label(body: LabelRequest):
 
 @router.post("/guilds/{guild_id}/delete")
 def delete_guild(guild_id: str, request: Request):
-    """Delete a guild and its database (not MyGuild)."""
+    """Delete a guild and its database."""
     from app.routers.wcl import _reports_cache
     from app.services.live_import import live_imports
     g = guilds.get(guild_id)
     if g is None:
         raise HTTPException(status_code=404, detail="Unknown guild.")
-    if g.is_default:
-        raise HTTPException(status_code=400, detail="MyGuild can't be deleted.")
     if import_queue.active(guild_id):
         raise HTTPException(status_code=409, detail="An import for this guild is still running.")
     label = guilds.label(guild_id)
@@ -149,7 +158,10 @@ def delete_guild(guild_id: str, request: Request):
     _reports_cache.pop(guild_id, None)
     dispose(guild_id)
     try:
-        shutil.rmtree(g.folder)
+        if g.db_file and g.db_path:   # a database outside the guild's folder (an older install)
+            for suffix in ("", "-wal", "-shm"):
+                g.db_path.with_name(g.db_path.name + suffix).unlink(missing_ok=True)
+        shutil.rmtree(g.folder, ignore_errors=not g.folder.exists())
     except OSError:
         logger.exception("Deleting %s failed", g.folder)
         flash(request, f"Deleted {label}, but its folder couldn't be removed ({g.folder}).", "warning")

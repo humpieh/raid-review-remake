@@ -423,3 +423,6 @@ a { text-decoration: none; }
 .cls-warrior { color: #9c6d3f !important; }
 a[class*="cls-"]:hover { text-decoration: underline; }
 
+
+/* Welcome page (no guild tracked yet) */
+.rr-welcome { max-width: 36rem; margin: 0 auto; padding: 10vh 1rem 0; }

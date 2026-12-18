@@ -1,0 +1,455 @@
+# Development notes
+
+Reference for working on the code: stack, import pipeline, pages, data rules and WCL quirks. Setup for users is in
+the [README](../README.md); the counting rules are in [data-rules.md](data-rules.md).
+
+---
+
+## Stack
+
+- **App:** FastAPI + Jinja2 (server-rendered), shown in a native window via **pywebview** (Edge WebView2). The server only listens on `127.0.0.1:47820` for that window.
+- **Styling:** Bootstrap 5 (bundled in `app/static/vendor`), vanilla JS
+- **Database:** SQLite (WAL mode), one per guild at `%LOCALAPPDATA%\RaidReviewLocal\guilds\<id>\raidreview.db` (see **Guilds**)
+- **Migrations:** Alembic, applied automatically on every launch
+- **Python/deps:** [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`), Python 3.13
+- **Data source:** WarcraftLogs v2 GraphQL API (user sign-in for listing/importing your logs; client credentials as fallback) — the only network access
+
+
+---
+
+## How it works
+
+### Importing logs
+
+**Ingest** (sidebar dropdown) lists your guild's recent Warcraft Logs reports — tick one or more (or *Select all new*) and press **Import selected**; ticking an *Imported* one re-imports it. Imports run one after another in the background (progress on the Ingest item). It shows the logs of the guild picked in the sidebar.
+
+This uses **Sign in with Warcraft Logs** (OAuth authorization code) so unlisted/private logs are visible. One-time setup: the WCL API client (https://www.warcraftlogs.com/api/clients/) must have the redirect URL `http://127.0.0.1:47820/auth/wcl/callback` — that's why the app uses the fixed port 47820. The user token is stored in `%LOCALAPPDATA%\RaidReviewLocal\wcl_user_token.json` (valid ~1 year, auto-refreshed); **Sign out** in the dropdown deletes it.
+
+Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_report`).
+
+### Pages at a glance
+
+| Page | What it shows |
+|---|---|
+| Dashboard | Per raider: pulls, deaths, **deaths per wipe pull** (colour-ranked vs the raid; grey under 10 wipe pulls), defensives and HP pots with per-pull rates |
+| Bosses | Per boss: progression chart (boss % left per pull, best-so-far line, night markers; the plot is split into equal shaded bands, one per phase, labelled P1, P2, … top right, intermissions in grey as "Intermission"; on bosses that go through their phases in order each dot sits in the band of the phase its pull ended in, ordered by boss % left within it, with that band's % range on the left), per-night best/average/furthest phase, wipes ended and deaths per phase (WCL phase names), first death of each wipe by killing ability, who dies first (first **two** deaths of each wipe, per wipe played) |
+| Defensives | Defensive CDs / HP pots per raider; **Interrupts & dispels** view (what they interrupted/dispelled most) |
+| Mechanics | Per boss: hits per mechanic, hits per pull, **avoidable damage** (total and per pull) |
+| Raider | Overview (per boss: pulls, deaths, deaths/pull vs raid average; **per-night trend**), Parses (WCL parse % per kill), Death Timeline, Mechanics (per hit), Defensives & Pots |
+
+**Auto-import** (switch in the Ingest dropdown, **per guild**, stored in `guilds.json`; off for a new guild): every 10 minutes, queues each switched-on guild's logs that ended more than 30 minutes ago and aren't imported yet (`app/services/auto_import.py`). It doesn't revisit a log once imported.
+
+**Live mode** (switch in the Ingest dropdown, for while you're raiding; a red LIVE badge shows on Ingest): every minute, imports the new Mythic pulls of the guild log that's being written to (ended < 30 min ago), the same as pressing Update (`app/services/live_import.py`). The page reloads when a pull comes in; a check with nothing new stays quiet. The log list is re-read every 5 minutes, in case a new log is started. **Faster:** it also reads WoW's combat log (`WOW_LOGS_DIR`, default `C:\Program Files (x86)\World of Warcraft\_retail_\Logs`) every 2 s; when a Mythic raid pull ends there (`ENCOUNTER_END`, difficulty 16), updates follow 3, 8, 15, 30 and 45 s later until WCL has the pull (`app/services/combat_log.py`; app.log notes how many seconds it took). At most ~10 extra points per pull. About 175 WCL points an hour plus the pulls themselves. Not saved: a restart turns it off, and so does an hour without a new pull. **Per guild**: the switch is for the guild shown, and several guilds can be live at once (~175 points/hour each; the Ingest dropdown says which others are live, the guild menu marks them LIVE). One thread and one combat-log reader serve them all: a pull ending in your combat log brings every live guild's updates forward; the guild you raid with finds it, the others just run out of retries (~10 points each per pull).
+
+**Update** (on each imported log in the Ingest dropdown): for a log that's still being written to during the raid — imports only the Mythic pulls added since (`run_ingestion(..., update=True)`); stored pulls are kept, WCL is queried for the new pulls alone, and pull numbers continue. A few seconds for a handful of pulls. A full re-import (tick + Import selected) still replaces the log's data.
+
+### Guilds
+
+The **guild dropdown** at the top of the sidebar picks the guild the **whole app** shows; the choice is kept in `guilds.json` and survives restarts. Every guild has its **own SQLite database** (`app/guilds.py`, `app/database.py`: `SessionLocal()` / `get_db` = the shown guild, `session_for(id)` = a given one); the WCL cache, sign-in, game data, boss mechanics, wipe triggers, boss order, ignored bosses and every data rule are shared. Every guild gets the full import and every page (Improve, notes, statuses, manual blames). Switching clears the Tier / Raid night / Boss filters (ids differ per database) and opens the Dashboard from a raider page.
+
+- **Add guild…**: paste one of their log links. The guild (name, server, region, WCL id) comes from the log; it gets a database (`app/db_setup.py: prepare_guild`) and every log of theirs in that log's raid (WCL `reports(guildID, zoneID)`, up to 100) is queued, oldest first. Logs with no Mythic pull fail quietly. Pasting a log of a guild already tracked switches to it (and queues the log if new). Cost: ~3 points to look up, then ~4 points per Mythic pull (a 29-pull night: 119).
+- **Rename "…"**: the dropdown label (empty = the name; the server is added when two guilds share a name). **Delete "…"**: the guild and its database. A fresh install tracks no guild: every page opens the welcome page (paste one of your guild's logs) until one is added.
+- **Character renames…**: per guild, in its `raider_renames` table (was `RENAMED` in code); adding one merges the old name's raider into the new one straight away.
+- One import queue for all guilds (each job carries its guild); the Improve queue keeps the guild a run was started in. A guild's WCL id comes from the pasted log (a guild from an older install without one is looked up once among your WCL guilds by name). An older install's first guild keeps its database at `%LOCALAPPDATA%\RaidReviewLocal\raidreview.db` (`db_file` in `guilds.json`).
+- The page-reference widget adds a `Guild:` line.
+
+Progression data per pull comes from WCL fights: `fightPercentage` (stored as `fights.fight_pct`, 0 on kills), `bossPercentage`, `lastPhase`, `phaseTransitions`; phase names from `report.phases` (`encounter_phases`). The phase a pull reached is the last of its `phaseTransitions` (ids include intermissions); `lastPhase` counts stages *without* intermissions, so it isn't a phase id (Coiled Altar's Stage Three = 3, id 4). A phase seen again in the same pull is numbered, e.g. "Howling Maelstrom #2". Interrupts/dispels: WCL `Interrupts`/`Dispels` events (friendly source) → `utility_events`.
+
+### Boss mechanics (Mechanics page)
+
+Tracked per boss in `app/mechanics.py` (`BOSS_MECHANICS`): each mechanic is one or more ability IDs read as WCL damage taken or debuff applications. Ingestion stores every matching event in `mechanic_events`, plus who was in each pull (`fight_players`, from WCL `friendlyPlayers`) so players with zero hits are listed. The page counts **hits**: events on a player less than 3 s apart (`HIT_MERGE_MS`) count once, and events after a pull's 2nd death are ignored. New/changed mechanics need a re-import of affected logs.
+
+Mechanic kinds: `damage` (hits, from mechanic_events), `debuff` (applications, from mechanic_events), `death` (deaths whose killing blow was the ability — from the deaths table, so first 2 per pull, wipe-wipe excluded). Roles are judged per pull (`fight_players.role`), so e.g. tank exclusions follow whoever tanked that pull.
+
+IDs were identified from our own logs (phase timing + targets):
+- **The Coiled Altar:** Axegrinder 1285017, Sever (P1) 1299684, Gravebound *deaths* 1297906 + 1308330, Malevolent Resonance debuff 1310744, Blighted Sever (P3) 1307292, Noxious Ground 1283290 (Fangs' poison puddles: ticks only, merged per stand-in), Soul Sever 1286620 (P2 frontal; its DoT 1312630 isn't counted). WCL numbers the final phase "4" because the ~38 s intermission is phase 3. **Wipe trigger "Orbs blew up"**: a raid-wide Venom Rupture 1299838 wave that no Sever, phase change or the 172 s Stage One time limit explains loses the pull; 9.8–10.5 s after a Sever = a purple the Sever missed (blames the purple carrier the Sever hit), a green carrier picking up a purple = a touch (blames them), a Toxic Deluge 1299960 cast with the wave = purples left on the ground (nobody), a carrier within a purple's blast range (8 yd, 6 yd from the 2026-10-13 hotfix) of another orb = near (blames them; orbs on the ground also from their Coalesced Venom 1282408 pulses; orb and player positions and the pulses fetched only for pulls lost to orbs, ~2 WCL points each), else cause unknown (rules in `docs/data-rules.md`). Its Mechanics column *Orbs blew up* counts the players blamed.
+- **Sszorak:** Tempest 1287083 — the debuff landing plus the tornado's direct hit (`skip_ticks`: not its 1 s damage ticks over ~5 s). Counted like every other damage mechanic since 2026-10-23 (owner's call): a 2nd tornado on someone already debuffed (WCL logs a stack) and immune/shielded 0-damage hits count too. Caustic Claws 1305998 (venom landing), Caustic Residue 1296667 (its puddles, ticks merged per stand-in), Ravage 1277101 (tank frontal — anyone else in the cone).
+- **Ula'tek:** Caustic Waves 1292403 (damage) — **every hit, egg or not** (owner 2026-10-26). A wave that hatched an egg also counts under *egg hatched*, but a player's total (and damage total, hits/pull) counts it once (`same_as`). *Outside Fester Burst* = the Blightscale Wretch's Fester Burst 1310763 **ticks only** (`ticks_only`, WCL `tick: true`): the impact hits everyone, then players >10 yd from the Wretch take 12 s of ticks — merged to one per burst. Confirmed with cast positions (tick-takers ~28 yd from the Wretch, others ~8 yd). Mephitic Thrash 1296301 (the tail swipe) hits ~the whole raid every time, so it isn't tracked. *Noxious Splash / egg hatched*: **on a pull lost to a viper, exactly the players blamed for it** (*Wipes caused*, by hand too, tanks included; owner 2026-10-27, `counted_events`: the same on every page). On other pulls: every **hit by Noxious Splash** 1307635 — its debuff (your egg cracked) or its direct damage (a neighbour's egg cracked next to you), not its damage-over-time ticks (`skip_ticks`) — plus **Caustic Waves** 1292403 hitting someone carrying Noxious Shell 1307612 (`carrier-hit`; verified: every such hit hatched the egg). Hits within 3 s merge; like all mechanics, nothing after the pull's 2nd death. **Per pull only the first 2 players hit by Noxious Splash and the first player whose egg Caustic Waves hatched count** (`first_players`), each for their first hit — a cracked egg wipes the pull, so later ones aren't held against anyone. Players splashed at the same ms keep WCL's event order. **The soak doesn't count** (`soak`): Gore Rattle's slam breaks the eggs on purpose, twice ~3.6 s apart; its time is stored per pull from the Spectral Coils cast 1299010 (`fights.soak_times`), and Noxious Splash from 2.5 s before to 0.5 s after a slam isn't counted (nor does it take a first-2 place). The log's cast trails the on-screen hit by up to ~2 s (checked against a VOD). When 2+ players are splashed at once the detail says "collided with …". Matches WCL's Noxious Splash hit count per player (e.g. Oswin 9 distinct Splash moments). Every egg end applies Rancid Yolk 1312150, hatched by a hit or not (checked 2026-10-24), so it doesn't say whether the egg ended well. *Falling Debris* 1286885 (damage): avoidable rocks ~150–170 s into the pull, one player per impact, no ticks. *Virulent Spit* 1302982: P2 swirlies.
+- **Added 2026-10-23 from a tier review** (guides + our logs; each hits 1–2 players at a time, so someone stood in it): **The Twin Fangs** Sanguine Storm 1306876, Vile Flood 1294605 · **Vashnik** Plague Wave 1295798, Stygian Burst 1302489, Umbral Ejection 1286737 · **The Lost Explorers** Evil Eyes 1292764, Throw Junk 1291935 + 1306127, Blast Wave 1305844 · **Entombed Sentinels** Living Venom 1284209 · **Nek'zali** Soul Transfer 1295085. Nymrissa and Kith'ix aren't imported at all (`IGNORED_BOSSES`; owner: not prog bosses). Candidates still to look at (need a rule first): Coiled Altar Eternal Nightfall / Gloombomb / Coalesced Venom, Sszorak Virulence burst, Twin Fangs Corrosive Spit / Stir the Depths, Lost Explorers Fire/Frost Patch, Sentinels Protovenom / Toxic Droplets.
+
+### Import speed
+
+- Independent WCL queries (deaths, casts, heals, buffs) run concurrently; every events query (deaths, casts, heals, buffs, mechanics, last hits, roles) is asked **one fight at a time** — a query over several fights can stop paginating at a fight boundary (it did: until 2026-10-24 the all-fights Healing query left 1,378 self-healing defensives without a heal amount). At most 6 requests are in flight (`MAX_CONCURRENT_REQUESTS`); 429/5xx responses are retried.
+- Those per-fight queries are **batched**: up to 10 go in one request as GraphQL aliases (`BATCH_SIZE`, `_batch_query` in `wcl.py`), each still exactly the single-fight query. WCL charges at least 1 point per request, so light queries get much cheaper (6 fights' deaths: 1.35 points instead of 6); heavy ones cost about the same. Each answer is cached under its own single-query key, so the cache stays per fight and per query.
+- Pots and the heal part of defensives come from **one** Healing query (both ID lists), split by ability.
+- Raw WCL responses are cached in `%LOCALAPPDATA%\RaidReviewLocal\wcl_cache.db` (disposable — delete any time). Report metadata is always fetched fresh; if the report's `endTime` changed (live logging), its cached responses are dropped.
+- Measured on a 52-pull night (2026-10-20): old sequential code 32.6 s / ~146 WCL points → 13.8 s / ~186 points first import, **0.5 s / ~3 points re-import**. Ingested rows were verified identical to the old code's.
+- Measured 2026-10-24 (all 19 reports, 523 pulls, empty cache): ~5,130 requests before batching → **797 requests, ~2,190 points**; a 16-pull night 142 requests / ~175 points → 28 requests / ~95 points. Every stored row identical to the old code's except the filled-in heal amounts above.
+
+### Development
+
+Run the server with auto-reload and use a normal browser while iterating on templates:
+
+```powershell
+uv run uvicorn app.main:app --reload --port 8000
+```
+
+Dev scripts (`scripts/dev/`, run from the repo root with `.venv\Scripts\python.exe`):
+
+| Script | Use |
+|---|---|
+| `reimport_all.py` | Back up (keep newest only), then re-import every report (after ingestion/mechanic changes). Mostly cached → ~1 min. Every guild, one after another (`--guild <id>`: one). |
+| `backup_db.py` | Back up each guild's DB to `backup-<guild>-<time>`; deletes that guild's older backups. `--guild <id>`: one. |
+| `death_audit.py` | Stored deaths vs WCL's own death events. Must print `pulls_ok == pulls` (per guild; exit 1 otherwise). |
+| `boss_abilities.py "<boss>"` | Every ability that damaged/debuffed players on a boss (find IDs). |
+| `ability_patterns.py "<boss>" damage\|debuff <ids…>` | Players per instant, tick gaps, timing — tells mechanics apart. |
+| `check_mechanics.py` | Mechanics tables + raider-tab vs page consistency (app must be running). |
+| `validate.py` | The whole data check: pulls, deaths, wipe timing, mechanic hits vs WCL raw events and the data rules, per-night outliers, page vs raider tab. Read-only, ~40 WCL points. `--boss`, `--night`, `--no-wcl`, `-v`. Every guild by default, a block each and a `Guilds:` line; exit 1 if any guild has a FAIL; `--guild <id>`: one. The page check runs only for the guild the app shows. |
+| `screenshot.py <url> <out.png> [js]` | Capture a page in the real WebView2 engine. |
+| `wcltool.py points\|fights\|events` | WCL probes: points spent, a boss's latest pulls, one fight's events; importable helpers (`client`, `measure`, `events`). |
+| `improve_run.py <raider> "<boss>"` | Run the Improve analysis and print a compact summary (+ WCL points spent); `--json` keeps the full result. |
+
+---
+
+## Migrations
+
+Chain: `001` (baseline) … `019`; new ids continue `0NN`.
+
+New migration after changing `app/models.py`:
+
+```powershell
+uv run alembic revision --autogenerate --rev-id 002 -m "describe change"
+```
+
+`render_as_batch=True` is on, so column changes work on SQLite. The app applies pending migrations on launch.
+
+---
+
+## Tests
+
+```powershell
+uv run pytest -v
+```
+
+Uses in-memory SQLite and mocks the WCL API — no credentials needed.
+
+---
+
+## Route inventory
+
+| Router | Endpoints |
+|---|---|
+| `dashboard.py` | `GET /`, `GET /dashboard`, `GET /dashboard/stats` (JSON, for the night/boss filters), `GET /tiers`, `POST /tiers/{id}/set-current` |
+| `bosses.py` | `GET /bosses` — progression + wipe analysis |
+| `tools.py` | `GET /tools?filter=defensives\|hp_pots\|utility` — Defensives page (utility = interrupts & dispels) |
+| `mechanics.py` | `GET /mechanics` — boss mechanics |
+| `raiders.py` | `GET /raiders/{id}`, `POST /raiders/{id}/hide`, `POST /raiders/{id}/reactivate`, `POST /raiders/{id}/delete`, `POST /raiders/{id}/update` |
+| `guilds.py` | Guild dropdown: `POST /guilds/select`, `POST /guilds/add` (a log URL), `POST /guilds/label`, `POST /guilds/{id}/delete`, `GET/POST /guilds/renames`, `POST /guilds/renames/remove` |
+| `improve.py` | `GET /raiders/{id}/improve?boss=` (state + rendered result, never calls WCL), `POST /raiders/{id}/improve` (start / Update) |
+| `wcl.py` | Sign-in: `GET /auth/wcl/login`, `GET /auth/wcl/callback`, `POST /auth/wcl/logout`. Ingest dropdown: `GET /wcl/reports` (JSON), `POST /wcl/import` (queue logs), `GET /wcl/import/status`, `POST /wcl/import/finish`, `GET/POST /wcl/auto-import`, `GET/POST /wcl/live` |
+
+---
+
+## UI behaviour
+
+### Raider page
+- **Header card:** role badge, class/spec, stat tiles (pulls, deaths per wipe pull vs the raid, mechanic hits per pull, defensive CDs per pull).
+- **Overview:** per boss: pulls they were in, deaths, deaths per wipe pull vs the raid average (boss names link to the Bosses page); per-raid-night trend table below.
+- **Parses:** their Warcraft Logs parse % on every Mythic kill (report rankings: DPS, healers on HPS, tanks not
+  ranked), per boss: best, median, kills and every kill oldest first (coloured boxes, hover for DPS/HPS, spec and
+  item-level parse; click opens the kill). Average row = mean of the bosses' best / median. Follows the night/boss
+  filters. Stored in `kill_parses` at import, **Historical** (the percentile at the time of the kill, fixed — what
+  the WCL character page shows; WCL's default "Today" keeps dropping as everyone gears up). Note: WCL's own zone
+  average on the character page leaves out bosses with no All-Star points this tier (Vashnik, Nymrissa). Kills
+  without parses (WCL ranks a few minutes after upload) are asked again on the next import/Update of that report.
+  Only on the raider page — not on the dashboard (owner's call, 2026-10-23).
+- **Death Timeline:** deaths with last 3 hits in "Killed by" column (chronological, killing blow last and bold); all Wowhead-linked; survival abilities within 30s of death shown.
+- **Mechanics:** one row per mechanic with total hits and damage; click to list every hit (time in pull, damage, ticks, detail such as "collided with X", WCL link).
+- **Defensives & Pots:** cast/heal events per pull, grouped by ability.
+- **Improve** (milestone 1: the build check): pick a boss and it compares them with the **20 best parses of their spec on that
+  boss from the last 14 days, in their WCL item-level bracket** (DPS rankings for damage dealers and tanks, HPS for healers).
+  The spec analysed is the one they played most in their latest 30 pulls on the boss; only those pulls count (a Balance
+  druid's Guardian night isn't mixed in). Compared: hero tree, talents (hero talents only against top players on the same hero tree),
+  embellishments & gear effects (item bonuses that add a named effect, from Raidbots' bonus data) and the secondary-stat split
+  (share of crit/haste/mastery/vers vs the top players' middle half). A choice is flagged only when **at least 60% of the top
+  players agree** and they differ; build choices are "different", never "worse"; a split is shown, not flagged. A choice node
+  picked the other way shares one row. Their build = their latest pull on that boss. The talent table puts, per tree, the common picks
+  they skip (≥ 60% of the top players) next to what they take instead (≤ 40%); the two sides of one choice node share a row.
+  - *Runs only on request:* picking a boss with no saved analysis, or Update. Never on a timer or from imports. One at a time
+    (`ImproveQueue`), ≤ 4 WCL requests in flight, waits while an import runs. The tab polls every 2 s only while one is running.
+  - *Cost:* a new reference group ~225 WCL points (rankings pages, each candidate's details and clean-play check), reused for
+    7 days by every raider of that spec; a run on an existing group is ~2 points. Stored: one row per reference group (~40 KB) and one per
+    raider + boss (`improve_references`, `improve_analyses`) — summaries only, no raw events.
+  - Talent names and hero trees: Raidbots' talents.json (WCL gives only entry ids); re-downloaded when a log has an unknown id.
+  - *Clean-play check on the top players* (owner, 2026-10-24: a high parse can come from playing for the log — ignoring
+    mechanics for uptime, padding on adds, being fed — so no single signal decides). The best **40** recent parses are
+    candidates; each one's kill is checked in one batched request: died, avoidable hits (`avoidable_mechanics`: plain damage
+    mechanics only, not soaks / first-player / carrier duty, since those depend on strategy), share of damage off the boss
+    (DPS), external buffs received, their raid's other deaths, interrupts + dispels. A signal counts only when **clearly
+    worse than the other candidates** (`clean_play_flags`: e.g. hits ≥ 2× the median and in the worst quarter; off-boss share
+    10 points above the upper quarter). **Left out at 2+ signals**; the best 20 of the rest are the references; the tab lists
+    who was left out and why, and any single signal on the ones kept. WCL quirk: for DamageTaken / Interrupts / Dispels the
+    player is `sourceID` (`targetID` silently matches nothing). Cost: ~225 points per reference group (checked on Assassination,
+    Ula'tek: 2 of 40 left out — verified against the raw logs).
+  - *How they play* (milestone 2, DPS; `app/rotation.py`, fetching in `app/services/improve_rotation.py`): per phase, their
+    **median pull** (pulls ≥ 30 s on the spec analysed, each cut where it was lost — `pull_cutoffs` — or earlier at their own death if they never cast again after it, i.e. weren't rezzed — `improve_ends`) vs the 20 clean references over
+    **the same first stretch of that phase** (the median time our pulls last in it, rounded down to 10 s — a 2-minute wipe
+    isn't compared with a whole 3-minute phase). Rows: active time (WCL's own, Casts table), damage per second (all targets /
+    bosses, DamageDone table), average energy and casts made energy-capped (cast events with `includeResources`), casts per
+    minute per ability, their own buffs' uptime, DoT uptime on the boss (**per boss, the best one** — WCL's number for that
+    boss; united over bosses it read 99% where WCL says 84%). **Cooldowns over the whole pull** (a Stage One cooldown is still
+    cooling down in Stage Two): uses vs possible, cooldown length = the shortest gap between casts in the top players' own logs,
+    top players judged over the same first N s of their kills. Verdicts: better/worse where the direction is known, "different"
+    for casts per minute / average energy, "top players vary" when their middle half is wider than half its median, and no
+    verdict for gaps under 2 points (%) / 5% — top players can be very consistent (Rupture 96–98%). Abilities sharing a name
+    count once per press (one Mutilate logs a cast per weapon). Verified on 2 pulls against WCL's tables: casts per ability,
+    buff uptime and DoT uptime on Ula'tek identical.
+  - *Cooldown windows* (owner, 2026-10-24): a window = while a major cooldown's aura is up (same id, else same name; its
+    debuff on a boss or their own buff), else the 10 s after the cast. Over the whole pull vs the same first N s of the top
+    players' kills: time inside a window, casts per minute per ability inside vs outside (flagged when either side is outside
+    the top players' middle half, and which), energy when each cooldown is pressed (pooling), casts made energy-capped inside,
+    and which cooldowns they stack (pairs most top players stack). From the events M2 already fetched — no new points.
+  - *DoT drops* (owner, 2026-10-24; `dot_gaps`, `dot_drop_compare`): when a DoT is down ≥ 3 s on a boss unit (units they
+    DoT in the pull's first 20 s — WCL types adds like Gore Rattle as Boss too; matched across logs by game id), whole pull
+    vs the same first N s of the kills, in 5 s steps. Shown where ≤ 25% of the top kills are down and ≥ 30% more of their
+    pulls; cooldown DoTs (Kingsbane) left out. Per drop: median drop / back time, pulls vs kills, and the top players' last
+    cast of it in the 15 s before (their refresh). Cached events; the boss list now also fetches game id + name (1 point per
+    log, once). Dellaris on Ula'tek: Rupture drops ~35 s → ~51 s in 14/27 pulls, 0/20 kills; top refresh at median 30 s.
+  - *Healers* (owner, 2026-10-24): the phase view shows healing per second (effective, WCL's Healing table), overheal %
+    (worse if higher), average mana and mana spent per minute (casts' resources, type 0) instead of damage and energy.
+    **Ramp before the big raid hits** (`big_raid_hits`, `ramp_stats`): a big hit = one boss ability on ≥ 70% of the raid
+    within 2 s; its hits < 10 s apart are one event (timed at the first); events lasting > 40 s are constant damage (Ula'tek's
+    Necrotic Vapors pulses every 3 s) and the raid-wipe enrage is skipped. Per hit: casts in the **15 s before** (owner's
+    choice), HoTs/shields out at impact (auras they put on other players — self-only buffs excluded), cooldowns from 15 s
+    before to 5 s after, mana at impact — vs the top healers at the same hits in the first N s of their kills. Counts need a
+    difference of at least 1 for a verdict. Their HoTs on themselves are left out of the buff uptime rows. Cost: ~6 points
+    per pull the first time (the raid's damage taken is large), all cached.
+  - *Tanks* (owner, 2026-11-02): DPS references and every DPS check above (with a note that tank assignments differ by
+    raid), plus **active mitigation up while tanking** (`am_stats`, `am_compare`; spec → buff in `ACTIVE_MITIGATION`:
+    Shield of the Righteous, Bone Shield, Ironfur, Shield Block + Ignore Pain, Shuffle, Demon Spikes). Tanking = an enemy
+    melee swing (ability 1, boss **or add**, any outcome) on them in the last 3 s; uptime counts only that time, so add duty
+    and off-tanking don't lower it. Time tanking is shown as context (no verdict). Pulls with < 10 s tanking aren't judged.
+    The AM buffs are left out of the whole-pull buff rows. New fetch: their melee taken (DamageTaken, `ability.id = 1`).
+  - *WCL cost (owner, 2026-10-24: "4 players an hour is unusable")* — measured per part on 10 pulls without cache:
+    playerDetails 1 point per pull, a Casts / DamageDone / Healing table 1 point per window, a player's casts+buffs+debuffs
+    ~0.6 per pull, the raid's damage taken 0.1 per pull. So: player ids come from the log's player list (one query per log);
+    the tables are **whole-raid** (same price as one player's) so every raider analysed on the same pull reads them from the
+    cache; only the **latest 30 pulls** on the boss are used (owner's choice; older stored stats are dropped); top players are
+    checked 5 at a time after the first 20, stopping once 20 clean ones are found; reference windows are fetched only for phases
+    reached in ≥ 3 pulls, and their length is rounded to 30 s so small drifts don't refetch them. Measured after (Ula'tek):
+    a spec analysed for the first time ~230–365 points (its top-player group, reused 7 days by every raider of that spec);
+    a raider whose spec group exists ~25–100 (their latest 30 pulls; less when the raid's tables are cached); repeat or
+    Update with no new pulls ~1.
+  - *Points check:* before fetching anything, a run reads WCL's `rateLimitData` and stops with "Not enough Warcraft Logs
+    points … reset in N min" when fewer are left this hour than it may cost: 400 when the spec has no reference group from
+    the last 7 days yet, 100 otherwise (`POINTS_NEW_GROUP` / `POINTS_RUN`).
+  - *Speed:* the top players' kills are checked and their rotations read 4 at a time (`REF_READERS`), with up to 4 WCL
+    requests in flight (`IN_FLIGHT`). The clean-play checks run in batches that end exactly where the one-at-a-time
+    loop would test whether 20 clean ones are found, so the same candidates are checked (no extra points).
+  - *Interrupted runs:* closing the app kills the background job; at startup any analysis left queued/running is marked
+    "Interrupted" (Try again resumes from the cache).
+  - *WCL quirks found here:* Buffs with `sourceID` returns every buff **on** the player (Ebon Might, Time Warp) — keep
+    `sourceID == targetID == player`; enemy debuffs need `filterExpression: source.name = "…"` (`sourceID` and `targetID` both
+    silently match nothing); the per-player Casts table's ability list is cut short (use cast events).
+  - *Cost:* see "WCL cost" below. (The first unbatched run cost 1,217 points — never fetch per pull.)
+  - *Parse:* their median WCL parse on that boss's kills (local data) is shown in the header. Mechanics (deaths, avoidable
+    hits, wipes caused) aren't on this tab — that's the Mechanics tab (owner, 2026-10-24).
+
+Officer notes, the dashboard Status/Last Review columns and the Guide page were removed (2026-10-20). The `raider_notes` / `raider_status` tables still exist but nothing in the UI reads or writes them.
+
+### Hide / delete raider
+- **Hide:** "Hide from dashboard" button on raider page sets `is_active=False`. Yellow banner shown on the hidden raider's page. Hidden raiders appear in a collapsed "Hidden raiders (N)" section at the bottom of the dashboard with a Reactivate button.
+- **Delete:** `POST /raiders/{id}/delete` endpoint exists but there is **no button in the UI** — intentionally removed because it is too destructive. Only callable directly.
+
+### Dashboard deaths
+- Deaths count wipe pulls only (`is_kill=False`), first 2 deaths per pull (the *Wipe at* filter: 1-5), wipe-wipe excluded.
+- **Deaths / pull** = deaths ÷ wipe pulls the raider was in. Badge colour ranks that rate across active raiders: top 20% red, next 30% yellow, rest green; **grey** under 10 wipe pulls (too little data). Hidden raiders are excluded.
+- Headline tiles above the table (raid nights, pulls, bosses killed, raid deaths per pull) follow the filters.
+- **Avoidable dmg** = damage taken from boss mechanics, exactly the Mechanics page's count (counted hits only: nothing
+  after a pull's 2nd death, excluded roles such as tanks left out, soak/first-player rules applied), summed over the
+  bosses in the filter; per pull = over all their pulls in the filter (bosses without mechanics included, like the
+  raider page's per-night trend). Added on request 2026-10-23. Parses are **not** on the dashboard (raider page only).
+
+### Survival abilities window
+Defensive casts within **30 seconds before death** in the same fight are shown on the Death Timeline tab.
+
+### Role badges
+SVG badges from `ui.role_icon` in `_ui.html` (shield = tank, plus = healer, sword = DPS); the old `role-*.jpg` files are unused.
+
+---
+
+## Filtering system
+
+All pages share a 3-level cascade: **Tier → Raid Night → Boss**
+
+### Dashboard (`/dashboard`)
+- URL params: `?tier_id=X&night=YYYY-MM-DD&boss=BossName`
+- Tier change → full page reload (resets night + boss)
+- Night/boss changes → `fetch('/dashboard/stats?tier_id=X&night=Y&boss=Z')` — updates table cells in-place, no reload
+- `/dashboard/stats` returns JSON: `{stats: {deaths, defs, pots, pulls, wipe_pulls, death_rate, def_rate, pot_rate, death_colors, summary}, boss_names}`
+
+### Bosses / Mechanics / Defensives
+- URL params `?tier_id=X&night=Y&boss=Z`; any change reloads the page (`static/page-common.js`, shared).
+
+### Raider page (`/raiders/{id}`)
+- URL params: `?tier_id=X` (night/boss are client-side only)
+- Tier change → full page reload (resets night + boss)
+- Night/boss → pure client-side JS using `data-night` and `data-boss` attributes on table rows; `data-nights` (plural, comma-separated) on boss overview rows for night filtering
+- Boss dropdown options have `data-nights` to hide irrelevant bosses after night selection
+
+### Session persistence
+Filter values persist within the browser tab via `sessionStorage`:
+- Keys: `rr_tier_id`, `rr_night`, `rr_boss`
+- Changing tier clears night + boss in sessionStorage
+- Persists when navigating dashboard → raider → different raider → dashboard
+- `static/filters-nav.js` (every page) adds the session's filters to links to app pages when clicked (a filter the link sets itself wins), and reloads a page brought back by Back/Forward if the filters were changed elsewhere since
+- Filter dropdowns have `autocomplete="off"` so the window can't restore a stale selection that disagrees with the table
+
+### Mechanic chips (Mechanics page)
+Clicking a mechanic chip in a boss header shows only that mechanic: the other mechanic columns hide, Total / Hits per pull / Avoidable damage count just that mechanic (per-mechanic damage comes from `damage_by` in `_mechanic_rows`), and rows sort by it. Click it again for all mechanics; one at a time across the page; kept in the URL as `?mech=<key>`. The chip click is handled on `window` in the capture phase, because Bootstrap's collapse toggle listens on `document` in the capture phase and would otherwise collapse the card.
+
+### Deep links into a raider's Mechanics tab
+`/raiders/{id}?tab=mechanics&mech=<mechanic key>` opens the Mechanics tab with that mechanic expanded. On the Mechanics page, a hit-count badge links to its mechanic; a player name links to the Mechanics tab, with the sorted-by mechanic expanded when the table is sorted by one.
+
+---
+
+## Design decisions and WCL quirks
+
+These are non-obvious and will burn you if ignored.
+
+**Name changes**
+- One player under two character names: guild menu → **Character renames…** (per guild, `raider_renames`). The import files the old name under the new one, and adding a rename (and startup) merges a raider already stored under the old name (`merge_renamed`).
+
+**Deaths**
+- *Who died and when* comes from `dataType: Deaths` (authoritative). Do NOT infer deaths from `overkill > 0` damage: killing blows often have no overkill (absorbs) and overkill can be survived (Cheat Death, Cauterize) — an audit on 2026-10-20 found 35% of pulls wrong that way.
+- `dataType: Deaths` carries no usable ability, so the *killing ability* is the nearest `overkill > 0` DamageTaken hit (±1.5 s), else the last hit before death.
+- **Spirit of Redemption** (Holy Priest, buff 27827) counts as a death at the moment it procs; WCL logs no death for it (or only when the angel ends, which is then dropped). It does **not** count toward the 2 deaths that lose a pull: stored with `death_order` 0, left out of the defensives and mechanics cutoffs; a SoR after the 2nd death isn't stored.
+- Deaths on **kill pulls** are stored (raider Death Timeline shows them with a "Kill" badge) but not counted in death totals.
+- **Wipe at (1-5 deaths, default 2):** a filter-bar dropdown on every page (session cookie `rr_deaths`, `app/death_limit.py`) to see the stats as if the raid wiped at that many deaths. The import stores the **first 5 deaths** per pull (`deaths.counts_from` = from which limit a death counts), defensives/pots up to the 5th death event (`cast_events.deaths_before`, from raw WCL events, not the stored deaths) and wipe triggers before the 5th death (`fights.lost_from_deaths`); every page cuts at the chosen limit at query time. The Improve tab always uses 2. `validate.py --limit N` checks the counts at N.
+- **Battle-rez:** a player who dies, is battle-rezzed and dies again has both deaths stored, and both count toward the limit (owner, 2026-10-30). Defensives, mechanics and deaths all cut at the same death.
+- `Death.last_hits` stores a JSON array of up to 3 `DamageTaken` events (amount > 0) before the killing blow, in chronological order. Last entry is the killing blow. Fetched with `target.type = 'Player'` — do NOT add `amount > 0` to the WCL filter, that is invalid syntax and silently returns 0 events.
+
+**Multi-fight WCL fetch**
+- The WCL API with multiple `fightIDs` stops pagination at the first fight's boundary. You must fetch **one fight at a time** and merge results. See `fetch_damage_taken_for_fights` in `app/services/wcl.py`.
+
+**Ability data types**
+- Defensive CDs: `dataType: Casts`
+- HP pots / healthstones: `dataType: Healing` (not Casts — they register as heal events)
+- Passive procs (Cauterize, Protective Light): `dataType: Buffs`, filter `type = 'applybuff'`
+
+**Wipe-wipe detection**
+- 5+ player deaths **to the same ability** within **1.5 seconds** → each of those deaths is flagged `is_wipe_wipe=True` on the `Death` row and excluded from death counts (scoped per ability, so an unrelated individual death next to a mass-death mechanic isn't swept in). Deaths before the cluster still count toward the 2-death limit. Requires re-ingest to apply.
+- Deaths to a **raid-wipe mechanic** (`WIPE_ABILITY_IDS` in `ingestion.py`: Unchecked Rage 1301007, Ula'tek's enrage) are flagged `is_wipe_wipe` too: stored (and still among the first 2 of the pull), but left out of every death count.
+- **Wipe triggers** (`WIPE_TRIGGERS` in `app/mechanics.py`, owner's rules 2026-10-24): a pull can be lost before its 2nd death. **Ula'tek: a Blightscale Viper (NPC 261915) in Stage One or Two loses the pull**; in the intermission and Stage Three it doesn't. Checked on 20 top-guild kills: 13 had no viper, 7 had one (5 in Stage Three), none had two; our 100 pulls had 418 Stage One/Two vipers. **Also: a Doomscale Warden (NPC 264045) finishing a 2nd Writhing Gestation 1302950 in Stage Two** (owner, 2026-10-25; `cast_id`/`nth_cast`, `cast_trigger_at`, from `fetch_enemy_casts`, ~1 point per log). Both Wardens share one actor id and are told apart by `sourceInstance`. Each casts it once ~3 s into Stage Two on every kill (12 top-guild kills: Wardens dead at 214–224 s, before the 2nd cast would start at ~226 s). Nobody blamed (a DPS check). In our logs it was the moment the pull was lost once (10-22 pull 24); in 9 other pulls the 2nd death came first.
+  - *When:* the viper's first hit — WCL `DamageDone` with `targetID` = the viper actor, `limit: 1` (`fetch_first_hits`; the filterExpression forms `target.id = …` silently match nothing). Players' AoE hits it 0.2–1.7 s after its egg broke; its own first attack comes 3.5–6.6 s after. Stored if that first hit came before the pull's 5th death (an egg broken by a mass wipe spawns its viper after everyone died). It loses the pull at the limits whose last death came after its **egg's end** (`fights.lost_at_ms`, else the first hit; `lost_from_deaths`; owner 2026-10-30 — was the first hit, so a carrier killed by their own hatch ~0.1 s after it counted as a death before their viper, and a higher *Wipe at* could count fewer deaths).
+  - *Who:* only verified causes, from timing and **positions** (`includeResources`: the carrier's position from their egg's periodic damage, Noxious Shell 1307617; the viper's from its first hit). A viper appears where its egg ended (0–4 yd). For the pull-ending viper, in order: **Caustic Waves 1292403 hit the carrier** as their egg (Noxious Shell 1307612) ended and every egg that ended in the window was hit by it (eggs the slam ended don't count; if no egg ended in the 2.5 s window, up to 6 s back: a viper nobody hit at once) → the carrier (one wave hatching two eggs → both, owner 2026-10-27); **Deadly Venom 1297338** (the venom pool around the platform) landing on the carrier as their egg ended → the carrier (*they stepped into the venom*); **two eggs ended together** (≤ 1 s) within 8 yd of the viper, no Caustic Waves, not at a slam → **both carriers** (their eggs collided; 11 of 12 match the Noxious Splash "collided with" mechanic); **one egg ended alone** within 8 yd, not at a slam → *cause unknown, check VOD* (owner 2026-10-27: eggs last up to 43 s, so it didn't run out; 10-26 #9 was a Caustic Waves hit WCL never logged, blamed by hand; the pull is cut at that egg's end); **no egg near, ≤ 6 s after Toxic Incubation** (1299759/1299919) → *a Blightscale Spawn was still alive* (it appears exactly where a Spawn stood; the raid's add kill, nobody blamed); **no egg near, on a Blightscale Clutch's spawn spot** (Stage Two; 5 fixed spots, `spawn_spots`, ≤ 3 yd) → *a Blightscale Clutch hatched before it died* (nobody blamed); **no egg near, ≤ 1 yd from where a Blightscale Spawn last stood** (Spawns drop to 1 HP as eggs to pick up; positions fetched only for pulls still without a cause, 45 s before the viper, ~1 WCL point each) → *a Blightscale Spawn's egg wasn't picked up* (nobody blamed). A collision's "more eggs ended at that moment" exception only applies at a slam. **Vipers appearing together** (first hit ≤ 1 s after the first, `NPCS_TOGETHER_MS`; owner 2026-10-27): each is judged on its own and every proven cause is blamed, the pull cut at the earliest (`merge_losses`; 10-18 #29: Garrowind's egg made one, Perrin and Dellaris colliding 19 yd away another). Each viper's first hit comes from one window per lost pull (`fetch_enemy_positions`, ~0.6 WCL points per pull). A collision makes two vipers, one per egg (24 of 27 multi-viper pulls agree). Eggs ending at a slam (Spectral Coils 1299010, ± 100 ms of its cast: it ends eggs within 50 ms, 2,006 ends checked; slam-ended eggs after the viper's first hit aren't near candidates) and anything else: *cause unknown*. Blamed players are in `wipe_blames`, the cause in `fights.lost_cause`; a pull with a known cause is cut from its egg's end. 2026-10-27 (4 nights): 85 pulls lost to a viper; after the owner's VOD checks only 3 stay without a logged cause (10-18 #1, #3, 10-25 #29: single eggs popped in a collision with a player, blamed by hand). Unknown pulls go to the owner to check on the VOD.
+  - *Blame by hand* (Bosses page → *Every pull* → **+ Blame**, owner 2026-10-25): add players to a lost pull when the log can't prove the cause; egg carriers at that moment are listed first (from the cached debuff events + the log's player list, ~2 points). Stored in `manual_blames` by log code, WCL fight id and name, so re-imports keep them (`app/services/manual_blames.py`, re-applied by `ingest_report`), and copied into `wipe_blames` with `manual = 1`: counted in *Wipes caused* and *Caused by* like automatic blames, marked *by hand* with your note; × removes them. Mechanics' *egg hatched* column counts them too (below). **From the VOD, no button yet** (owner 2026-11-19): a `manual_blames` row with `removed = 1` takes an automatic blame off, and `manual_causes` (log code, WCL fight id, cause key) sets the pull's cause; both survive re-imports. 10-25 #27: the positions paired Lunavar' and Dellaris's egg ends as a collision (Dellaris's ended 0.06 s after the viper's first hit), but the VOD shows Isolde died with an egg → *a carrier died with their egg*, nobody blamed.
+  - *Scrubbed mechanic* (owner, 2026-11-02): a mechanic taken off one pull isn't counted there for anyone (`scrubbed_mechanics`, by log code + WCL fight id + mechanic key, survives re-imports; skipped in `counted_events` and validate.py). 11-01 pull 25: Caustic Waves (the tank turned Ula'tek). No button: added on request.
+  - *Effect:* nothing after `fights.lost_at_ms` counts: defensives/pots are cut at import (`cutoff_per_fight`), mechanics at query time (`mechanic_cutoff`: the blamed players' own hit, logged 1–98 ms after their egg's end, still counts up to 0.5 s after; owner 2026-10-25), and later deaths are flagged `is_wipe_wipe` (out of every death count, the Bosses page's first deaths included). Shown as *Wipes caused* on the dashboard and raider overview, and per pull on the Bosses page.
+
+**Tiers**
+- Auto-created from WCL zone ID/name on first ingest. Every ingest sets `is_current=True` on the ingested tier — no manual step needed when a new season starts.
+
+**Role/spec detection**
+- A raider's *main* role/spec comes from the WCL actor `icon` field (e.g. `"Warrior-Protection"` → tank), editable on the raider page.
+- The role/spec **per pull** comes from WCL `playerDetails` (`fight_players.role/spec`) and is what role-based rules use (tank exclusions on mechanics) — players swap roles between nights.
+
+---
+
+## Current tracked abilities
+
+Query the local DB: `SELECT ability_name, ability_id, wcl_data_type, spec_filter FROM tracked_abilities ORDER BY ability_name;`
+
+### Defensive CDs (`wcl_data_type=cast`)
+| ID | Name |
+|---|---|
+| 342245 | Alter Time |
+| 48707 | Anti-Magic Shell |
+| 186265 | Aspect of the Turtle |
+| 108271 | Astral Shift |
+| 22812 | Barkskin |
+| 235313 | Blazing Barrier |
+| 1022 | Blessing of Protection |
+| 6940 | Blessing of Sacrifice |
+| 204018 | Blessing of Spellwarding |
+| 198589 | Blur |
+| 31224 | Cloak of Shadows |
+| 185311 | Crimson Vial |
+| 108416 | Dark Pact |
+| 19236 | Desperate Prayer |
+| 118038 | Die by the Sword |
+| 122783 | Diffuse Magic |
+| 47585 | Dispersion |
+| 498 | Divine Protection |
+| 642 | Divine Shield |
+| 184364 | Enraged Regeneration |
+| 5277 | Evasion |
+| 109304 | Exhilaration |
+| 586 | Fade |
+| 1966 | Feint |
+| 243435 | Fortifying Brew |
+| 22842 | Frenzied Regeneration (Balance, Feral, Restoration only; casts only — the automatic low-HP trigger is a buff with no cast and isn't counted) |
+| 48792 | Icebound Fortitude |
+| 11426 | Ice Barrier |
+| 45438 | Ice Block |
+| 414658 | Ice Cold |
+| 116849 | Life Cocoon |
+| 49039 | Lichborne |
+| 363916 | Obsidian Scales |
+| 33206 | Pain Suppression |
+| 235450 | Prismatic Barrier |
+| 97462 | Rallying Cry |
+| 53480 | Roar of Sacrifice |
+| 184662 | Shield of Vengeance |
+| 871 | Shield Wall |
+| 23920 | Spell Reflection |
+| 61336 | Survival Instincts |
+| 264735 | Survival of the Fittest |
+| 122470 | Touch of Karma |
+| 104773 | Unending Resolve |
+| 55233 | Vampiric Blood |
+
+### Passive procs (`wcl_data_type=buff`)
+| ID | Name |
+|---|---|
+| 87023 | Cauterize |
+| 193065 | Protective Light |
+
+### HP Pots (`wcl_data_type=heal`)
+| ID | Name |
+|---|---|
+| 452930 | Demonic Healthstone |
+| 5512 | Healthstone |
+| 6262 | Healthstone (alt ID) |
+| 1234768 | Silvermoon Health Potion |
+| 387636 | Soulburn: Healthstone |
+| 404840 | Stinky Bright Potion |
+
+### Do not re-add
+- **196718 Netherwalk** — no longer exists in game
+- **51052 Anti-Magic Zone** — raid external, not personal defensive
+- **207684 Darkness** — raid external, not personal defensive
+- **2061 Flash Heal** — replaced by Protective Light buff tracking
+- **45182 Cheat Death** — passive rogue proc; the owner doesn't count it as a defensive (removed by migration 008)
+
+---
+
+## Adding a tracked ability
+
+1. Add it to `_DEFAULT_ABILITIES` in `app/main.py` — on startup the app adds any listed ability the
+   database doesn't track yet:
+   - 3-tuple `(id, name, category)` — standard cast defensives
+   - 4-tuple `(id, name, category, spec_filter)` — only counted for those specs (comma-separated),
+     judged by the spec played **in that pull** (e.g. Bear Form 5487: Balance, Feral, Restoration —
+     not when someone tanks as Guardian)
+   - 5-tuple `(id, name, category, spec_filter, wcl_data_type)` — buff/heal types
+
+2. Restart the app (adds it), then close it and re-ingest (`reimport_all.py`).
+
+Existing ingested reports only pick up new abilities on re-ingest.
+
+---
+
+## Data model
+
+| Table               | Purpose |
+| ------------------- | ------- |
+| `tiers`             | One per WCL zone. `is_current` drives default dashboard queries; auto-promoted on every ingest. |
+| `raiders`           | One per player. Class/spec/role auto-set from WCL. `is_active=False` hides from dashboard without deleting data. |
+| `reports`           | One per WCL report code. Re-ingest by clicking an *Imported* log in the Ingest dropdown. |
+| `fights`            | One per mythic boss attempt (difficulty=5). |
+| `deaths`            | First 5 deaths per pull, a battle-rezzed player's second death too (`counts_from`: the wipe limit it counts from). `ability_id` links to Wowhead. `last_hits` JSON stores up to 3 prior hits. `is_wipe_wipe` flags cascade deaths. |
+| `cast_events`       | Defensive CDs (cast/buff) and HP pots (heal) per fight, with `heal_amount` for pots. |
+| `tracked_abilities` | Configurable list. `wcl_data_type` = cast\|heal\|buff. Optional `spec_filter` (comma-separated). |
+| `raider_notes`      | Unused (officer notes UI removed). |
+| `raider_status`     | Unused (status UI removed); ingestion still creates a default row per raider. |

@@ -16,7 +16,7 @@ def _client(token: Optional[str] = None) -> WCLClient:
 
 
 def guild_reports(token: str, guild_id: str) -> dict:
-    """The guild's newest logs. MyGuild's WCL id is found once among the signed-in user's guilds (by name)."""
+    """The guild's newest logs. A guild without a WCL id gets it once from the signed-in user's guilds (by name)."""
     wcl = _client(token)
     user = wcl.fetch_current_user()
     g = guilds.get(guild_id)

@@ -1,6 +1,8 @@
 [project]
 name = "raid-review-local"
 version = "0.1.0"
+description = "Local desktop app to review Mythic raid performance from Warcraft Logs"
+license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.20.0",

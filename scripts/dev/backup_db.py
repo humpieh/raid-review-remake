@@ -2,7 +2,7 @@ r"""Back up a guild's database and keep only that guild's newest backup.
 
 Writes %LOCALAPPDATA%\RaidReviewLocal\backup-<guild>-YYYYMMDD-HHMMSS\raidreview.db using SQLite's
 backup API (a consistent copy even while the app is open), then deletes that guild's older backup
-folders. The owner wants exactly one backup kept per guild — no need to ask.
+folders: exactly one backup is kept per guild.
 
     .venv\Scripts\python.exe scripts\dev\backup_db.py [--guild <id>]     (every guild by default)
 (reimport_all.py calls this automatically.)
@@ -27,8 +27,6 @@ def backup(guild_id: str) -> Path:
     src.close()
     dst.close()
     old = [p for p in DATA_DIR.glob(f"backup-{guild_id}-*") if re.fullmatch(rf"backup-{re.escape(guild_id)}-\d{{8}}-\d{{6}}", p.name)]
-    if g.is_default:   # from before there were several guilds
-        old += [p for p in DATA_DIR.glob("backup-*") if re.fullmatch(r"backup-\d{8}-\d{6}", p.name)]
     for p in old:
         if p.is_dir() and p != target:
             shutil.rmtree(p)

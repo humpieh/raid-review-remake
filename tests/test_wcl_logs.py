@@ -31,16 +31,16 @@ def test_reports_signed_out(client):
 
 
 @patch("app.services.guild_logs.WCLClient")
-def test_reports_of_myguild_found_by_name_then_by_id(mock_cls, client, db):
+def test_reports_of_main_found_by_name_then_by_id(mock_cls, client, db):
     from app import guilds
     wcl = mock_cls.return_value
     wcl.fetch_current_user.return_value = {
-        "id": 7, "name": "Roberth",
-        "guilds": [{"id": 1, "name": "MyGuild", "server": {"name": "Ravencrest", "region": {"slug": "eu"}}},
+        "id": 7, "name": "Someone",
+        "guilds": [{"id": 1, "name": "Testguild", "server": {"name": "Ravencrest", "region": {"slug": "eu"}}},
                    {"id": 2, "name": "Other Guild"}],
     }
     wcl.fetch_reports.side_effect = lambda guild_id=None: (
-        [_report("SSSSSSSSSSSSSSSS", 100, "MyGuild"), _report("TTTTTTTTTTTTTTTT", 300, "MyGuild")]
+        [_report("SSSSSSSSSSSSSSSS", 100, "Testguild"), _report("TTTTTTTTTTTTTTTT", 300, "Testguild")]
         if guild_id == 1 else [_report("OOOOOOOOOOOOOOOO", 200, "Other Guild")])
     tier = Tier(name="Zone", wcl_zone_id=1)
     db.add(tier)
@@ -51,12 +51,12 @@ def test_reports_of_myguild_found_by_name_then_by_id(mock_cls, client, db):
     with patch("app.routers.wcl.wcl_auth.get_user_token", return_value="tok"):
         data = client.get("/wcl/reports").json()
 
-    assert data["signed_in"] and data["user"] == "Roberth"
-    assert data["guild"] == "MyGuild" and data["guild_missing"] is None
+    assert data["signed_in"] and data["user"] == "Someone"
+    assert data["guild"] == "Testguild" and data["guild_missing"] is None
     assert [r["code"][0] for r in data["reports"]] == ["T", "S"]   # newest first
     assert [r["imported"] for r in data["reports"]] == [False, True]
     wcl.fetch_reports.assert_called_once_with(guild_id=1)   # no personal logs, no other guilds
-    g = guilds.get("myguild")
+    g = guilds.get("main")
     assert (g.wcl_id, g.server, g.region) == (1, "Ravencrest", "eu")   # remembered
 
 
@@ -66,7 +66,7 @@ def test_reports_of_the_shown_guild(mock_cls, client):
     other = guilds.add("Rival", server="Kazzak", server_slug="kazzak", region="eu", wcl_id=42)
     guilds.select(other.id)
     wcl = mock_cls.return_value
-    wcl.fetch_current_user.return_value = {"id": 7, "name": "Roberth", "guilds": []}
+    wcl.fetch_current_user.return_value = {"id": 7, "name": "Someone", "guilds": []}
     wcl.fetch_reports.return_value = [_report("RRRRRRRRRRRRRRRR", 100, "Rival")]
     with patch("app.routers.wcl.wcl_auth.get_user_token", return_value="tok"):
         data = client.get("/wcl/reports").json()
@@ -76,10 +76,10 @@ def test_reports_of_the_shown_guild(mock_cls, client):
 
 @patch("app.services.guild_logs.WCLClient")
 def test_reports_guild_missing(mock_cls, client):
-    mock_cls.return_value.fetch_current_user.return_value = {"id": 7, "name": "Roberth", "guilds": [{"id": 2, "name": "Nope"}]}
+    mock_cls.return_value.fetch_current_user.return_value = {"id": 7, "name": "Someone", "guilds": [{"id": 2, "name": "Nope"}]}
     with patch("app.routers.wcl.wcl_auth.get_user_token", return_value="tok"):
         data = client.get("/wcl/reports").json()
-    assert data["guild_missing"] == "MyGuild" and data["reports"] == []
+    assert data["guild_missing"] == "Testguild" and data["reports"] == []
 
 
 def test_import_endpoints_queue_and_summarise(client):
@@ -97,9 +97,9 @@ def test_import_endpoints_queue_and_summarise(client):
         assert enq.call_args_list[2].args == ("C" * 16, "Night C", False, True)
         assert client.get("/wcl/import/status").json()["active"] is True
 
-        queue._jobs[("myguild", "A" * 16)].status = "done"
-        queue._jobs[("myguild", "B" * 16)].status, queue._jobs[("myguild", "B" * 16)].message = "failed", "boom"
-        queue._jobs[("myguild", "C" * 16)].status, queue._jobs[("myguild", "C" * 16)].message = "done", "4 new pulls"
+        queue._jobs[("main", "A" * 16)].status = "done"
+        queue._jobs[("main", "B" * 16)].status, queue._jobs[("main", "B" * 16)].message = "failed", "boom"
+        queue._jobs[("main", "C" * 16)].status, queue._jobs[("main", "C" * 16)].message = "done", "4 new pulls"
         assert client.post("/wcl/import/finish").json() == {"done": 2, "failed": 1, "reload": True}
         assert client.get("/wcl/import/status").json() == {"active": False, "jobs": []}
 

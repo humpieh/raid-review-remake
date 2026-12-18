@@ -43,7 +43,7 @@ RETRY_AFTER_S = (3, 8, 15, 30, 45)   # after a pull ends in the combat log, unti
 class LiveImporter:
     """Live mode for one guild. Driven by LiveImports' thread (which reads the combat log)."""
 
-    def __init__(self, guild_id: str = guilds.DEFAULT_ID):
+    def __init__(self, guild_id: str):
         self.guild = guild_id
         self.enabled = False
         self.code: Optional[str] = None

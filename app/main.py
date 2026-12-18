@@ -2,6 +2,7 @@ import secrets
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -33,6 +34,19 @@ async def no_stale_static(request, call_next):
     if request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
     return response
+
+
+# Paths that work before any guild is tracked (the welcome page and what it needs).
+_NO_GUILD_OK = ("/static/", "/welcome", "/guilds/add", "/auth/wcl/")
+
+
+@app.middleware("http")
+async def needs_a_guild(request, call_next):
+    if not request.url.path.startswith(_NO_GUILD_OK) and not guilds.all_guilds():
+        if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
+            return RedirectResponse(url="/welcome", status_code=302)
+        return JSONResponse({"detail": "No guild is tracked yet."}, status_code=409)
+    return await call_next(request)
 
 
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
