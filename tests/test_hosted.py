@@ -5,9 +5,11 @@ The storage functions are faked here, so these run everywhere without a database
 exercised by tests/test_hosted_postgres.py when RAIDREVIEW_TEST_DATABASE_URL is set.
 """
 import contextlib
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
@@ -17,7 +19,8 @@ from sqlalchemy.orm import Session
 from app import database, guilds, store
 from app.main import app
 from app.routers import system, wcl as wcl_router
-from app.services import wcl_auth
+from app.services import wcl, wcl_auth
+from app.services import wcl as wcl_module
 from app.services.wcl_cache import WCLCache, for_session
 
 
@@ -240,12 +243,12 @@ def test_the_page_waiting_for_imports_has_its_request_do_the_work(fake_store, mo
     try:
         monkeypatch.setattr(wcl_router, "import_queue", Queue())
         client = TestClient(app)
-        assert client.get("/wcl/import/status").json() == {"active": True, "jobs": _JOBS}
+        assert client.get("/wcl/import/status").json() == {"active": True, "jobs": _JOBS, "waitingForWcl": None}
         assert calls == []                                               # the status never works
         answer = client.post("/wcl/import/run").json()
-        assert calls == [wcl_router.RUN_SECONDS] and answer == {"active": True, "jobs": _JOBS}
+        assert calls == [wcl_router.RUN_SECONDS] and answer == {"active": True, "jobs": _JOBS, "waitingForWcl": None}
         _JOBS[0]["status"] = "done"
-        assert client.post("/wcl/import/run").json() == {"active": False, "jobs": _JOBS}
+        assert client.post("/wcl/import/run").json() == {"active": False, "jobs": _JOBS, "waitingForWcl": None}
     finally:
         guilds.forget_guild(token)
 
@@ -277,6 +280,78 @@ def test_the_minute_trigger_leaves_the_desktop_app_to_its_threads(monkeypatch):
     monkeypatch.setattr(system, "auto_importer", SimpleNamespace(check_due=never))
     answer = TestClient(app).get("/api/system/tick", headers={"Authorization": "Bearer test-secret"}).json()
     assert answer["ok"] is True and answer["hosted"] is None
+
+
+def _wcl_answers(first_is_a_long_wait: bool):
+    """A Warcraft Logs that answers the first request with 'wait 47 minutes' (or not), then normally."""
+    asked = []
+
+    def answer(url, **kwargs):
+        asked.append(url)
+        request = httpx.Request("POST", url)
+        if first_is_a_long_wait and len(asked) == 1:
+            return httpx.Response(429, headers={"Retry-After": "2826"}, request=request)
+        return httpx.Response(200, json={"data": {"user": {"id": 7}}}, request=request)
+
+    return answer, asked
+
+
+def test_a_long_wait_asked_by_warcraft_logs_is_kept_not_sat_out_in_a_request(fake_store, monkeypatch):
+    """Hosted, a request may only run so long and the platform ends it there. So when Warcraft Logs answers
+    429 with a Retry-After of many minutes, the client doesn't sleep through that: it says when requests are
+    allowed again (WCLRateLimited), remembers that where every server sees it, and asks nothing before then."""
+    answer, asked = _wcl_answers(first_is_a_long_wait=True)
+    monkeypatch.setattr(wcl_module.httpx, "post", answer)
+    monkeypatch.setattr(wcl_module.time, "sleep", lambda seconds: pytest.fail(f"slept {seconds:.0f} s in a request"))
+    clock = 1_800_000_000.0
+    monkeypatch.setattr(wcl_module, "_now", lambda: clock)
+    client = wcl.WCLClient("id", "secret", user_token="tok")
+    with pytest.raises(wcl.WCLRateLimited) as waiting:
+        client.query("{ user { id } }")
+    assert waiting.value.until == clock + 2826 and "allows requests again at" in str(waiting.value)
+    assert fake_store.settings[wcl_module.WCL_WAIT_KEY] == clock + 2826
+    with pytest.raises(wcl.WCLRateLimited):     # before that time: no request, the same answer at once
+        client.query("{ user { id } }")
+    assert len(asked) == 1
+    clock += 2827
+    assert client.query("{ user { id } }") == {"user": {"id": 7}} and len(asked) == 2
+
+
+def test_on_the_desktop_app_the_client_waits_out_warcraft_logs(monkeypatch):
+    """No request limit there: the client sleeps as long as Warcraft Logs asks, as it always did."""
+    answer, asked = _wcl_answers(first_is_a_long_wait=True)
+    slept = []
+    monkeypatch.setattr(wcl_module.httpx, "post", answer)
+    monkeypatch.setattr(wcl_module.time, "sleep", slept.append)
+    assert wcl.WCLClient("id", "secret", user_token="tok").query("{ user { id } }") == {"user": {"id": 7}}
+    assert slept == [2826.0] and len(asked) == 2
+
+
+def test_the_pages_are_told_when_warcraft_logs_allows_requests_again(fake_store, monkeypatch):
+    """The log list, the queue's status and adding a guild answer at once with that time."""
+    guilds.add("Alpha")
+    token = guilds.use_guild("alpha")
+    until = datetime(2026, 12, 20, 10, 58, 54, tzinfo=timezone.utc)
+    shown = until.isoformat(timespec="seconds")
+
+    def refusing(*args):
+        raise wcl.WCLRateLimited(until.timestamp())
+
+    try:
+        monkeypatch.setattr(wcl_router, "wcl_waiting_until", lambda: until)
+        monkeypatch.setattr(wcl_router.wcl_auth, "get_user_token", lambda: "tok")
+        monkeypatch.setattr(wcl_router, "guild_reports", refusing)
+        monkeypatch.setattr("app.services.guild_logs.report_guild", refusing)
+        app.dependency_overrides[database.get_db] = lambda: object()   # the log list asks for a session first
+        client = TestClient(app)
+        assert client.get("/wcl/reports").json() == {"signed_in": True, "reports": [], "waiting_for_wcl": shown}
+        assert client.post("/wcl/import/run").json()["waitingForWcl"] == shown
+        assert client.get("/wcl/import/status").json()["waitingForWcl"] == shown
+        answer = client.post("/guilds/add", json={"url": "https://www.warcraftlogs.com/reports/abcdef1234567890"})
+        assert answer.status_code == 429 and "allows requests again at" in answer.json()["detail"]
+    finally:
+        app.dependency_overrides.pop(database.get_db, None)
+        guilds.forget_guild(token)
 
 
 def _session_for(guild_id: str) -> Session:

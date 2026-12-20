@@ -1,8 +1,11 @@
 """The hosted storage on a real PostgreSQL.
 
-Skipped unless RAIDREVIEW_TEST_DATABASE_URL is set. Point it at a throwaway database, never at the live one:
+Skipped unless RAIDREVIEW_TEST_DATABASE_URL is set. It must point at a throwaway database whose name says
+"test": these tests empty the queue's table for their guilds and run whatever is queued, so on the live
+database they would wipe the real queue (that happened once, on 2026-12-20; the fixture now refuses any
+database not named like a test one):
 
-    RAIDREVIEW_TEST_DATABASE_URL=postgres://user:secret@host/db uv run pytest tests/test_hosted_postgres.py -v
+    RAIDREVIEW_TEST_DATABASE_URL=postgres://user:secret@host/raidreview_test uv run pytest tests/test_hosted_postgres.py -v
 
 It touches only what it names itself (guilds "zz-test-*", their schemas, a token row and a file of the same
 name) and removes all of it again, along with anything an interrupted earlier run left behind.
@@ -13,7 +16,8 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import delete, text, update
+from sqlalchemy import delete, select, text, update
+from sqlalchemy.engine import make_url
 
 from app import database, guilds, store
 from app.db_setup import is_current, prepare_guild
@@ -44,6 +48,9 @@ def _remove(guild_ids):
 
 @pytest.fixture(scope="module")
 def hosted():
+    database = make_url(os.environ["RAIDREVIEW_TEST_DATABASE_URL"]).database or ""
+    if "test" not in database.lower():
+        pytest.fail(f"{database!r} isn't named like a test database: these tests empty its queue table.")
     store.use_database(os.environ["RAIDREVIEW_TEST_DATABASE_URL"])
     store.create_all()
     _remove(_leftovers())
@@ -202,7 +209,7 @@ def test_the_import_queue_keeps_its_jobs_in_the_database(hosted):
     server = HostedImportQueue(ingest=ingest, session_factory=lambda guild: MagicMock())   # the fake ingest
     other = HostedImportQueue(ingest=ingest, session_factory=lambda guild: MagicMock())     # another server
     with store.session() as db:       # whatever an earlier test left in the queue (a finished import)
-        db.execute(delete(store.jobs_table))
+        db.execute(delete(store.jobs_table).where(store.jobs_table.c.guild_id.startswith(PREFIX)))
         db.commit()
     first = server.enqueue("abc", "ABC", guild="zz-test-alpha")
     assert first["status"] == "queued" and first["guild"] == "zz-test-alpha" and first["title"] == "ABC"
@@ -229,22 +236,56 @@ def test_the_import_queue_keeps_its_jobs_in_the_database(hosted):
 
     server.enqueue("stuck", guild="zz-test-alpha")
     server.enqueue("after", guild="zz-test-alpha")
-    for attempt in range(1, server.MAX_ATTEMPTS + 1):
-        stuck = server._take()                   # taken, then its server is cut off every time
+    stuck = server._take()                       # taken, then its server is cut off
+    assert stuck["code"] == "stuck" and stuck["attempts"] == 1
+    assert other._take() is None                 # as long as its lease lasts, it is that server's
+    _taker_went_silent(stuck["id"])
+    taken = server._take()                       # cut off once: a log never tried goes first, it doesn't
+    assert taken["code"] == "after" and taken["attempts"] == 1   # hold the others up
+    server._do(taken)
+    for attempt in range(2, server.MAX_ATTEMPTS + 1):   # then it is taken again, and cut off again
+        stuck = server._take()
         assert stuck["code"] == "stuck" and stuck["attempts"] == attempt
-        if attempt == 1:
-            assert other._take() is None         # as long as its lease lasts, it is that server's
         _taker_went_silent(stuck["id"])
-    taken = server._take()                       # past the attempts: it fails, and the next job is taken
-    assert taken["code"] == "after" and taken["attempts"] == 1
+    assert server._take() is None                # past the attempts: it fails, and nothing else waits
     stuck_job = next(j for j in other.jobs() if j["code"] == "stuck")
     assert stuck_job["status"] == "failed" and f"{server.MAX_ATTEMPTS} times" in stuck_job["message"]
-    server._do(taken)
     assert ran[-1] == "after"
 
     finished = other.clear_finished()            # any server's page collects them
     assert sorted(j["code"] for j in finished) == ["abc", "abc", "after", "bad", "stuck"]
     assert server.jobs() == [] and not other.active()
+
+
+def test_a_job_interrupted_by_warcraft_logs_wait_goes_back_in_the_queue(hosted, monkeypatch):
+    """Warcraft Logs said to wait in the middle of an import: the job isn't failed and its attempt isn't used
+    up. It goes back in the queue, and nothing is taken anywhere until Warcraft Logs allows requests again
+    (app/services/wcl.py)."""
+    from app.services import wcl as wcl_module
+    from app.services.wcl import WCLRateLimited, wcl_waiting_until
+    until = datetime.now(timezone.utc) + timedelta(minutes=47)
+
+    def ingest(code, db, force=False, update=False):
+        raise WCLRateLimited(until.timestamp())
+
+    queue = HostedImportQueue(ingest=ingest, session_factory=lambda guild: MagicMock())
+    with store.session() as db:       # whatever an earlier test left in the queue
+        db.execute(delete(store.jobs_table).where(store.jobs_table.c.guild_id.startswith(PREFIX)))
+        db.commit()
+    queue.enqueue("waiting", guild="zz-test-alpha")
+    monkeypatch.setattr(wcl_module, "_now", lambda: until.timestamp() - 60)
+    jobs = queue.run_for(5)
+    assert [(j["code"], j["status"], j["message"]) for j in jobs] == [
+        ("waiting", "queued", f"Warcraft Logs allows requests again at "
+                              f"{datetime.fromtimestamp(until.timestamp()).strftime('%H:%M')}.")]
+    with store.session() as db:
+        assert db.execute(select(store.jobs_table.c.attempts)).scalars().all() == [0]
+    assert wcl_waiting_until() == until
+    assert queue._take() is None and queue.run_for(5) == jobs       # nothing moves before then
+    monkeypatch.setattr(wcl_module, "_now", lambda: until.timestamp() + 1)
+    assert wcl_waiting_until() is None
+    row = queue._take()                                             # the time is up: the queue goes on
+    assert row["code"] == "waiting" and row["attempts"] == 1
 
 
 def test_dropping_a_guilds_schema_removes_its_tables(hosted):

@@ -2,6 +2,8 @@
 live mode for that guild)."""
 import logging
 import time
+from datetime import datetime, timezone
+from typing import Optional
 
 import httpx
 from fastapi import APIRouter, Depends, Request
@@ -16,12 +18,20 @@ from app.models import Report
 from app.services import wcl_auth
 from app.services.import_queue import import_queue
 from app.services.guild_logs import guild_reports
+from app.services.wcl import WCLRateLimited, wcl_waiting_until
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _REPORTS_CACHE_SECONDS = 60
 _reports_cache: dict = {}   # guild id -> {"at": time, "data": ...}
+
+
+def _waiting_for_wcl() -> Optional[str]:
+    """Hosted: when Warcraft Logs allows requests again, if it said to wait (app/services/wcl.py). The pages
+    show it while the queue waits for that."""
+    until = wcl_waiting_until()
+    return until.isoformat(timespec="seconds") if until else None
 
 
 def _redirect_uri(request: Request) -> str:
@@ -73,6 +83,10 @@ def wcl_reports(refresh: bool = False, db: Session = Depends(get_db)):
     if refresh or not cached or time.time() - cached["at"] > _REPORTS_CACHE_SECONDS:
         try:
             cached = _reports_cache[gid] = {"data": guild_reports(token, gid), "at": time.time()}
+        except WCLRateLimited as waiting:
+            # Hosted, Warcraft Logs said to wait: say when, at once (the client didn't sit out the wait).
+            return {"signed_in": True, "reports": [], "waiting_for_wcl":
+                    datetime.fromtimestamp(waiting.until, tz=timezone.utc).isoformat(timespec="seconds")}
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 401:
                 wcl_auth.sign_out()
@@ -157,7 +171,7 @@ def wcl_live_toggle(body: AutoImportRequest):
 
 @router.get("/wcl/import/status")
 def wcl_import_status():
-    return {"active": import_queue.active(), "jobs": import_queue.jobs()}
+    return {"active": import_queue.active(), "jobs": import_queue.jobs(), "waitingForWcl": _waiting_for_wcl()}
 
 
 # Hosted: how long one request of the page that waits for imports works on the queue before it answers (the
@@ -171,7 +185,8 @@ def wcl_import_run():
     status. Hosted, the request does the queue's work for a while and then answers as the status does; the
     desktop app's thread does the work and this only reports (app/services/import_queue.py)."""
     jobs = import_queue.run_for(RUN_SECONDS)
-    return {"active": any(j["status"] in ("queued", "running") for j in jobs), "jobs": jobs}
+    return {"active": any(j["status"] in ("queued", "running") for j in jobs), "jobs": jobs,
+            "waitingForWcl": _waiting_for_wcl()}
 
 
 @router.post("/wcl/import/finish")

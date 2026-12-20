@@ -20,6 +20,7 @@ from app.models import RaiderRename, Report
 from app.services.import_queue import import_queue
 from app.services.ingestion import _extract_code
 from app.services.raider_names import merge_renamed
+from app.services.wcl import WCLRateLimited
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -139,6 +140,8 @@ def add_guild(body: AddRequest, request: Request):
         raise HTTPException(status_code=400, detail="That isn't a Warcraft Logs report link.")
     try:
         info = report_guild(code)
+    except WCLRateLimited as waiting:
+        raise HTTPException(status_code=429, detail=f"{waiting} Then add the guild.")   # hosted
     except (httpx.HTTPError, KeyError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=f"Couldn't read that log on Warcraft Logs ({exc}).")
     if not info:

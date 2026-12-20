@@ -5,11 +5,12 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 import httpx
 
+from app import store
 from app.services.wcl_cache import WCLCache
 
 logger = logging.getLogger(__name__)
@@ -17,6 +18,14 @@ logger = logging.getLogger(__name__)
 WCL_TOKEN_URL = "https://www.warcraftlogs.com/oauth/token"
 WCL_API_URL = "https://www.warcraftlogs.com/api/v2/client"
 WCL_USER_API_URL = "https://www.warcraftlogs.com/api/v2/user"
+
+# A hosted deployment's request may only run so long, and the platform ends it there (vercel.json). A wait
+# Warcraft Logs asks for that is longer than this isn't sat out inside a request: the caller is told
+# instead (WCLRateLimited). The desktop app has no such limit and waits, as it always did.
+WAIT_IN_REQUEST_S = 10
+# Hosted: when Warcraft Logs allows requests again, as a POSIX time among the storage's settings. Every
+# server instance reads it, so none asks before then.
+WCL_WAIT_KEY = "wcl_allows_requests_again_at"
 
 TOKEN_TIMEOUT = 30
 QUERY_TIMEOUT = 120
@@ -36,6 +45,31 @@ BATCH_SIZE = 10
 
 class WCLTimeoutError(Exception):
     """Raised when the WarcraftLogs API repeatedly fails to respond in time."""
+
+
+class WCLRateLimited(Exception):
+    """Warcraft Logs asked to wait for longer than a hosted request may run: `until` is when it allows
+    requests again (a POSIX time). The desktop app never sees this: there the client waits it out."""
+
+    def __init__(self, until: float):
+        super().__init__(f"Warcraft Logs allows requests again at "
+                         f"{datetime.fromtimestamp(until).strftime('%H:%M')}.")
+        self.until = until
+
+
+def _now() -> float:
+    """The time, through one door so that tests can move it."""
+    return time.time()
+
+
+def wcl_waiting_until() -> Optional[datetime]:
+    """When Warcraft Logs allows requests again, if it said to wait and that time isn't up yet. None on the
+    desktop app, where the client waits by itself."""
+    if not store.hosted():
+        return None
+    until = store.get_setting(WCL_WAIT_KEY)
+    until = float(until) if until else 0.0
+    return datetime.fromtimestamp(until, tz=timezone.utc) if until > _now() else None
 
 
 def _post_with_retry(url: str, **kwargs) -> httpx.Response:
@@ -61,6 +95,14 @@ def _post_with_retry(url: str, **kwargs) -> httpx.Response:
         if resp.status_code in RETRY_STATUS_CODES and not last:
             retry_after = resp.headers.get("Retry-After", "")
             delay = float(retry_after) if retry_after.isdigit() else RETRY_BACKOFF_SECONDS[attempt]
+            if resp.status_code == 429 and store.hosted() and delay > WAIT_IN_REQUEST_S:
+                # A hosted request can't wait this long: say when Warcraft Logs is available again, where every
+                # server instance looks before asking (wcl_waiting_until).
+                until = _now() + delay
+                logger.warning("WCL API returned 429: no requests until %s",
+                               datetime.fromtimestamp(until).strftime("%H:%M:%S"))
+                store.put_setting(WCL_WAIT_KEY, until)
+                raise WCLRateLimited(until)
             logger.warning("WCL API returned %d (attempt %d/%d), retrying in %.0fs...",
                            resp.status_code, attempt + 1, MAX_ATTEMPTS, delay)
             time.sleep(delay)
@@ -565,6 +607,9 @@ class WCLClient:
             cached = self.cache.get(key)
             if cached is not None:
                 return cached
+        waiting = wcl_waiting_until()
+        if waiting:      # hosted: Warcraft Logs said to wait, and the time isn't up
+            raise WCLRateLimited(waiting.timestamp())
         token = self._get_token()
         with self._request_slots:
             resp = _post_with_retry(

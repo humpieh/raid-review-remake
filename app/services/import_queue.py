@@ -21,12 +21,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert   # the hosted queue's tables: PostgreSQL only
 
 from app import guilds, store
 from app.database import session_for
 from app.services.ingestion import ingest_report
+from app.services.wcl import WCL_WAIT_KEY, WCLRateLimited, wcl_waiting_until
 
 logger = logging.getLogger(__name__)
 
@@ -241,9 +242,12 @@ class HostedImportQueue:
 
     def _take(self) -> Optional[dict]:
         """The job for this instance to do now, marked running (its attempts counted); None when there is
-        none: nothing is waiting, or a job is running on some instance. Taken under a lock of the database,
-        so two instances never take at once. A job whose taker was cut off is taken again, up to
-        MAX_ATTEMPTS times; past that it fails, and the next job is taken."""
+        none: nothing is waiting, Warcraft Logs said to wait (wcl_waiting_until), or a job is running on some
+        instance. Taken under a lock of the database, so two instances never take at once. Jobs never taken
+        before a job that was cut off, so one long log doesn't hold the others up; a cut-off one is taken
+        again up to MAX_ATTEMPTS times, past that it fails, and the next job is taken."""
+        if wcl_waiting_until():
+            return None
         jobs = store.jobs_table
         now = datetime.now(timezone.utc)
         cutoff = now - timedelta(seconds=self.LEASE_S)
@@ -256,7 +260,8 @@ class HostedImportQueue:
                 row = locked.execute(
                     select(jobs).where((jobs.c.status == "queued")
                                        | ((jobs.c.status == "running") & (jobs.c.started_at < cutoff)))
-                    .order_by(jobs.c.queued_at, jobs.c.id).limit(1).with_for_update()).mappings().first()
+                    .order_by(case((jobs.c.attempts > 0, 1), else_=0), jobs.c.queued_at, jobs.c.id)
+                    .limit(1).with_for_update()).mappings().first()
                 if row is None:
                     return None
                 if row["attempts"] < self.MAX_ATTEMPTS:
@@ -277,6 +282,14 @@ class HostedImportQueue:
         db = self._session_factory(job.guild)
         try:
             _import(job, db, self._ingest)
+        except WCLRateLimited as waiting:
+            # Warcraft Logs said to wait: nothing this job did wrong. What it fetched is cached, its attempt
+            # is returned, and no instance takes a job before Warcraft Logs allows requests again.
+            db.rollback()
+            logger.warning("Import of %s waits: %s", job.code, waiting)
+            self._give_back(row, str(waiting))
+            store.put_setting(WCL_WAIT_KEY, waiting.until)   # the client notes it too; this is for any other way
+            return
         except Exception as exc:
             db.rollback()
             logger.exception("Import of %s failed", job.code)
@@ -290,6 +303,16 @@ class HostedImportQueue:
                                           jobs.c.attempts == row["attempts"])
                        .values(status=job.status, message=job.message[:4000], title=job.title[:255],
                                new_pulls=job.new_pulls, finished_at=datetime.now(timezone.utc)))
+            db.commit()
+
+    def _give_back(self, row: dict, message: str) -> None:
+        """A taken job goes back in the queue with its attempt returned, unless it isn't this attempt's anymore."""
+        jobs = store.jobs_table
+        with store.session() as db:
+            db.execute(update(jobs).where(jobs.c.id == row["id"], jobs.c.status == "running",
+                                          jobs.c.attempts == row["attempts"])
+                       .values(status="queued", started_at=None, attempts=jobs.c.attempts - 1,
+                               message=message[:2000]))
             db.commit()
 
     def _drop_old_finished(self) -> None:

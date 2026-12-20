@@ -89,12 +89,24 @@
     importBtn.textContent = n ? `Import selected (${n})` : 'Import selected';
   }
 
+  // Warcraft Logs limits how much is asked of it in an hour. When it says to wait, that time is when the
+  // imports go on; the page shows it and asks again then, instead of every second meanwhile.
+  function clock(iso) { return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+  function waitingText(iso) { return `Waiting for Warcraft Logs (allows requests again at ${esc(clock(iso))})`; }
+
+  function renderWaiting(iso) {
+    header.textContent = 'Warcraft Logs';
+    refreshBtn.hidden = signOutBtn.hidden = true;
+    setMessage(`<span class="text-muted">${waitingText(iso)}. The log list returns then.</span>`);
+  }
+
   async function load(refresh) {
     setMessage('<span class="spinner-border spinner-border-sm me-2"></span>Loading logs…');
     try {
       const resp = await fetch('/wcl/reports' + (refresh ? '?refresh=true' : ''));
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
+      if (data.waiting_for_wcl) { renderWaiting(data.waiting_for_wcl); return; }
       data.signed_in ? renderReports(data) : renderSignedOut();
     } catch (err) {
       setMessage(`<span class="text-danger">Could not load logs: ${esc(err.message)}</span>`);
@@ -126,7 +138,7 @@
   }
 
   // Reflect queue state in the open list and on the Ingest tab.
-  function applyStatus(jobs) {
+  function applyStatus(jobs, waitingFor) {
     for (const job of jobs) {
       const item = body.querySelector(`label[data-code="${CSS.escape(job.code)}"]`);
       if (!item) continue;
@@ -140,7 +152,7 @@
     const finished = jobs.filter((j) => j.status === 'done' || j.status === 'failed').length;
     const active = jobs.length - finished;
     progress.innerHTML = active
-      ? `<span class="spinner-border spinner-border-sm me-1" style="width:.7rem;height:.7rem"></span>${finished}/${jobs.length}`
+      ? `${waitingFor ? waitingText(waitingFor) + ' · ' : ''}<span class="spinner-border spinner-border-sm me-1" style="width:.7rem;height:.7rem"></span>${finished}/${jobs.length}`
       : '';
     updateImportButton();
   }
@@ -151,9 +163,10 @@
     if (polling) return;
     polling = true;
     pollTimer = null;
+    let data = null;
     try {
-      const data = await (await fetch('/wcl/import/run', { method: 'POST' })).json();
-      applyStatus(data.jobs);
+      data = await (await fetch('/wcl/import/run', { method: 'POST' })).json();
+      applyStatus(data.jobs, data.waitingForWcl);
       if (!data.active) {
         if (data.jobs.length) {
           const fin = await (await fetch('/wcl/import/finish', { method: 'POST' })).json();
@@ -167,7 +180,10 @@
     } finally {
       polling = false;
     }
-    pollTimer = setTimeout(poll, 1000);
+    // Waiting for Warcraft Logs: ask again when it allows requests, at most a minute from now.
+    const again = data && data.waitingForWcl
+      ? Math.max(5000, Math.min(60000, new Date(data.waitingForWcl) - Date.now())) : 1000;
+    pollTimer = setTimeout(poll, again);
   }
 
   function startPolling() { if (!pollTimer && !polling) pollTimer = setTimeout(poll, 0); }
