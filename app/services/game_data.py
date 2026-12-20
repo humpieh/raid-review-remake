@@ -16,6 +16,7 @@ from typing import Optional
 
 import httpx
 
+from app import store
 from app.config import DATA_DIR
 
 logger = logging.getLogger(__name__)
@@ -27,21 +28,38 @@ _lock = threading.Lock()
 _cache: dict[str, object] = {}
 
 
+def _saved(name: str):
+    """The saved file's text and its age in seconds, or None when there is none."""
+    if store.hosted():
+        return store.read_file(name)
+    path: Path = FOLDER / name
+    if not path.exists():
+        return None
+    return path.read_text(encoding="utf-8"), time.time() - path.stat().st_mtime
+
+
+def _save(name: str, text: str) -> None:
+    if store.hosted():
+        store.write_file(name, text)
+    else:
+        FOLDER.mkdir(parents=True, exist_ok=True)
+        (FOLDER / name).write_text(text, encoding="utf-8")
+
+
 def _load(name: str, force: bool = False):
     """The parsed file, downloading it if missing (or `force` and the saved one is a day old)."""
-    path: Path = FOLDER / name
     with _lock:
-        stale = not path.exists() or (force and time.time() - path.stat().st_mtime > REFRESH_AFTER_S)
-        if stale:
-            FOLDER.mkdir(parents=True, exist_ok=True)
+        saved = _saved(name)
+        if saved is None or (force and saved[1] > REFRESH_AFTER_S):
             resp = httpx.get(BASE_URL + name, timeout=60, follow_redirects=True)
             resp.raise_for_status()
             json.loads(resp.text)            # only save valid JSON
-            path.write_text(resp.text, encoding="utf-8")
+            _save(name, resp.text)
             _cache.pop(name, None)
             logger.info("Downloaded %s (%d KB)", name, len(resp.text) // 1024)
+            saved = (resp.text, 0)
         if name not in _cache:
-            _cache[name] = json.loads(path.read_text(encoding="utf-8"))
+            _cache[name] = json.loads(saved[0])
         return _cache[name]
 
 

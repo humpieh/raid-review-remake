@@ -1,5 +1,7 @@
+import logging
 import os
 import secrets
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -7,18 +9,33 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import guilds
+from app import guilds, store
 from app.config import APP_DIR
-from app.db_setup import prepare_guild
+from app.db_setup import is_current, prepare_guild
 from app.routers import bosses, dashboard, guilds as guilds_router, improve, mechanics, raiders, system, tools, wcl
 from app.services import updates
 from app.services.auto_import import auto_importer
 
 
+def _prepare_hosted() -> None:
+    """A hosted server instance starting (app/store.py): its log goes to the platform's, the storage tables
+    exist, and every guild's schema is at the latest migration. A guild that is up to date costs one query;
+    any other is migrated, one server at a time (app/db_setup.py)."""
+    logging.basicConfig(level=logging.INFO, stream=sys.stdout,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    store.create_all()
+    for g in guilds.all_guilds():
+        if not is_current(g.id):
+            prepare_guild(g.id)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    for g in guilds.all_guilds():
-        prepare_guild(g.id)
+    if store.hosted():
+        _prepare_hosted()
+    else:
+        for g in guilds.all_guilds():
+            prepare_guild(g.id)
     auto_importer.start()   # does nothing until switched on (Ingest dropdown, per guild)
     updates.start()         # installed app only: is there a newer release?
     yield
@@ -26,12 +43,26 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Raid Review", lifespan=lifespan)
 
+
+@app.middleware("http")
+async def this_request_guild(request, call_next):
+    """Hosted: during this request, the guild the app shows is the one its visitor picked (kept in their
+    session, app/guilds.py), and for this visitor only. Added before the session middleware, so it runs
+    inside it: the session exists by the time this reads it."""
+    token = guilds.use_guild(request.session.get("guild"))
+    try:
+        return await call_next(request)
+    finally:
+        guilds.forget_guild(token)
+
+
 # The desktop app's session cookie only carries flash messages, so a fresh key per launch is fine. A hosted
 # deployment has several instances and also keeps the Warcraft Logs sign-in check in the cookie, so its host
 # supplies SESSION_SECRET (and the cookie is then HTTPS-only).
 _session_secret = os.environ.get("SESSION_SECRET")
 app.add_middleware(SessionMiddleware, secret_key=_session_secret or secrets.token_hex(32), same_site="lax",
                    https_only=bool(_session_secret))
+
 
 @app.middleware("http")
 async def no_stale_static(request, call_next):

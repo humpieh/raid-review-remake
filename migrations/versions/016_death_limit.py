@@ -32,8 +32,10 @@ def upgrade() -> None:
                             WHERE death_order = 0"""))
     conn.execute(sa.text("""UPDATE cast_events SET deaths_before = (SELECT COUNT(*) FROM deaths d
                             WHERE d.fight_id = cast_events.fight_id AND d.death_order > 0 AND d.time_ms < cast_events.time_ms)"""))
-    conn.execute(sa.text("""UPDATE fights SET lost_from_deaths = MIN(2, 1 + (SELECT COUNT(*) FROM deaths d
-                            WHERE d.fight_id = fights.id AND d.death_order > 0 AND d.time_ms <= fights.lost_at_ms))
+    # Not MIN(2, ...): SQLite's min() takes mixed types, PostgreSQL's needs one (the count is a bigint).
+    # An aggregate always answers, also for a pull with no death yet: 1 + 0, as before.
+    conn.execute(sa.text("""UPDATE fights SET lost_from_deaths = (SELECT CASE WHEN 1 + COUNT(*) < 2 THEN 1 + COUNT(*) ELSE 2 END
+                            FROM deaths d WHERE d.fight_id = fights.id AND d.death_order > 0 AND d.time_ms <= fights.lost_at_ms)
                             WHERE lost_at_ms IS NOT NULL"""))
 
 

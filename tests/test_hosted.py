@@ -1,0 +1,217 @@
+"""A hosted deployment (app/store.py): the tracked guilds are rows of a database, each guild's tables are a
+schema named after it, and the shown guild belongs to the visitor's request only.
+
+The storage functions are faked here, so these run everywhere without a database. The real PostgreSQL is
+exercised by tests/test_hosted_postgres.py when RAIDREVIEW_TEST_DATABASE_URL is set.
+"""
+import contextlib
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+
+from app import database, guilds, store
+from app.main import app
+from app.services import wcl_auth
+from app.services.wcl_cache import WCLCache, for_session
+
+
+class FakeStore:
+    """What its callers need from the storage, in memory."""
+
+    def __init__(self):
+        self.rows: dict[str, dict] = {}
+        self.order: list[str] = []
+        self.settings: dict[str, object] = {}
+        self.cache: dict[tuple[str, str], tuple[str, dict]] = {}
+        self.dropped: list[str] = []
+
+    def hosted(self):
+        return True
+
+    def list_guilds(self):
+        return [dict(self.rows[i]) for i in self.order]
+
+    def put_guild(self, data):
+        if data["id"] not in self.rows:
+            self.order.append(data["id"])
+        self.rows[data["id"]] = {k: data.get(k) for k in store.GUILD_FIELDS}
+
+    def delete_guild(self, guild_id):
+        self.rows.pop(guild_id, None)
+        self.order = [i for i in self.order if i != guild_id]
+
+    def get_setting(self, key):
+        return self.settings.get(key)
+
+    def put_setting(self, key, value):
+        self.settings[key] = value
+
+    def delete_setting(self, key):
+        self.settings.pop(key, None)
+
+    def cache_get(self, guild_id, key):
+        return self.cache.get((guild_id, key), (None, None))[1]
+
+    def cache_put(self, guild_id, report_code, key, data):
+        self.cache[(guild_id, key)] = (report_code, data)
+
+    def cache_sync_report(self, guild_id, report_code, end_time):
+        for saved in [k for k, (code, _) in self.cache.items() if k[0] == guild_id and code == report_code]:
+            del self.cache[saved]
+
+    def drop_schema(self, guild_id):
+        self.dropped.append(guild_id)
+
+
+@pytest.fixture
+def fake_store(monkeypatch):
+    fake = FakeStore()
+    for name in ("hosted", "list_guilds", "put_guild", "delete_guild", "get_setting", "put_setting",
+                 "delete_setting", "cache_get", "cache_put", "cache_sync_report", "drop_schema"):
+        monkeypatch.setattr(store, name, getattr(fake, name))
+    monkeypatch.setattr(store, "advisory_lock", lambda name: contextlib.nullcontext())
+    monkeypatch.delenv("RR_GUILD", raising=False)
+    guilds._cached_at = 0.0
+    token = guilds.use_guild(None)
+    yield fake
+    guilds.forget_guild(token)
+    guilds._cached_at = 0.0
+
+
+def test_a_guilds_schema_is_named_after_it_and_refuses_anything_else():
+    assert store.schema_for("skitsamma") == "guild_skitsamma"
+    assert store.schema_for("some-guild-2") == "guild_some_guild_2"
+    for bad in ("Skitsamma", "a_b", "a b", "a/b", "..", "", "a-", "-a", "drop table x"):
+        with pytest.raises(ValueError):
+            store.schema_for(bad)
+    # A long id gets a hashed name that still fits PostgreSQL's limit, and stays recognisable in this process.
+    long_id = "a" * 80
+    assert len(store.schema_for(long_id)) <= 63 and store.schema_for(long_id) != store.schema_for("b" * 80)
+    with pytest.raises(RuntimeError):
+        store.guild_of(create_engine("sqlite://"))   # an engine that was never pointed at a guild
+
+
+def test_the_registry_comes_from_the_store_in_the_order_guilds_were_added(fake_store):
+    alpha = guilds.add("Alpha", server="Ravencrest", server_slug="ravencrest", region="eu", wcl_id=1)
+    beta = guilds.add("Beta", server="Ravencrest", server_slug="ravencrest", region="eu", wcl_id=2)
+    assert [g.id for g in guilds.all_guilds()] == [alpha.id, beta.id] == fake_store.order
+    assert fake_store.rows["alpha"]["server"] == "Ravencrest" and fake_store.rows["alpha"]["wcl_id"] == 1
+    assert guilds.find(wcl_id=2).id == "beta"
+    guilds.update(alpha.id, label="A-team")
+    assert guilds.label(alpha.id) == "A-team" and fake_store.rows["alpha"]["label"] == "A-team"
+    guilds.remove(beta.id)
+    assert [g.id for g in guilds.all_guilds()] == ["alpha"] and "beta" not in fake_store.rows
+
+
+def test_without_a_visitors_choice_the_first_guild_is_shown_and_a_choice_lasts_one_request(fake_store):
+    guilds.add("Alpha")
+    guilds.add("Beta")
+    assert guilds.current_id() == "alpha"
+    token = guilds.use_guild("beta")
+    assert guilds.current_id() == "beta" and guilds.current().name == "Beta"
+    guilds.forget_guild(token)
+    assert guilds.current_id() == "alpha"
+    token = guilds.use_guild("deleted-guild")      # a choice that no longer exists falls back
+    assert guilds.current_id() == "alpha"
+    guilds.forget_guild(token)
+
+
+def test_selecting_a_guild_is_this_visitors_choice_not_everyones(fake_store):
+    guilds.add("Alpha")
+    guilds.add("Beta")
+    mine = TestClient(app)
+    assert mine.post("/guilds/select", json={"id": "beta"}).json() == {"ok": True}
+    assert mine.post("/guilds/label", json={"label": "Theirs"}).json() == {"label": "Theirs"}
+    assert fake_store.rows["beta"]["label"] == "Theirs" and fake_store.rows["alpha"]["label"] == ""
+    other = TestClient(app)                        # another visitor: a browser without that session
+    other.post("/guilds/label", json={"label": "Mine"})
+    assert fake_store.rows["alpha"]["label"] == "Mine" and fake_store.rows["beta"]["label"] == "Theirs"
+    assert mine.post("/guilds/select", json={"id": "nope"}).status_code == 404
+
+
+def test_deleting_a_guild_drops_its_tables(fake_store):
+    guilds.add("Alpha")
+    guilds.add("Beta")
+    assert TestClient(app).post("/guilds/beta/delete").status_code == 200
+    assert fake_store.dropped == ["beta"] and [g.id for g in guilds.all_guilds()] == ["alpha"]
+
+
+def test_the_sign_in_token_is_kept_in_the_store_and_refreshed_there(fake_store, monkeypatch):
+    wcl_auth._save({"access_token": "first", "refresh_token": "r1", "expires_in": 3600})
+    assert fake_store.settings["wcl_user_token"]["access_token"] == "first"
+    assert wcl_auth.get_user_token() == "first"    # not expired: no request to Warcraft Logs
+    fake_store.settings["wcl_user_token"]["expires_at"] = "2000-01-01T00:00:00"
+    monkeypatch.setattr(wcl_auth, "_request_token",
+                        lambda data: {"access_token": "second", "refresh_token": "r2", "expires_in": 3600})
+    assert wcl_auth.get_user_token() == "second" and fake_store.settings["wcl_user_token"]["refresh_token"] == "r2"
+    wcl_auth.sign_out()
+    assert "wcl_user_token" not in fake_store.settings and wcl_auth.get_user_token() is None
+
+
+def test_a_guilds_sessions_start_each_transaction_inside_the_guilds_schema():
+    """Every transaction of a guild's session begins with SET LOCAL search_path to the guild's schema (raw SQL
+    with a bare table name means its tables). What that does is checked on a real PostgreSQL
+    (tests/test_hosted_postgres.py); this makes sure SQLAlchemy calls the hook at all: written as a method on
+    the Session subclass, it was silently ignored. SQLite rejects the statement, and the error shows it."""
+    maker = database._guild_sessionmaker(create_engine("sqlite://"), "guild_alpha")
+    with pytest.raises(OperationalError) as rejected:
+        maker().execute(text("SELECT 1"))
+    assert 'SET LOCAL search_path TO "guild_alpha"' in str(rejected.value)
+
+
+class FakeDatabase:
+    """What the health check asks of a session on the storage (app/routers/system.py)."""
+
+    def __init__(self):
+        self.statements = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def execute(self, statement):
+        sql = str(statement)
+        self.statements.append(sql)
+        answer = "PostgreSQL 17.4, on x86_64" if "version()" in sql else "neondb"
+        return type("Answer", (), {"scalar": lambda self: answer})()
+
+
+def test_the_health_check_reports_the_storage(fake_store, monkeypatch):
+    monkeypatch.setenv("CRON_SECRET", "test-secret")
+    monkeypatch.setattr(store, "session", FakeDatabase)
+    client = TestClient(app)
+    token = {"Authorization": "Bearer test-secret"}
+    assert client.get("/api/system/db-check").status_code == 401                      # the token is required
+    assert client.get("/api/system/db-check", headers={"Authorization": "Bearer nope"}).status_code == 401
+    report = client.get("/api/system/db-check", headers=token)
+    assert report.status_code == 200
+    body = report.json()
+    assert body["ok"] is True and body["server"] == "PostgreSQL 17.4" and body["database"] == "neondb"
+    assert body["storage"] == {
+        "tables": ["app_files", "app_guilds", "app_settings", "app_wcl_cache", "app_wcl_reports"],
+        "guilds": [],
+        "guildsNeedingMigration": [],
+    }
+
+
+def _session_for(guild_id: str) -> Session:
+    engine = create_engine("sqlite://").execution_options(schema_translate_map={None: store.schema_for(guild_id)})
+    return Session(bind=engine)
+
+
+def test_a_hosted_cache_belongs_to_one_guild(fake_store):
+    alpha = for_session(_session_for("alpha"))
+    beta = WCLCache(Path("unused"), "beta")
+    alpha.put("report-a", "key", {"v": 1})
+    assert alpha.get("key") == {"v": 1}
+    assert beta.get("key") is None                       # never another guild's responses
+    alpha.sync_report("report-a", 2)                     # the report changed: its responses are dropped
+    assert alpha.get("key") is None
+    with pytest.raises(ValueError):
+        WCLCache(Path("unused"))                         # hosted: a cache must say whose it is

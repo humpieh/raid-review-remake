@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
-from app import guilds
+from app import guilds, store
 from app.config import DATA_DIR, settings
 from app.services.wcl_auth import TOKEN_URL
 from app.templating import templates
@@ -86,9 +86,9 @@ class SelectRequest(BaseModel):
 
 
 @router.post("/guilds/select")
-def select_guild(body: SelectRequest):
+def select_guild(body: SelectRequest, request: Request):
     try:
-        guilds.select(body.id)
+        guilds.select(body.id, request.session)   # hosted: this visitor's choice, not everyone's
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     return {"ok": True}
@@ -158,7 +158,7 @@ def add_guild(body: AddRequest, request: Request):
         queued = 0 if have else 1
         if not have:
             import_queue.enqueue(code, info.get("title") or code, guild=g.id)
-    guilds.select(g.id)
+    guilds.select(g.id, request.session)
     label = guilds.label(g.id)
     if new:
         flash(request, f"Added {label}: {queued} log{'s' if queued != 1 else ''} from "
@@ -195,13 +195,19 @@ def delete_guild(guild_id: str, request: Request):
     _reports_cache.pop(guild_id, None)
     dispose(guild_id)
     try:
-        if g.db_file and g.db_path:   # a database outside the guild's folder (an older install)
-            for suffix in ("", "-wal", "-shm"):
-                g.db_path.with_name(g.db_path.name + suffix).unlink(missing_ok=True)
-        shutil.rmtree(g.folder, ignore_errors=not g.folder.exists())
+        if store.hosted():
+            store.drop_schema(guild_id)   # the guild's tables (and its cached Warcraft Logs responses went with its row)
+        else:
+            if g.db_file and g.db_path:   # a database outside the guild's folder (an older install)
+                for suffix in ("", "-wal", "-shm"):
+                    g.db_path.with_name(g.db_path.name + suffix).unlink(missing_ok=True)
+            shutil.rmtree(g.folder, ignore_errors=not g.folder.exists())
     except OSError:
         logger.exception("Deleting %s failed", g.folder)
         flash(request, f"Deleted {label}, but its folder couldn't be removed ({g.folder}).", "warning")
+    except Exception:
+        logger.exception("Deleting %s's tables on the hosted database failed", guild_id)
+        flash(request, f"Deleted {label}, but its tables on the hosted database couldn't be removed.", "warning")
     else:
         flash(request, f"Deleted {label} and its data.", "success")
     return {"ok": True}

@@ -32,8 +32,8 @@ from app.services import wcl_auth
 from app.services.manual_blames import sync_manual_blames
 from app.services.raider_names import current_name, load_renames
 from app.services.wcl import WCLClient
-from app.services.wcl_cache import WCLCache
-from app.config import DATA_DIR, settings
+from app.services.wcl_cache import for_session
+from app.config import settings
 from app.death_limit import MAX_DEATH_LIMIT
 
 logger = logging.getLogger(__name__)
@@ -182,7 +182,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
         else:
             raise ValueError(f"Report {code} has already been ingested.")
 
-    cache = WCLCache(DATA_DIR / "wcl_cache.db")
+    cache = for_session(db)
     wcl = WCLClient(settings.wcl_client_id, settings.wcl_client_secret,
                     user_token=wcl_auth.get_user_token(), cache=cache)
 

@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from statistics import median
 from typing import Callable, Optional
 
-from app.config import DATA_DIR, settings
+from app.config import settings
 from app import guilds
 from app.database import session_for
 from app.improve import DROP_AT_FLAGS, bracket_for, clean_play_flags, compare_build
@@ -32,7 +32,7 @@ from app.services.improve_rotation import (MAX_PULLS, english_names, names_from_
 from app.models import Fight, FightPlayer, ImproveAnalysis, ImproveReference, Raider, Report
 from app.services import game_data, wcl_auth
 from app.services.wcl import WCLClient
-from app.services.wcl_cache import WCLCache
+from app.services.wcl_cache import for_session
 
 logger = logging.getLogger(__name__)
 
@@ -245,7 +245,7 @@ def run_analysis(db, raider_id: int, boss: str, progress: Callable[[str], None] 
         raise ValueError("Their spec isn't known for that pull.")
     metric = "hps" if role == "healer" else "dps"
     wcl = wcl or WCLClient(settings.wcl_client_id, settings.wcl_client_secret, user_token=wcl_auth.get_user_token(),
-                           cache=WCLCache(DATA_DIR / "wcl_cache.db"), max_in_flight=IN_FLIGHT)
+                           cache=for_session(db), max_in_flight=IN_FLIGHT)
     _check_points(db, wcl, fight.encounter_id, raider.class_name, spec, metric)
 
     progress("Reading their build")

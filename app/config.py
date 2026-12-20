@@ -16,7 +16,8 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 
 class Settings(BaseSettings):
-    # Only for the alembic CLI (migrations/env.py); the app opens each guild's own database (app/guilds.py).
+    # A hosted deployment keeps all of its state in a PostgreSQL database (app/store.py): the tracked guilds,
+    # the sign-in, each guild's tables. Empty on the desktop app, whose state lives in its data folder.
     database_url: str = ""
     wcl_client_id: str = ""
     wcl_client_secret: str = ""

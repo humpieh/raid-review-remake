@@ -1,18 +1,28 @@
-"""Tracked guilds: every guild has its own SQLite database (guilds/<id>/raidreview.db in the data folder), and the
-sidebar's guild dropdown picks which one the whole app shows. A fresh install tracks no guild: the welcome page
-asks for one of the guild's logs. The WCL cache, the sign-in, game data, boss mechanics and data rules are shared.
+"""Tracked guilds: every guild has its own database, and the sidebar's guild dropdown picks which one the app
+shows. A fresh install tracks no guild: the welcome page asks for one of the guild's logs. The WCL cache, the
+sign-in, game data, boss mechanics and data rules are shared.
 
-The list and the selection are kept in guilds.json in the data folder. A process can pin a guild with the
-RR_GUILD environment variable (dev scripts: --guild <id>, see app/guild_cli.py).
+Where all this is kept depends on the deployment.
+
+Desktop app: guilds.json in the data folder, one SQLite database per guild (guilds/<id>/raidreview.db in the
+data folder), and the dropdown's choice is kept there too, for the whole app. A process can pin a guild with
+the RR_GUILD environment variable (dev scripts: --guild <id>, see app/guild_cli.py).
+
+Hosted (app/store.py): the tracked guilds are rows of the hosted database, each guild's tables are a schema of
+its own (app/database.py), and the dropdown's choice belongs to each visitor's session only (app/main.py puts
+it into this request's context): one visitor switching guilds must not change what the others see.
 """
 import json
 import os
 import re
 import threading
-from dataclasses import asdict, dataclass
+import time
+from contextvars import ContextVar, Token
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Optional
 
+from app import store
 from app.config import DATA_DIR
 
 REGISTRY = DATA_DIR / "guilds.json"
@@ -52,6 +62,19 @@ class Guild:
         return Path(url[len("sqlite:///"):])
 
 
+# Hosted: the guild this request is about (the visitor's choice), set for the length of the request.
+_request_guild: ContextVar[Optional[str]] = ContextVar("raidreview_guild", default=None)
+
+
+def use_guild(guild_id: Optional[str]) -> Token:
+    """Hosted: make this guild the current one until forget_guild. Returns the token forget_guild needs."""
+    return _request_guild.set(guild_id)
+
+
+def forget_guild(token: Token) -> None:
+    _request_guild.reset(token)
+
+
 def _upgrade(data: dict, guilds: list[Guild]) -> None:
     """Version 1 (single-guild installs grown into several): the first guild was the built-in one, and its
     database was raidreview.db in the data folder. It keeps that file."""
@@ -60,7 +83,23 @@ def _upgrade(data: dict, guilds: list[Guild]) -> None:
         guilds[0].db_file = str(root)
 
 
+# Hosted: the registry as last read from the database. It is asked for on every request (the middleware in
+# main.py, the sidebar, every session), so it is kept for a few seconds; whoever writes it through this
+# module drops it at once, and another server sees the change after that.
+_CACHE_S = 5.0
+_cached: list[Guild] = []
+_cached_at = 0.0
+
+
 def _load() -> dict:
+    global _cached, _cached_at
+    if store.hosted():
+        now = time.monotonic()
+        if now - _cached_at >= _CACHE_S:
+            _cached = [Guild(**row) for row in store.list_guilds()]
+            _cached_at = now
+        # Copies: update() changes a Guild before saving it.
+        return {"selected": None, "guilds": [replace(g) for g in _cached]}
     try:
         data = json.loads(REGISTRY.read_text(encoding="utf-8"))
         guilds = [Guild(**g) for g in data.get("guilds", [])]
@@ -73,6 +112,16 @@ def _load() -> dict:
 
 
 def _save(data: dict) -> None:
+    global _cached_at
+    if store.hosted():
+        keep = {g.id for g in data["guilds"]}
+        for row in store.list_guilds():
+            if row["id"] not in keep:
+                store.delete_guild(row["id"])
+        for g in data["guilds"]:
+            store.put_guild(asdict(g))
+        _cached_at = 0.0
+        return
     out = {"version": VERSION, "selected": data["selected"], "guilds": [asdict(g) for g in data["guilds"]]}
     tmp = REGISTRY.with_suffix(".tmp")
     tmp.write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -94,17 +143,24 @@ def _selected(data: dict) -> str:
 
 
 def current_id() -> str:
-    """The guild this process shows: RR_GUILD (dev scripts) or the dropdown's choice ("" = no guild tracked yet)."""
+    """The guild this request shows. RR_GUILD pins one (dev scripts). On a hosted deployment it is the visitor's
+    choice for this request, else the first guild; on the desktop app the dropdown's stored choice."""
     with _lock:
         data = _load()
     pinned = os.environ.get("RR_GUILD")
     if pinned and any(g.id == pinned for g in data["guilds"]):
         return pinned
+    if store.hosted():
+        ids = [g.id for g in data["guilds"]]
+        chosen = _request_guild.get()
+        return chosen if chosen in ids else (ids[0] if ids else "")
     return _selected(data)
 
 
 def selected_id() -> str:
-    """The dropdown's choice (what the running app shows), whatever RR_GUILD says."""
+    """The dropdown's choice for the current request (hosted: this visitor's; desktop: the stored one)."""
+    if store.hosted():
+        return _request_guild.get() or ""
     with _lock:
         return _selected(_load())
 
@@ -113,11 +169,18 @@ def current() -> Optional[Guild]:
     return get(current_id())
 
 
-def select(guild_id: str) -> None:
+def select(guild_id: str, session=None) -> None:
+    """Show this guild from now on. The desktop app: for the whole app (guilds.json). A hosted deployment: for
+    this visitor only, in their session, and for the rest of this request."""
     with _lock:
-        data = _load()
-        if not any(g.id == guild_id for g in data["guilds"]):
+        if not any(g.id == guild_id for g in _load()["guilds"]):
             raise ValueError(f"Unknown guild {guild_id}")
+        if store.hosted():
+            if session is not None:
+                session["guild"] = guild_id
+            _request_guild.set(guild_id)
+            return
+        data = _load()
         data["selected"] = guild_id
         _save(data)
 
@@ -141,13 +204,15 @@ def find(wcl_id: Optional[int] = None, name: str = "", server_slug: str = "", re
         if wcl_id and g.wcl_id == wcl_id:
             return g
         if (name and g.name.lower() == name.lower() and server_slug and g.server_slug == server_slug
-                and g.region == region):
+                and region and g.region == region):
             return g
     return None
 
 
 def add(name: str, server: str = "", server_slug: str = "", region: str = "", wcl_id: Optional[int] = None,
         zone_id: Optional[int] = None) -> Guild:
+    """A guild's id is a slug of its name (and server, when two share a name): it names its database, and on a
+    hosted deployment its schema (app/store.py)."""
     with _lock:
         data = _load()
         ids = {g.id for g in data["guilds"]}

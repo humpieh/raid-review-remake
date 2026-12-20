@@ -282,12 +282,12 @@ def blame_candidates(fight_id: int, db: Session = Depends(get_db)):
     debuff = next((t.carrier_debuff for t in WIPE_TRIGGERS.get(fight.boss_name, []) if t.carrier_debuff), 0)
     if debuff:
         try:
-            from app.config import DATA_DIR, settings
+            from app.config import settings
             from app.services import wcl_auth
             from app.services.wcl import WCLClient
-            from app.services.wcl_cache import WCLCache
+            from app.services.wcl_cache import for_session
             wcl = WCLClient(settings.wcl_client_id, settings.wcl_client_secret, user_token=wcl_auth.get_user_token(),
-                            cache=WCLCache(DATA_DIR / "wcl_cache.db"))
+                            cache=for_session(db))
             code = db.get(Report, fight.report_id).wcl_code
             held: dict[int, list] = {}
             for e in sorted(wcl.fetch_debuff_events(code, [fight.wcl_fight_id], [debuff]), key=lambda e: e["timestamp"]):

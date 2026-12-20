@@ -1,9 +1,15 @@
 """Getting a guild's database ready: migrations (creates it on first use), the tracked abilities, renames,
 and Improve analyses cut off by the last close. Run for every guild at startup and for a guild when it's added."""
+import functools
+from typing import Optional
+
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
 
-from app import guilds
+from app import guilds, store
 from app.config import PROJECT_DIR
 from app.database import session_for
 from app.models import TrackedAbility
@@ -108,14 +114,51 @@ def _seed_tracked_abilities(db) -> None:
 
 def migrate_db(guild_id: str) -> None:
     """Bring a guild's database up to the latest schema (creates it on first run)."""
+    if store.hosted():
+        _migrate_schema(guild_id)
+        return
     g = guilds.get(guild_id)
     if g.db_path:
         g.db_path.parent.mkdir(parents=True, exist_ok=True)
+    cfg = _config()
+    cfg.set_main_option("sqlalchemy.url", g.db_url)
+    command.upgrade(cfg, "head")
+
+
+def _config() -> Config:
     cfg = Config(str(PROJECT_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(PROJECT_DIR / "migrations"))
-    cfg.set_main_option("sqlalchemy.url", g.db_url)
     cfg.attributes["skip_logging_config"] = True   # keep the app's own logging setup
-    command.upgrade(cfg, "head")
+    return cfg
+
+
+@functools.cache
+def _head() -> Optional[str]:
+    return ScriptDirectory.from_config(_config()).get_current_head()
+
+
+def is_current(guild_id: str) -> bool:
+    """Hosted: is the guild's schema already at the latest migration? One query, so a starting server can
+    skip the rest (main.py). Always true on the desktop app, which migrates every guild at startup."""
+    if not store.hosted():
+        return True
+    schema = store.schema_for(guild_id)
+    try:
+        with store.session() as db:
+            version = db.execute(text(f'SELECT version_num FROM "{schema}"."alembic_version"')).scalar_one_or_none()
+    except ProgrammingError:      # no schema or no version table yet
+        return False
+    return version == _head()
+
+
+def _migrate_schema(guild_id: str) -> None:
+    """Create the guild's schema if needed and migrate it, one server at a time: a hosted deployment starts
+    server instances whenever it likes, and two of them must not migrate the same schema at once."""
+    with store.advisory_lock(f"migrate:{guild_id}"):
+        store.create_schema(guild_id)
+        cfg = _config()
+        cfg.attributes["guild_schema"] = store.schema_for(guild_id)   # migrations/env.py
+        command.upgrade(cfg, "head")
 
 
 def prepare_guild(guild_id: str) -> None:

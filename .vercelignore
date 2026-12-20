@@ -1,13 +1,19 @@
-.git
-.vercel
-.venv
-venv
-__pycache__
-*.pyc
-tests
-scripts
-packaging
-docs
-*.md
-.env
-web
+# An allowlist: a deployment carries the application and what its build needs, nothing else. A file left in
+# this folder by mistake (a pulled env file, a saved HTTP response holding a cookie) can't be uploaded.
+# `vercel deploy --dry` lists what would be uploaded and what was ignored.
+*
+!app
+!app/**
+!migrations
+!migrations/**
+
+# What the build and the application read at the root.
+!.python-version
+!alembic.ini
+!pyproject.toml
+!uv.lock
+!vercel.json
+
+# Bytecode and editor backups inside the application.
+**/__pycache__/
+**/*.pyc

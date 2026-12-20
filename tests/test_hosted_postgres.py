@@ -1,0 +1,148 @@
+"""The hosted storage on a real PostgreSQL.
+
+Skipped unless RAIDREVIEW_TEST_DATABASE_URL is set. Point it at a throwaway database, never at the live one:
+
+    RAIDREVIEW_TEST_DATABASE_URL=postgres://user:secret@host/db uv run pytest tests/test_hosted_postgres.py -v
+
+It touches only what it names itself (guilds "zz-test-*", their schemas, a token row and a file of the same
+name) and removes all of it again, along with anything an interrupted earlier run left behind.
+"""
+import os
+
+import pytest
+from sqlalchemy import text
+
+from app import database, guilds, store
+from app.db_setup import is_current, prepare_guild
+from app.models import Raider, TrackedAbility
+from app.services import wcl_auth
+from app.services.wcl_cache import for_session
+
+pytestmark = pytest.mark.skipif(not os.environ.get("RAIDREVIEW_TEST_DATABASE_URL"),
+                                reason="needs RAIDREVIEW_TEST_DATABASE_URL (a throwaway PostgreSQL)")
+
+PREFIX = "zz-test-"
+
+
+def _leftovers():
+    return [g.id for g in guilds.all_guilds() if g.id.startswith(PREFIX)]
+
+
+def _remove(guild_ids):
+    for guild_id in guild_ids:
+        store.drop_schema(guild_id)
+        guilds.remove(guild_id)
+    database._makers.clear()
+
+
+@pytest.fixture(scope="module")
+def hosted():
+    store.use_database(os.environ["RAIDREVIEW_TEST_DATABASE_URL"])
+    store.create_all()
+    _remove(_leftovers())
+    yield store
+    _remove(_leftovers())
+    store.use_database(None)
+
+
+def test_a_new_guild_gets_its_own_schema_migrated_to_the_latest_version(hosted):
+    alpha = guilds.add("ZZ Test Alpha", server="Testing", server_slug="testing", region="eu", wcl_id=990001)
+    beta = guilds.add("ZZ Test Beta", server="Testing", server_slug="testing", region="eu", wcl_id=990002)
+    assert [alpha.id, beta.id] == ["zz-test-alpha", "zz-test-beta"]
+    assert [g.id for g in guilds.all_guilds()][-2:] == [alpha.id, beta.id]   # stored, newest last
+    assert not is_current(alpha.id)
+    prepare_guild(alpha.id)
+    prepare_guild(beta.id)
+    assert is_current(alpha.id) and is_current(beta.id)
+    with store.session() as db:
+        schemas = [r[0] for r in db.execute(text("SELECT schema_name FROM information_schema.schemata"))]
+    assert {"guild_zz_test_alpha", "guild_zz_test_beta"} <= set(schemas)
+
+
+def test_one_guilds_rows_are_invisible_to_another(hosted):
+    schema = store.schema_for("zz-test-alpha")
+    with database.session_for("zz-test-alpha") as db:
+        # Every transaction of a guild's session stands inside the guild's schema, where a bare table name
+        # in raw SQL would mean its tables (a safety net: the app's queries name the schema themselves).
+        assert db.execute(text("SHOW search_path")).scalar().replace('"', "") == schema
+        db.commit()
+        assert db.execute(text("SHOW search_path")).scalar().replace('"', "") == schema
+        db.add(Raider(name="Alpha Raider"))
+        db.commit()
+        assert db.query(TrackedAbility).count() > 0       # prepare_guild seeds each guild's own list
+        assert store.guild_of(db.get_bind()) == "zz-test-alpha"
+    with database.session_for("zz-test-beta") as db:
+        assert db.query(Raider).count() == 0
+        assert db.query(TrackedAbility).count() > 0
+        assert store.guild_of(db.get_bind()) == "zz-test-beta"
+
+
+def test_cached_warcraft_logs_responses_are_kept_per_guild(hosted):
+    with database.session_for("zz-test-alpha") as db:
+        alpha = for_session(db)
+    with database.session_for("zz-test-beta") as db:
+        beta = for_session(db)
+    alpha.put("abc", "key", {"answer": 42})
+    assert alpha.get("key") == {"answer": 42}
+    assert beta.get("key") is None
+    alpha.sync_report("abc", 2)                         # the report changed: its responses go
+    assert alpha.get("key") is None
+    alpha.put("abc", "key", {"answer": 43})
+    alpha.sync_report("abc", 2)                         # unchanged since: kept
+    assert alpha.get("key") == {"answer": 43}
+
+
+def test_the_sign_in_token_and_data_files_are_stored(hosted, monkeypatch):
+    monkeypatch.setattr(wcl_auth, "TOKEN_KEY", "zz-test-token")   # never the real sign-in's row
+    wcl_auth._save({"access_token": "token", "refresh_token": None, "expires_in": None})
+    assert wcl_auth._read() == {"access_token": "token", "refresh_token": None, "expires_at": None}
+    assert wcl_auth.get_user_token() == "token"        # through the advisory lock
+    wcl_auth.sign_out()
+    assert wcl_auth._read() is None
+    store.write_file("zz-test.json", "{}")
+    body, age = store.read_file("zz-test.json")
+    assert body == "{}" and 0 <= age < 60
+    store.delete_file("zz-test.json")
+    assert store.read_file("zz-test.json") is None
+
+
+def test_the_advisory_lock_holds_across_connections_and_ends_with_its_block(hosted):
+    key = store.lock_key("zz-test-lock")
+
+    def somebody_else_can_take_it() -> bool:
+        with store.engine.connect() as other:
+            taken = other.execute(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": key}).scalar()
+            other.rollback()
+        return taken
+
+    with store.advisory_lock("zz-test-lock"):
+        assert somebody_else_can_take_it() is False
+    assert somebody_else_can_take_it() is True          # the block finished: its commit let go of the lock
+    with pytest.raises(RuntimeError):
+        with store.advisory_lock("zz-test-lock"):
+            raise RuntimeError("the work under the lock failed")
+    assert somebody_else_can_take_it() is True          # the block failed: its rollback did
+
+
+def test_migrating_leaves_nothing_behind_on_the_poolers_connections(hosted):
+    """A migration stands inside a guild's schema for its own transaction only. The hosted database is reached
+    through a pooler that hands its server connections on to every server of ours, so a search_path set for
+    the session would stay with the connection and hide the storage tables from the next one to get it."""
+    def fresh_search_path() -> str:
+        with store.migration_engine().connect() as c:  # a new connection, as another server would get one
+            return c.execute(text("SHOW search_path")).scalar()
+
+    before = fresh_search_path()
+    assert "guild_" not in before, before               # nothing from an earlier run is left behind
+    prepare_guild("zz-test-alpha")                      # up to date already: the run is what is under test
+    for _ in range(3):
+        assert fresh_search_path() == before
+    assert is_current("zz-test-alpha")
+
+
+def test_dropping_a_guilds_schema_removes_its_tables(hosted):
+    assert is_current("zz-test-beta")
+    store.drop_schema("zz-test-beta")
+    assert not is_current("zz-test-beta")
+    with database.session_for("zz-test-alpha") as db:  # the other guild is untouched
+        assert db.query(Raider).filter_by(name="Alpha Raider").count() == 1

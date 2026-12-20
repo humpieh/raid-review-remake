@@ -2,10 +2,11 @@
 
 - /api/system/tick: the every-minute trigger (cron-job.org). The live sync itself arrives in phase 3;
   today the route only reports that it ran.
-- /api/system/db-check: can the deployed app reach its PostgreSQL database?
+- /api/system/db-check: the deployed app's storage: can it reach its PostgreSQL database, do the storage
+  tables exist, and is every guild's schema at its latest migration?
 
-Both are guarded by a shared secret in the Authorization header, the way Vercel documents for scheduled
-routes. With no CRON_SECRET configured they answer 503, so a deployment nobody set up can't be called.
+Both need the CRON_SECRET bearer token, the way Vercel documents for scheduled routes. With no CRON_SECRET
+configured they answer 503, so a deployment nobody set up can't be called.
 """
 import os
 import re
@@ -15,8 +16,10 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import create_engine, text
-from sqlalchemy.pool import NullPool
+from sqlalchemy import text
+
+from app import guilds, store
+from app.db_setup import is_current
 
 router = APIRouter(prefix="/api/system")
 
@@ -42,21 +45,15 @@ def tick(request: Request):
 
 @router.get("/db-check")
 def db_check(request: Request):
-    url = os.environ.get("DATABASE_URL", "")
     if not _authorized(request):
         return JSONResponse({"detail": "Unauthorized"}, status_code=401)
-    if not url:
-        return JSONResponse({"detail": "DATABASE_URL is not configured"}, status_code=503)
+    if not store.hosted():
+        return JSONResponse({"detail": "No hosted database is configured (DATABASE_URL)."}, status_code=503)
     started = time.perf_counter()
     try:
-        # One connection for one query: no pool to keep alive in a serverless function.
-        engine = create_engine(url, poolclass=NullPool, connect_args={"connect_timeout": 10})
-        try:
-            with engine.connect() as connection:
-                server = connection.execute(text("SELECT version()")).scalar()
-                database = connection.execute(text("SELECT current_database()")).scalar()
-        finally:
-            engine.dispose()
+        with store.session() as db:
+            server = db.execute(text("SELECT version()")).scalar()
+            database = db.execute(text("SELECT current_database()")).scalar()
     except Exception as exc:  # report the kind of problem, never the credentials
         message = _SECRET_IN_URL.sub(r"\1••••@", str(exc))[:200]
         return JSONResponse({"detail": f"Database connection failed: {message}"}, status_code=502)
@@ -65,4 +62,10 @@ def db_check(request: Request):
         "database": database,
         "server": server.split(",")[0],
         "milliseconds": round((time.perf_counter() - started) * 1000),
+        # The hosted state: the storage tables, and whether every guild's schema is up to date.
+        "storage": {
+            "tables": sorted(t.name for t in store.metadata.tables.values()),
+            "guilds": [g.id for g in guilds.all_guilds()],
+            "guildsNeedingMigration": [g.id for g in guilds.all_guilds() if not is_current(g.id)],
+        },
     }
