@@ -147,6 +147,38 @@ def test_migrating_leaves_nothing_behind_on_the_poolers_connections(hosted):
     assert is_current("zz-test-alpha")
 
 
+def test_a_log_is_imported_into_a_guilds_schema_on_postgresql(hosted):
+    """The engine unchanged on PostgreSQL: the ingestion tests' recorded log, imported by the hosted queue
+    with the real ingest_report into the guild's schema (tests/test_ingestion.py has the same import on SQLite)."""
+    from unittest.mock import patch
+    from tests.test_ingestion import _make_wcl_mock
+    from app.models import Fight, Report
+    with patch("app.services.ingestion.WCLClient", return_value=_make_wcl_mock()):
+        queue = HostedImportQueue()                     # the real ingest_report
+        queue.enqueue("ABCDEFGH12345678", "Sample", guild="zz-test-alpha")
+        jobs = queue.run_for(60)
+    assert [(j["code"], j["status"], j["message"]) for j in jobs] == [("ABCDEFGH12345678", "done", "3 mythic pulls")]
+    assert not queue.active()
+    with database.session_for("zz-test-alpha") as db:
+        assert db.query(Report).count() == 1 and db.query(Fight).count() == 3
+        assert db.query(Raider).filter_by(name="Alpha Raider").count() == 1     # what was there is still there
+    with database.session_for("zz-test-beta") as db:
+        assert db.query(Report).count() == 0 and db.query(Fight).count() == 0    # the other guild's: untouched
+    # ... and the pages read it back. This visitor looks at that guild (app/main.py puts the choice in a
+    # context variable, so it is set here for the test's main thread, where the test client runs the app).
+    from fastapi.testclient import TestClient
+    from app.main import app
+    token = guilds.use_guild("zz-test-alpha")
+    try:
+        client = TestClient(app)
+        for path in ("/dashboard", "/dashboard/stats", "/tiers", "/bosses", "/mechanics", "/tools",
+                     "/guilds/renames", "/raiders/1"):
+            page = client.get(path)
+            assert page.status_code == 200, (path, page.text[:300])
+    finally:
+        guilds.forget_guild(token)
+
+
 def _taker_went_silent(job_id: int) -> None:
     """Make a running job look like its taker was cut off LEASE_S ago."""
     with store.session() as db:
@@ -169,6 +201,9 @@ def test_the_import_queue_keeps_its_jobs_in_the_database(hosted):
 
     server = HostedImportQueue(ingest=ingest, session_factory=lambda guild: MagicMock())   # the fake ingest
     other = HostedImportQueue(ingest=ingest, session_factory=lambda guild: MagicMock())     # another server
+    with store.session() as db:       # whatever an earlier test left in the queue (a finished import)
+        db.execute(delete(store.jobs_table))
+        db.commit()
     first = server.enqueue("abc", "ABC", guild="zz-test-alpha")
     assert first["status"] == "queued" and first["guild"] == "zz-test-alpha" and first["title"] == "ABC"
     assert server.enqueue("abc", "changed", guild="zz-test-alpha")["title"] == "ABC"      # waiting: left alone

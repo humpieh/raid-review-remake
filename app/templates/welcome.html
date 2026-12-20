@@ -11,7 +11,7 @@
 <main class="rr-welcome" data-ui="welcome">
   <div class="rr-card p-4">
     <h1 class="h4 mb-1">Welcome to Raid Review</h1>
-    <p class="text-muted small mb-4">Mythic raid reviews from Warcraft Logs, kept on this computer.</p>
+    <p class="text-muted small mb-4">Mythic raid reviews from Warcraft Logs, kept {{ 'on this site' if hosted else 'on this computer' }}.</p>
 
     {% if not has_credentials %}
     <form id="credentialsForm" data-ui="welcome-credentials">
@@ -39,6 +39,13 @@
     {% else %}
     <form id="welcomeForm" data-ui="welcome-add">
       <h2 class="h6">Step 2 of 2 · Add your guild</h2>
+      {% if signed_in %}
+      <p class="small mb-2" data-ui="welcome-signed-in"><span class="text-success">Signed in to Warcraft Logs:</span>
+        unlisted and private logs can be read.</p>
+      {% else %}
+      <p class="small mb-2" data-ui="welcome-sign-in">If your guild's logs are unlisted or private on Warcraft Logs,
+        <a href="/auth/wcl/login">sign in with Warcraft Logs</a> first (you come back here), then add the guild.</p>
+      {% endif %}
       <label class="form-label small fw-semibold" for="welcomeUrl">Paste one of your guild's Warcraft Logs reports</label>
       <input class="form-control" id="welcomeUrl" placeholder="https://www.warcraftlogs.com/reports/…" autocomplete="off" required>
       <div class="small text-muted mt-2">The guild (name, server, region) comes from the log, and all its logs in that

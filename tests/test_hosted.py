@@ -142,6 +142,17 @@ def test_deleting_a_guild_drops_its_tables(fake_store):
     assert fake_store.dropped == ["beta"] and [g.id for g in guilds.all_guilds()] == ["alpha"]
 
 
+def test_the_welcome_page_offers_the_sign_in_the_first_guild_needs(fake_store):
+    """A log that is unlisted or private on Warcraft Logs is read as the signed-in user. With no guild yet
+    there is no Ingest dropdown, so the welcome page has to offer the sign-in itself."""
+    client = TestClient(app)
+    page = client.get("/welcome")
+    assert page.status_code == 200 and "/auth/wcl/login" in page.text and "kept on this site" in page.text
+    fake_store.settings["wcl_user_token"] = {"access_token": "t", "refresh_token": None, "expires_at": None}
+    page = client.get("/welcome")
+    assert page.status_code == 200 and "/auth/wcl/login" not in page.text and "welcome-signed-in" in page.text
+
+
 def test_the_sign_in_token_is_kept_in_the_store_and_refreshed_there(fake_store, monkeypatch):
     wcl_auth._save({"access_token": "first", "refresh_token": "r1", "expires_in": 3600})
     assert fake_store.settings["wcl_user_token"]["access_token"] == "first"

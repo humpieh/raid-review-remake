@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from app import guilds, store
 from app.config import DATA_DIR, settings
+from app.services import wcl_auth
 from app.services.wcl_auth import TOKEN_URL
 from app.templating import templates
 from app.database import dispose, session_for
@@ -41,7 +42,10 @@ def welcome(request: Request):
     if guilds.all_guilds():
         return RedirectResponse(url="/dashboard", status_code=302)
     return templates.TemplateResponse(request, "welcome.html", {
-        "has_credentials": bool(settings.wcl_client_id and settings.wcl_client_secret), "port": settings.port})
+        "has_credentials": bool(settings.wcl_client_id and settings.wcl_client_secret), "port": settings.port,
+        # A log that is unlisted or private on Warcraft Logs can only be read as the signed-in user, so the
+        # first guild needs the sign-in offered here already (the Ingest dropdown comes with a guild).
+        "signed_in": bool(wcl_auth.get_user_token()), "hosted": store.hosted()})
 
 
 class CredentialsRequest(BaseModel):
