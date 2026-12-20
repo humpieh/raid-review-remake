@@ -9,6 +9,8 @@ schema:
     app_settings    small values by name: the Warcraft Logs sign-in token
     app_wcl_cache   Warcraft Logs responses, kept per guild, so no guild ever reads another's
     app_files       Raidbots' talent and bonus data
+    app_jobs        the import queue: the logs waiting to be imported and how each went
+                    (app/services/import_queue.py)
 
 Each guild's own tables live in a schema of their own (app/database.py, app/db_setup.py).
 
@@ -35,6 +37,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     DateTime,
+    Identity,
     Integer,
     LargeBinary,
     MetaData,
@@ -42,6 +45,7 @@ from sqlalchemy import (
     String,
     Table,
     Text,
+    UniqueConstraint,
     create_engine,
     delete,
     func,
@@ -119,6 +123,30 @@ files_table = Table(
     Column("name", String(100), primary_key=True),
     Column("body", Text, nullable=False),
     Column("fetched_at", DateTime(timezone=True), nullable=False),
+)
+
+# One job per guild and log. A job taken by a server is "running" from started_at until it reports back; a
+# serverless instance can be cut off before that, which is why the taker's right to the job runs out with
+# time (HostedImportQueue.LEASE_S) and attempts are counted.
+jobs_table = Table(
+    "app_jobs",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("guild_id", String(100), nullable=False),
+    Column("code", String(50), nullable=False),          # the Warcraft Logs report
+    Column("title", String(255), nullable=False, default=""),
+    Column("force", Boolean, nullable=False, default=False),
+    Column("update", Boolean, nullable=False, default=False),   # only the pulls added since it was imported
+    Column("live", Boolean, nullable=False, default=False),     # queued by live mode
+    Column("quiet_empty", Boolean, nullable=False, default=False),
+    Column("new_pulls", Integer, nullable=False, default=0),
+    Column("status", String(16), nullable=False, default="queued"),   # queued | running | done | failed
+    Column("message", Text, nullable=False, default=""),
+    Column("attempts", Integer, nullable=False, default=0),
+    Column("queued_at", DateTime(timezone=True), nullable=False),    # the queue's order: a job asked for
+    Column("started_at", DateTime(timezone=True)),                   # again goes last
+    Column("finished_at", DateTime(timezone=True)),
+    UniqueConstraint("guild_id", "code", name="app_jobs_one_per_guild_and_log"),
 )
 
 # The guild fields kept in app_guilds (Guild in app/guilds.py; db_file is a desktop-only detail).

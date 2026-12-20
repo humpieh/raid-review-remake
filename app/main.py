@@ -36,7 +36,9 @@ async def lifespan(app: FastAPI):
     else:
         for g in guilds.all_guilds():
             prepare_guild(g.id)
-    auto_importer.start()   # does nothing until switched on (Ingest dropdown, per guild)
+    if not store.hosted():
+        auto_importer.start()   # does nothing until switched on (Ingest dropdown, per guild); hosted: the
+        #                           minute trigger checks (app/routers/system.py)
     updates.start()         # installed app only: is there a newer release?
     yield
 

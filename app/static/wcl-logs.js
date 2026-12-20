@@ -16,7 +16,8 @@
   const importBtn = document.getElementById('wclImportSelected');
   const selectNewBtn = document.getElementById('wclSelectNew');
   const progress = document.getElementById('wclLogsProgress');
-  let pollTimer = null;
+  let pollTimer = null;      // the next poll, asked for when the last one answered
+  let polling = false;       // a poll's request is in flight
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -144,25 +145,33 @@
     updateImportButton();
   }
 
+  // One request at a time, the next asked for when this one answered: hosted, the request does the queue's
+  // work for a while and can take a minute (the desktop app's thread does the work and it answers at once).
   async function poll() {
+    if (polling) return;
+    polling = true;
+    pollTimer = null;
     try {
-      const data = await (await fetch('/wcl/import/status')).json();
+      const data = await (await fetch('/wcl/import/run', { method: 'POST' })).json();
       applyStatus(data.jobs);
       if (!data.active) {
-        stopPolling();
         if (data.jobs.length) {
           const fin = await (await fetch('/wcl/import/finish', { method: 'POST' })).json();
-          if (fin.reload) location.reload();   // summary flash + fresh data (not for a live check with nothing new)
-          else applyStatus([]);
+          if (fin.reload) { location.reload(); return; }   // summary flash + fresh data (not for a live check with nothing new)
+          applyStatus([]);
         }
+        return;
       }
     } catch (err) {
-      /* app restarting or busy — try again next tick */
+      /* app restarting, busy or the request was cut off — ask again */
+    } finally {
+      polling = false;
     }
+    pollTimer = setTimeout(poll, 1000);
   }
 
-  function startPolling() { if (!pollTimer) pollTimer = setInterval(poll, 1000); }
-  function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
+  function startPolling() { if (!pollTimer && !polling) pollTimer = setTimeout(poll, 0); }
+  function stopPolling() { clearTimeout(pollTimer); pollTimer = null; }
 
   // --- Auto-import switch (shown when signed in) ---
   const autoRow = document.getElementById('wclAutoRow');
@@ -239,7 +248,7 @@
   let ticks = 0;
   setInterval(() => {
     if (++ticks % 6 === 0) loadLive();
-    if (pollTimer || (!liveOn && ticks % 6)) return;
+    if (polling || pollTimer || (!liveOn && ticks % 6)) return;
     poll().then(() => { if (progress.querySelector('.spinner-border')) startPolling(); });
   }, 5000);
   loadLive();

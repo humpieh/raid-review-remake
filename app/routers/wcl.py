@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app import guilds
+from app import guilds, store
 from app.database import get_db
 from app.dependencies import flash
 from app.models import Report
@@ -133,7 +133,9 @@ def wcl_auto_import_toggle(body: AutoImportRequest):
     from app.services.auto_import import auto_importer, set_enabled
     gid = guilds.current_id()
     set_enabled(gid, body.enabled)
-    if body.enabled:
+    if body.enabled and store.hosted():
+        auto_importer.check_due(gid)   # no thread to wake there: check now, then the minute trigger checks
+    elif body.enabled:
         auto_importer.check_now()   # don't wait 10 minutes for the first check
     return auto_importer.status(gid)
 
@@ -156,6 +158,20 @@ def wcl_live_toggle(body: AutoImportRequest):
 @router.get("/wcl/import/status")
 def wcl_import_status():
     return {"active": import_queue.active(), "jobs": import_queue.jobs()}
+
+
+# Hosted: how long one request of the page that waits for imports works on the queue before it answers (the
+# page asks again at once). A job once started is finished in that request, so a request can last longer.
+RUN_SECONDS = 100
+
+
+@router.post("/wcl/import/run")
+def wcl_import_run():
+    """Asked by the page that waits for its imports (app/static/wcl-logs.js) where it used to ask for the
+    status. Hosted, the request does the queue's work for a while and then answers as the status does; the
+    desktop app's thread does the work and this only reports (app/services/import_queue.py)."""
+    jobs = import_queue.run_for(RUN_SECONDS)
+    return {"active": any(j["status"] in ("queued", "running") for j in jobs), "jobs": jobs}
 
 
 @router.post("/wcl/import/finish")

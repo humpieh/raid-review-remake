@@ -1,7 +1,8 @@
 """Phase 0 spike: the addresses the outside world calls.
 
-- /api/system/tick: the every-minute trigger (cron-job.org). The live sync itself arrives in phase 3;
-  today the route only reports that it ran.
+- /api/system/tick: the every-minute trigger (cron-job.org). A hosted deployment has no threads of its own,
+  so the trigger does their work: queued imports advance for a short while, and auto-import checks the
+  guilds whose turn it is (_hosted_work). The live sync itself arrives in phase 3.
 - /api/system/db-check: the deployed app's storage: can it reach its PostgreSQL database, do the storage
   tables exist, and is every guild's schema at its latest migration?
 
@@ -13,6 +14,7 @@ import re
 import secrets
 import time
 from datetime import datetime, timezone
+from typing import Optional
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -20,6 +22,8 @@ from sqlalchemy import text
 
 from app import guilds, store
 from app.db_setup import is_current
+from app.services.auto_import import auto_importer
+from app.services.import_queue import import_queue
 
 router = APIRouter(prefix="/api/system")
 
@@ -34,13 +38,35 @@ def _authorized(request: Request) -> bool:
     return bool(expected and given and secrets.compare_digest(given, f"Bearer {expected}"))
 
 
+# Hosted: how long the trigger's request works on the import queue. Short, as the trigger's caller waits for
+# the answer; the next minute goes on where this one stopped.
+TICK_WORK_S = 20
+
+
 @router.api_route("/tick", methods=["GET", "POST"])
 def tick(request: Request):
     if not os.environ.get("CRON_SECRET"):
         return JSONResponse({"detail": "CRON_SECRET is not configured"}, status_code=503)
     if not _authorized(request):
         return JSONResponse({"detail": "Unauthorized"}, status_code=401)
-    return {"ok": True, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    return {"ok": True, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "hosted": _hosted_work()}
+
+
+def _hosted_work() -> Optional[dict]:
+    """What a hosted deployment's trigger does in its minute (app/store.py): the desktop app's threads' work,
+    which no server instance can keep doing between requests. Queued imports advance for a short while (a page
+    waiting for its imports does the same, app/routers/wcl.py), then auto-import checks the guilds whose turn
+    it is. Nothing to do on the desktop app: None."""
+    if not store.hosted():
+        return None
+    jobs = import_queue.run_for(TICK_WORK_S)
+    checked = [g.id for g in guilds.all_guilds() if auto_importer.check_due(g.id)]
+    return {
+        "queue": {state: sum(job["status"] == status for job in jobs)
+                  for state, status in (("waiting", "queued"), ("running", "running"),
+                                        ("done", "done"), ("failed", "failed"))},
+        "autoImportChecked": checked,
+    }
 
 
 @router.get("/db-check")

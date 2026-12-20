@@ -8,14 +8,18 @@ It touches only what it names itself (guilds "zz-test-*", their schemas, a token
 name) and removes all of it again, along with anything an interrupted earlier run left behind.
 """
 import os
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import delete, text, update
 
 from app import database, guilds, store
 from app.db_setup import is_current, prepare_guild
 from app.models import Raider, TrackedAbility
 from app.services import wcl_auth
+from app.services.import_queue import HostedImportQueue
 from app.services.wcl_cache import for_session
 
 pytestmark = pytest.mark.skipif(not os.environ.get("RAIDREVIEW_TEST_DATABASE_URL"),
@@ -32,6 +36,9 @@ def _remove(guild_ids):
     for guild_id in guild_ids:
         store.drop_schema(guild_id)
         guilds.remove(guild_id)
+    with store.session() as db:       # their queued imports, if a run was interrupted
+        db.execute(delete(store.jobs_table).where(store.jobs_table.c.guild_id.startswith(PREFIX)))
+        db.commit()
     database._makers.clear()
 
 
@@ -138,6 +145,71 @@ def test_migrating_leaves_nothing_behind_on_the_poolers_connections(hosted):
     for _ in range(3):
         assert fresh_search_path() == before
     assert is_current("zz-test-alpha")
+
+
+def _taker_went_silent(job_id: int) -> None:
+    """Make a running job look like its taker was cut off LEASE_S ago."""
+    with store.session() as db:
+        db.execute(update(store.jobs_table).where(store.jobs_table.c.id == job_id)
+                   .values(started_at=datetime.now(timezone.utc)
+                           - timedelta(seconds=HostedImportQueue.LEASE_S + 60)))
+        db.commit()
+
+
+def test_the_import_queue_keeps_its_jobs_in_the_database(hosted):
+    """The hosted queue: its jobs are rows every server sees; one job runs at a time on all servers together;
+    a job a server was cut off on is taken up again, up to a number of attempts."""
+    ran = []
+
+    def ingest(code, db, force=False, update=False):
+        ran.append(code)
+        if code == "bad":
+            raise RuntimeError("No mythic boss fights in that log")
+        return SimpleNamespace(title=f"Raid {code}", fights=[1, 2, 3])
+
+    server = HostedImportQueue(ingest=ingest, session_factory=lambda guild: MagicMock())   # the fake ingest
+    other = HostedImportQueue(ingest=ingest, session_factory=lambda guild: MagicMock())     # another server
+    first = server.enqueue("abc", "ABC", guild="zz-test-alpha")
+    assert first["status"] == "queued" and first["guild"] == "zz-test-alpha" and first["title"] == "ABC"
+    assert server.enqueue("abc", "changed", guild="zz-test-alpha")["title"] == "ABC"      # waiting: left alone
+    assert other.enqueue("abc", "the other guild's job", guild="zz-test-beta")["title"] == "the other guild's job"
+    assert server.active() and other.active("zz-test-beta") and not server.active("zz-test-gamma")
+    assert [j["guild"] for j in other.jobs()] == ["zz-test-alpha", "zz-test-beta"]   # one queue, order kept
+
+    taken = server._take()                       # one job at a time on all servers together
+    assert taken["code"] == "abc" and taken["guild_id"] == "zz-test-alpha" and taken["attempts"] == 1
+    assert other._take() is None
+    server._do(taken)
+    assert ran == ["abc"]
+    assert server.jobs()[0] == {"code": "abc", "title": "Raid abc", "status": "done", "message": "3 mythic pulls",
+                                "update": False, "live": False, "new_pulls": 3, "guild": "zz-test-alpha",
+                                "quiet_empty": False}
+    assert server.enqueue("abc", "once more", guild="zz-test-alpha")["title"] == "once more"   # finished: replaced
+    server.enqueue("bad", guild="zz-test-alpha")
+    jobs = server.run_for(5)                     # anyone's request continues the queue
+    assert ran == ["abc", "abc", "abc", "bad"]
+    assert [(j["guild"], j["status"]) for j in jobs] == [
+        ("zz-test-beta", "done"), ("zz-test-alpha", "done"), ("zz-test-alpha", "failed")]
+    assert jobs[2]["message"] == "No mythic boss fights in that log" and not server.active()
+
+    server.enqueue("stuck", guild="zz-test-alpha")
+    server.enqueue("after", guild="zz-test-alpha")
+    for attempt in range(1, server.MAX_ATTEMPTS + 1):
+        stuck = server._take()                   # taken, then its server is cut off every time
+        assert stuck["code"] == "stuck" and stuck["attempts"] == attempt
+        if attempt == 1:
+            assert other._take() is None         # as long as its lease lasts, it is that server's
+        _taker_went_silent(stuck["id"])
+    taken = server._take()                       # past the attempts: it fails, and the next job is taken
+    assert taken["code"] == "after" and taken["attempts"] == 1
+    stuck_job = next(j for j in other.jobs() if j["code"] == "stuck")
+    assert stuck_job["status"] == "failed" and f"{server.MAX_ATTEMPTS} times" in stuck_job["message"]
+    server._do(taken)
+    assert ran[-1] == "after"
+
+    finished = other.clear_finished()            # any server's page collects them
+    assert sorted(j["code"] for j in finished) == ["abc", "abc", "after", "bad", "stuck"]
+    assert server.jobs() == [] and not other.active()
 
 
 def test_dropping_a_guilds_schema_removes_its_tables(hosted):

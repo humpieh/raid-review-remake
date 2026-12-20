@@ -90,3 +90,19 @@ def test_clear_finished_returns_and_removes_only_finished():
     _wait_idle(queue)
     assert [j["code"] for j in queue.clear_finished()] == ["A"]
     assert queue.jobs() == []
+
+
+def test_a_request_never_does_the_work_on_the_desktop_app():
+    """The hosted queue's run_for does the queue's work in the request that asks (HostedImportQueue). Here the
+    thread does it: run_for only reports, however long it is given."""
+    seen = []
+
+    def ingest(code, db, force=False):
+        seen.append(threading.current_thread().name)
+        return SimpleNamespace(title=code, fights=[1])
+
+    queue = ImportQueue(ingest=ingest, session_factory=lambda guild: MagicMock())
+    queue.enqueue("A", guild="g")
+    jobs = queue.run_for(30)
+    assert "MainThread" not in seen and [j["code"] for j in jobs] == ["A"]
+    assert all(j["guild"] == "g" for j in queue.jobs("g")) and queue.jobs("other") == []

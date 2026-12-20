@@ -6,6 +6,7 @@ exercised by tests/test_hosted_postgres.py when RAIDREVIEW_TEST_DATABASE_URL is 
 """
 import contextlib
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app import database, guilds, store
 from app.main import app
+from app.routers import system, wcl as wcl_router
 from app.services import wcl_auth
 from app.services.wcl_cache import WCLCache, for_session
 
@@ -194,10 +196,76 @@ def test_the_health_check_reports_the_storage(fake_store, monkeypatch):
     body = report.json()
     assert body["ok"] is True and body["server"] == "PostgreSQL 17.4" and body["database"] == "neondb"
     assert body["storage"] == {
-        "tables": ["app_files", "app_guilds", "app_settings", "app_wcl_cache", "app_wcl_reports"],
+        "tables": ["app_files", "app_guilds", "app_jobs", "app_settings", "app_wcl_cache", "app_wcl_reports"],
         "guilds": [],
         "guildsNeedingMigration": [],
     }
+
+
+def _job(code="abc", status="queued", **more):
+    return {"code": code, "title": code.upper(), "status": status, "message": "", "update": False, "live": False,
+            "new_pulls": 0, "guild": "alpha", "quiet_empty": False, **more}
+
+
+def test_the_page_waiting_for_imports_has_its_request_do_the_work(fake_store, monkeypatch):
+    """Hosted, imports happen inside requests (app/services/import_queue.py): the page asks /wcl/import/run,
+    which works on the queue and answers like the status; the status itself only reads."""
+    calls = []
+    _JOBS = [_job()]
+
+    class Queue:
+        def run_for(self, seconds):
+            calls.append(seconds)
+            return self.jobs()
+
+        def jobs(self, guild=None):
+            return [j for j in _JOBS if guild is None or j["guild"] == guild]
+
+        def active(self, guild=None):
+            return any(j["status"] in ("queued", "running") for j in self.jobs(guild))
+
+    guilds.add("Alpha")
+    token = guilds.use_guild("alpha")
+    try:
+        monkeypatch.setattr(wcl_router, "import_queue", Queue())
+        client = TestClient(app)
+        assert client.get("/wcl/import/status").json() == {"active": True, "jobs": _JOBS}
+        assert calls == []                                               # the status never works
+        answer = client.post("/wcl/import/run").json()
+        assert calls == [wcl_router.RUN_SECONDS] and answer == {"active": True, "jobs": _JOBS}
+        _JOBS[0]["status"] = "done"
+        assert client.post("/wcl/import/run").json() == {"active": False, "jobs": _JOBS}
+    finally:
+        guilds.forget_guild(token)
+
+
+def test_the_minute_trigger_does_the_hosted_work(fake_store, monkeypatch):
+    """A hosted deployment has no threads: the trigger advances the import queue for a short while and checks
+    the guilds whose auto-import turn it is (app/routers/system.py)."""
+    monkeypatch.setenv("CRON_SECRET", "test-secret")
+    guilds.add("Alpha")
+    guilds.add("Beta")
+    calls = []
+    jobs = [_job("a", "queued"), _job("b", "running"), _job("c", "done"), _job("d", "failed")]
+    queue = SimpleNamespace(run_for=lambda seconds: calls.append(("work", seconds)) or jobs)
+    importer = SimpleNamespace(check_due=lambda g: calls.append(("check", g)) or g == "beta")
+    monkeypatch.setattr(system, "import_queue", queue)
+    monkeypatch.setattr(system, "auto_importer", importer)
+    answer = TestClient(app).get("/api/system/tick", headers={"Authorization": "Bearer test-secret"}).json()
+    assert answer["ok"] is True
+    assert answer["hosted"] == {"queue": {"waiting": 1, "running": 1, "done": 1, "failed": 1},
+                                "autoImportChecked": ["beta"]}
+    assert calls == [("work", system.TICK_WORK_S), ("check", "alpha"), ("check", "beta")]
+
+
+def test_the_minute_trigger_leaves_the_desktop_app_to_its_threads(monkeypatch):
+    monkeypatch.setenv("CRON_SECRET", "test-secret")
+    def never(*args):
+        raise AssertionError("a request did work on the desktop app")
+    monkeypatch.setattr(system, "import_queue", SimpleNamespace(run_for=never))
+    monkeypatch.setattr(system, "auto_importer", SimpleNamespace(check_due=never))
+    answer = TestClient(app).get("/api/system/tick", headers={"Authorization": "Bearer test-secret"}).json()
+    assert answer["ok"] is True and answer["hosted"] is None
 
 
 def _session_for(guild_id: str) -> Session:

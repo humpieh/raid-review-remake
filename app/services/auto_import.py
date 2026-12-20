@@ -1,17 +1,20 @@
 """Auto-import: periodically queue tracked guilds' new Warcraft Logs reports.
 
-Runs in a background thread while the app is open. A report qualifies once it has
-ended more than FINISHED_AFTER_MS ago (so a log still being recorded during raid
-isn't imported half-way) and isn't imported or queued yet. Each guild has its own
-on/off switch (guilds.json, app/guilds.py), off for a newly added guild.
+Desktop app: a background thread checks while the app is open. Hosted (app/store.py): a serverless instance
+has no thread that lasts, so the minute trigger checks the guilds whose turn it is (app/routers/system.py).
+
+Either way a report qualifies once it has ended more than FINISHED_AFTER_MS ago (so a log still being
+recorded during raid isn't imported half-way) and isn't imported or queued yet. Each guild has its own on/off
+switch (the guild's record, app/guilds.py), off for a newly added guild. When a guild was last checked is
+kept in memory on the desktop app and in the storage when hosted, where the next server must see it.
 """
 import logging
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from app import guilds
+from app import guilds, store
 from app.database import session_for
 from app.models import Report
 from app.services import wcl_auth
@@ -22,6 +25,7 @@ logger = logging.getLogger(__name__)
 CHECK_EVERY_S = 10 * 60
 FIRST_CHECK_AFTER_S = 30
 FINISHED_AFTER_MS = 30 * 60 * 1000
+_STATUS_KEY = "auto_import:{}"      # hosted: each guild's last check, among the storage's settings
 
 
 def is_enabled(guild_id: str) -> bool:
@@ -35,7 +39,7 @@ def set_enabled(guild_id: str, on: bool) -> None:
 
 class AutoImporter:
     def __init__(self):
-        self.last_check: dict[str, datetime] = {}      # per guild
+        self.last_check: dict[str, datetime] = {}      # per guild (the desktop app; hosted keeps it in the storage)
         self.last_queued: dict[str, list[str]] = {}
         self.last_error: dict[str, Optional[str]] = {}
         self._wake = threading.Event()
@@ -54,12 +58,49 @@ class AutoImporter:
         while True:
             self._wake.clear()
             for g in guilds.all_guilds():
-                try:
-                    self.check(g.id)
-                except Exception as exc:   # never let the loop die
-                    logger.exception("Auto-import check for %s failed", g.id)
-                    self.last_error[g.id] = str(exc)
+                self.check_due(g.id)
             self._wake.wait(CHECK_EVERY_S)
+
+    def _last_check(self, guild_id: str) -> dict:
+        """What is known of the guild's last check: when, what it queued, what went wrong."""
+        if store.hosted():
+            saved = store.get_setting(_STATUS_KEY.format(guild_id))
+            return saved if isinstance(saved, dict) else {}
+        last = self.last_check.get(guild_id)
+        return {"last_check": last.isoformat(timespec="seconds") if last else None,
+                "last_queued": self.last_queued.get(guild_id, []),
+                "last_error": self.last_error.get(guild_id)}
+
+    def _record(self, guild_id: str, queued: list[str], error: Optional[str] = None) -> None:
+        last = datetime.now(timezone.utc)
+        if store.hosted():
+            store.put_setting(_STATUS_KEY.format(guild_id),
+                              {"last_check": last.isoformat(timespec="seconds"), "last_queued": queued,
+                               "last_error": error})
+            return
+        self.last_check[guild_id] = last
+        self.last_queued[guild_id] = queued
+        self.last_error[guild_id] = error
+
+    def due(self, guild_id: str) -> bool:
+        """Auto-import is on for the guild and its last check is CHECK_EVERY_S ago (or it never had one)."""
+        if not is_enabled(guild_id):
+            return False
+        last = self._last_check(guild_id)["last_check"]
+        return (not last or datetime.now(timezone.utc) - datetime.fromisoformat(last)
+                >= timedelta(seconds=CHECK_EVERY_S))
+
+    def check_due(self, guild_id: str) -> bool:
+        """Check the guild if it is due: the thread's and the minute trigger's step for one guild. A failing
+        check is recorded, never raised, so that it can't stop the other guilds'. True when it was checked."""
+        if not self.due(guild_id):
+            return False
+        try:
+            self.check(guild_id)
+        except Exception as exc:
+            logger.exception("Auto-import check for %s failed", guild_id)
+            self._record(guild_id, self._last_check(guild_id)["last_queued"], str(exc))
+        return True
 
     def check(self, guild_id: str, now_ms: Optional[int] = None) -> list[str]:
         """Queue every finished, not-yet-imported report of this guild. Returns the codes queued."""
@@ -82,20 +123,13 @@ class AutoImporter:
                 continue   # still being logged (or just finished)
             import_queue.enqueue(r["code"], r.get("title") or r["code"], guild=guild_id)
             queued.append(r["code"])
-        self.last_check[guild_id], self.last_queued[guild_id] = datetime.now(), queued
-        self.last_error[guild_id] = None
+        self._record(guild_id, queued)
         if queued:
             logger.info("Auto-import (%s) queued %s", guild_id, queued)
         return queued
 
     def status(self, guild_id: str) -> dict:
-        last = self.last_check.get(guild_id)
-        return {
-            "enabled": is_enabled(guild_id),
-            "last_check": last.isoformat(timespec="seconds") if last else None,
-            "last_queued": self.last_queued.get(guild_id, []),
-            "last_error": self.last_error.get(guild_id),
-        }
+        return {"enabled": is_enabled(guild_id), **self._last_check(guild_id)}
 
 
 auto_importer = AutoImporter()
