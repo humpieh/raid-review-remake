@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from app.mechanics import HIT_MERGE_MS, Mechanic, count_hits
+from app.mechanics import Mechanic, count_hits
 from app.models import Death, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier
 from app.routers.mechanics import _mechanic_rows
 from app.services.ingestion import run_ingestion
@@ -47,13 +47,15 @@ def test_collisions_need_two_players_at_once():
     assert collisions(events, {SPLASH}) == [(5_000, {1, 2}), (60_000, {4, 5, 6})]
 
 
-def test_count_hits_merges_ticks():
+def test_every_hit_counts_and_only_the_same_instant_is_one_hit():
     assert count_hits([]) == 0
     assert count_hits([1000]) == 1
-    # ticks every 500ms while standing in it -> one hit, however long
-    assert count_hits(list(range(0, 10_000, 500))) == 1
-    # separate hits further apart than the merge window
-    assert count_hits([0, HIT_MERGE_MS, 2 * HIT_MERGE_MS + 1]) == 3
+    # A ground effect ticking every 100-300 ms: every tick is a hit, however long they stand in it on purpose
+    # (until 2026-12-20, hits under 3 s apart counted once).
+    assert count_hits(list(range(0, 10_000, 100))) == 100
+    assert count_hits([0, 300, 600, 2_500, 2_700]) == 5
+    # The same instant written down twice (a tick's damage and its debuff refresh) is one hit
+    assert count_hits([1000, 1000, 1000, 4000]) == 2
 
 
 @patch("app.mechanics.BOSS_MECHANICS", TEST_MECHANICS)            # used by mechanic_for
@@ -109,7 +111,7 @@ def test_page_rows_count_hits_apply_cutoff_and_include_zero_players(db):
                 for o, t in ((1, 9_000), (2, 10_000))])
     ev = lambda f, r, m, t: MechanicEvent(fight_id=f.id, raider_id=r.id, mechanic=m, ability_id=1, time_ms=t)
     db.add_all([
-        ev(f1, alice, "slam", 1000), ev(f1, alice, "slam", 1500),   # ticks -> 1 hit
+        ev(f1, alice, "slam", 1000), ev(f1, alice, "slam", 1500),   # two ticks 500 ms apart: two hits
         ev(f1, alice, "slam", 9000),                                # separate hit
         ev(f2, alice, "slam", 9500),                                # pull 2, before cutoff
         ev(f2, alice, "slam", 20_000),                              # after 2nd death -> ignored
@@ -123,7 +125,7 @@ def test_page_rows_count_hits_apply_cutoff_and_include_zero_players(db):
 
     table = {r["raider"].name: (r["pulls"], r["counts"], r["total"]) for r in rows}
     assert table == {
-        "Alice": (2, {"slam": 3, "mark": 0, "burst-ticks": 0}, 3),
+        "Alice": (2, {"slam": 4, "mark": 0, "burst-ticks": 0}, 4),
         "Bob": (2, {"slam": 0, "mark": 1, "burst-ticks": 0}, 1),
         "Carl": (2, {"slam": 0, "mark": 0, "burst-ticks": 0}, 0),      # zero hits still listed
     }                                                                  # hidden raider excluded
@@ -147,8 +149,8 @@ def test_raider_mechanics_tab_lists_hits(db):
     db.flush()
     ev = lambda r, m, t, amt: MechanicEvent(fight_id=fight.id, raider_id=r.id, mechanic=m, ability_id=111, time_ms=t, amount=amt)
     db.add_all([
-        ev(dps, "slam", 165_000, 1000), ev(dps, "slam", 165_500, 500),   # one hit at 1:05, 2 ticks
-        ev(dps, "slam", 200_000, 700),                                   # second hit at 1:40
+        ev(dps, "slam", 165_000, 1000), ev(dps, "slam", 170_000, 500),   # a hit at 1:05, one at 1:50
+        ev(dps, "slam", 200_000, 700),                                   # third hit at 1:40
         ev(tank, "slam", 165_000, 1000),                                 # tank: excluded role
     ])
     db.commit()
@@ -164,9 +166,10 @@ def test_raider_mechanics_tab_lists_hits(db):
 
     import re
     pane = re.search(r'id="mechanicsTab".*?<!-- Tool Usage -->', dps_html, re.S).group(0)
-    assert re.findall(r'font-monospace small">([\d:]+)<', pane) == ["1:05", "1:40"]
-    assert re.findall(r'mech-count">(\d+)<', pane) == ["2"]   # summary row: total hits for "Slam"
-    assert ">1.5K<" in pane and ">700<" in pane          # damage summed per hit
+    assert re.findall(r'font-monospace small">([\d:]+)<', pane) == ["1:05", "1:10", "1:40"]
+    assert re.findall(r'mech-count">(\d+)<', pane) == ["3"]   # summary row: total hits for "Slam"
+    assert ">1.0K<" in pane and ">500<" in pane and ">700<" in pane   # damage per hit
+    assert "Ticks" not in pane and "within 3 s" not in pane   # every hit counts now: no merged-ticks column
     assert "#fight=7&amp;start=160000&amp;end=170000" in pane
     assert "No tracked boss mechanics hit Tanky" in tank_html
 
@@ -186,13 +189,13 @@ def test_rows_include_per_pull_rate_and_avoidable_damage(db):
     db.add_all([Death(fight_id=f1.id, raider_id=p.id, report_code=rep.wcl_code, death_order=o, time_ms=t)
                 for o, t in ((1, 50_000), (2, 60_000))])
     ev = lambda f, t, amt: MechanicEvent(fight_id=f.id, raider_id=p.id, mechanic="slam", ability_id=111, time_ms=t, amount=amt)
-    db.add_all([ev(f1, 1_000, 300), ev(f1, 1_500, 200),   # one hit, 500 damage
+    db.add_all([ev(f1, 1_000, 300), ev(f1, 1_500, 200),   # two hits 500 ms apart, 500 damage together
                 ev(f1, 70_000, 9_999),                    # after the 2nd death: ignored
-                ev(f2, 5_000, 1_000)])                    # second hit
+                ev(f2, 5_000, 1_000)])                    # third hit
     db.commit()
     with patch("app.routers.mechanics.BOSS_MECHANICS", {"Gnarlroot": [Mechanic("slam", "Slam", "", (("damage", 111),))]}):
         (row,) = _mechanic_rows(db, tier.id, "Gnarlroot")
-    assert (row["total"], row["per_pull"], row["damage"], row["damage_per_pull"]) == (2, 1.0, 1_500, 750.0)
+    assert (row["total"], row["per_pull"], row["damage"], row["damage_per_pull"]) == (3, 1.5, 1_500, 750.0)
 
 
 def test_role_is_judged_per_pull(db):
@@ -377,7 +380,9 @@ def test_a_hit_in_two_columns_counts_once_in_the_total(db):
 
     with patch("app.routers.mechanics.BOSS_MECHANICS", mechs), patch("app.mechanics.BOSS_MECHANICS", mechs):
         rows = {r["raider"].name: r for r in _mechanic_rows(db, tier.id, "Gnarlroot")}
-    assert {n: r["counts"] for n, r in rows.items()} == {"Alice": {"waves": 2, "egg": 1}, "Bob": {"waves": 1, "egg": 0}}
+    # Two wave hits a second apart are two hits since 2026-12-20 (they merged into one before); each is the
+    # same mistake as the egg hit, so the total and the damage still count that mistake once.
+    assert {n: r["counts"] for n, r in rows.items()} == {"Alice": {"waves": 3, "egg": 1}, "Bob": {"waves": 1, "egg": 0}}
     assert {n: r["total"] for n, r in rows.items()} == {"Alice": 2, "Bob": 1}
     assert {n: r["damage"] for n, r in rows.items()} == {"Alice": 300, "Bob": 100}   # the egg's 100 not twice
 

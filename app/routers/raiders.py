@@ -247,8 +247,13 @@ def raider_view(
             other_evs = groups.get((fight_id, other.key), []) if other else []
             others = ([e for e in other_evs if e.ability_id == mechanic.same_as[1]]
                       if other and judged(other, fight_id, other_evs) else [])
+            copied: set[int] = set()   # the other column's events already left out through an earlier hit
             for hit in hit_clusters([(e.time_ms, e) for e in evs]):
                 copies = [e for e in others if same_mistake([t for t, _ in hit], [e.time_ms])]
+                # Each of the other column's events is one copy: its damage is left out once, however many
+                # of these hits are the same mistake as it.
+                fresh = [e for e in copies if id(e) not in copied]
+                copied.update(id(e) for e in fresh)
                 start_ms = hit[0][0]
                 amounts = [e.amount for _, e in hit if e.amount is not None]
                 offset = max(0, (start_ms - (f.start_time_ms or 0)) // 1000)
@@ -261,14 +266,13 @@ def raider_view(
                     "note": mechanic.note,
                     "ability_id": hit[0][1].ability_id,
                     "at": f"{offset // 60}:{offset % 60:02d}",
-                    "ticks": len(hit),
                     "damage": sum(amounts) if amounts else None,
-                    # Several events can merge into one hit: show "collided with ..." first.
+                    # One hit can be several records at the same instant: show "collided with ..." first.
                     "detail": next((e.detail for _, e in hit if e.detail and e.detail.startswith("collided")),
                                    next((e.detail for _, e in hit if e.detail), None)),
                     "link": _deep_link(rp.wcl_code, f.wcl_fight_id, start_ms),
                     # Also in the other column: totals skip the hit and its copy's damage there.
-                    "twice": bool(copies), "copy_damage": sum(e.amount or 0 for e in copies),
+                    "twice": bool(copies), "copy_damage": sum(e.amount or 0 for e in fresh),
                     "_sort": (str(rp.report_date or ""), f.start_time_ms or 0, start_ms),
                 })
 

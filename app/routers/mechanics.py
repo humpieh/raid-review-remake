@@ -85,11 +85,16 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
         if not other or not judged(raider_id, m, fight_id) or not judged(raider_id, other, fight_id):
             continue
         others = by_ability.get((raider_id, other.key, m.same_as[1], fight_id), [])
+        copied: set = set()     # the other column's events already left out through an earlier hit
         for hit in hit_clusters(evs):
-            copies = [(s, a) for s, a in others if same_mistake([t for t, _ in hit], [s])]
-            if copies:
+            matching = [(s, a) for s, a in others if same_mistake([t for t, _ in hit], [s])]
+            if matching:
                 twice[raider_id] = twice.get(raider_id, 0) + 1
-                twice_damage[raider_id] = twice_damage.get(raider_id, 0) + sum(a for _, a in copies)
+                # Each of the other column's events is one copy: it is left out once, however many of these
+                # hits are the same mistake as it.
+                fresh = [pair for pair in matching if pair not in copied]
+                copied.update(fresh)
+                twice_damage[raider_id] = twice_damage.get(raider_id, 0) + sum(a for _, a in fresh)
 
     # "death" mechanics: one per death whose killing blow was the ability.
     death_mechs = [(m, death_ability_ids(m)) for m in mechanics if death_ability_ids(m)]

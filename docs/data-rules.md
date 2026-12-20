@@ -98,8 +98,11 @@ judged **per pull** (`fight_players.role` from WCL playerDetails) — players sw
   under Caustic Waves, egg or not. One that hatched an egg is also "egg hatched" (first player per pull); a hit in
   both columns counts **once** in the player's total, damage total, hits/pull and per-night trend. The raider tab
   lists it under both mechanics.
-- A **hit** = events on a player < 3 s apart merged into one. **Nothing after the pull's
-  2nd death** counts. Ticks of a DoT never count as separate hits ("1 hit is 1 hit").
+- A **hit** = one event on a player (records of the same millisecond are one hit). Until 2026-12-20 events
+  under 3 s apart counted once; the owner had that removed, so a ground effect counts at every tick for
+  someone standing in it. **Nothing after the pull's 2nd death** counts. A DoT's ticks don't count where
+  the mechanic says so (`skip_ticks`: "1 hit is 1 hit"). The windows of a mechanic's own rules (`same_as`,
+  `first_players`, `soak`) stay 3 s (`RULE_WINDOW_MS`).
 - Raw events are stored; counting happens at query time — so counting-rule changes need
   no re-import, but new/changed IDs do.
 - The Mechanics page and each raider's Mechanics tab must agree (`check_mechanics.py`).

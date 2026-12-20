@@ -42,10 +42,10 @@ class Mechanic:
     first_players: tuple = ()
     # (enemy cast id, (stored ability ids, ...)): events of those abilities from SOAK_BEFORE_MS
     # before to SOAK_AFTER_MS after that cast are the planned soak, not a mistake — except a collision
-    # (stored "collided with ..."): its players' events from it to HIT_MERGE_MS after count.
+    # (stored "collided with ..."): its players' events from it to RULE_WINDOW_MS after count.
     soak: tuple = ()
     # (other mechanic key, stored ability id): a hit of this mechanic with an event from such a counted
-    # event of the player's to HIT_MERGE_MS after is the same mistake: both columns show it, totals count it once.
+    # event of the player's to RULE_WINDOW_MS after is the same mistake: both columns show it, totals count it once.
     same_as: tuple = ()
 
 
@@ -232,9 +232,13 @@ def collisions(events: list[dict], trigger_ids: set[int]) -> list[tuple[int, set
             groups.append((t, {tid}))
     return [(t, involved) for t, involved in groups if len(involved) >= 2]
 
-# Events on the same player closer together than this count as one hit
-# (ticking ground effects / repeated debuff applications while standing in something).
-HIT_MERGE_MS = 3_000
+# Every hit counts, the ticks of a ground effect included: someone standing in one on purpose is hit at
+# every tick, 10 a second if that is how often it hits. Only records of the same instant (the same
+# millisecond: a tick's damage together with its debuff refresh) are one hit, one hit written down twice.
+# (Until 2026-12-20 events under 3 s apart counted once; the owner had that removed.)
+SAME_INSTANT_MS = 0
+# The window of a mechanic's own rules: `same_as`, `first_players` and `soak` (pull_rules_filter).
+RULE_WINDOW_MS = 3_000
 
 
 def mechanic_for(boss_name: str, kind: str, ability_id: int):
@@ -245,12 +249,12 @@ def mechanic_for(boss_name: str, kind: str, ability_id: int):
 
 
 def hit_clusters(events: list[tuple]) -> list[list[tuple]]:
-    """Group (time_ms, ...) events into hits: an event less than HIT_MERGE_MS after the
-    previous one belongs to the same hit (ticks while standing in something)."""
+    """Group (time_ms, ...) events into hits, one per instant: events with the same time are one hit
+    (SAME_INSTANT_MS). Ticks count one each, however close together."""
     clusters: list[list[tuple]] = []
     last = None
     for ev in sorted(events, key=lambda e: e[0]):
-        if last is None or ev[0] - last >= HIT_MERGE_MS:
+        if last is None or ev[0] - last > SAME_INSTANT_MS:
             clusters.append([])
         clusters[-1].append(ev)
         last = ev[0]
@@ -259,12 +263,12 @@ def hit_clusters(events: list[tuple]) -> list[list[tuple]]:
 
 def same_mistake(hit_times, other_times) -> bool:
     """`same_as`: a hit (its event times) with an event from one of the player's counted events of the
-    other mechanic (other_times, same pull) to HIT_MERGE_MS after — already in that column's count."""
-    return any(s <= t <= s + HIT_MERGE_MS for s in other_times for t in hit_times)
+    other mechanic (other_times, same pull) to RULE_WINDOW_MS after — already in that column's count."""
+    return any(s <= t <= s + RULE_WINDOW_MS for s in other_times for t in hit_times)
 
 
 def count_hits(times_ms: list[int]) -> int:
-    """Number of hits in a list of event times, merging events within HIT_MERGE_MS."""
+    """Number of hits in a list of event times: one per instant (hit_clusters)."""
     return len(hit_clusters([(t,) for t in times_ms]))
 
 
@@ -276,7 +280,7 @@ def pull_rules_filter(db, fight_ids, counts):
     """keep(fight_id, mechanic, ability_id, raider_id, time_ms) -> bool, for the per-pull rules:
     `soak` events (around the boss's soak cast) don't count unless they're a collision; for `first_players` only the first
     n players per pull hit by that ability count (anyone's events before the 2nd death, soaks
-    left out, decide who was first), each within HIT_MERGE_MS of their own first hit.
+    left out, decide who was first), each for their first hit alone.
     `counts` is mechanic_cutoff's (fight_id, raider_id, time_ms) -> bool."""
     import json
     from app.models import Fight, MechanicEvent
@@ -299,7 +303,7 @@ def pull_rules_filter(db, fight_ids, counts):
         if (key, aid) not in soak_ids or not any(s - SOAK_BEFORE_MS <= t <= s + SOAK_AFTER_MS
                                                  for s in soaks.get(fight_id, ())):
             return False
-        return not any(c <= t <= c + HIT_MERGE_MS for c in collided.get((fight_id, key, aid, raider_id), ()))
+        return not any(c <= t <= c + RULE_WINDOW_MS for c in collided.get((fight_id, key, aid, raider_id), ()))
 
     limits = {(m.key, aid): n for ms in BOSS_MECHANICS.values() for m in ms for aid, n in m.first_players}
     allowed: dict[tuple, int] = {}   # (fight, mechanic, ability, raider) -> events before this time count
@@ -315,14 +319,14 @@ def pull_rules_filter(db, fight_ids, counts):
                 firsts.setdefault((fight_id, key, aid), {}).setdefault(raider_id, t)
         for (fight_id, key, aid), by_raider in firsts.items():
             for raider_id, t in list(by_raider.items())[:limits[(key, aid)]]:
-                allowed[(fight_id, key, aid, raider_id)] = t + HIT_MERGE_MS
+                allowed[(fight_id, key, aid, raider_id)] = t + SAME_INSTANT_MS
 
     def keep(fight_id, key, aid, raider_id, t) -> bool:
         if in_soak(fight_id, key, aid, t, raider_id):
             return False
         if (key, aid) not in limits:
             return True
-        return t < allowed.get((fight_id, key, aid, raider_id), float("-inf"))
+        return t <= allowed.get((fight_id, key, aid, raider_id), float("-inf"))
     return keep
 
 
@@ -898,6 +902,21 @@ def scrubbed_mechanics(db, fight_ids) -> set[tuple[int, str]]:
                                          .filter(Fight.id.in_(list(fight_ids))))}
 
 
+def one_hit_per_collision(events: list[CountedEvent]) -> list[CountedEvent]:
+    """A collision is stored as a "collided with ..." row for every player in it, next to each of those
+    players' own raw events of it, which can be up to COLLISION_WINDOW_MS later (collisions() groups the
+    events within that). Those raw rows are the same hit written down again: they go, and the row that says
+    who they collided with stays. Hits stopped merging on 2026-12-20, so this is where they are joined."""
+    collided: dict[tuple, list[int]] = {}
+    for e in events:
+        if e.detail and e.detail.startswith("collided"):
+            collided.setdefault((e.fight_id, e.raider_id, e.mechanic), []).append(e.time_ms)
+    return [e for e in events
+            if (e.detail and e.detail.startswith("collided")) or not any(
+                c <= e.time_ms <= c + COLLISION_WINDOW_MS
+                for c in collided.get((e.fight_id, e.raider_id, e.mechanic), ()))]
+
+
 def counted_events(db, fight_ids, raider_id=None, limit=DEFAULT_DEATH_LIMIT) -> list[CountedEvent]:
     """The mechanic events every page counts (Mechanics page, raider tab, dashboard): before the pull's
     cutoff (mechanic_cutoff) and through pull_rules_filter. Roles aren't applied here (callers do,
@@ -945,6 +964,7 @@ def counted_events(db, fight_ids, raider_id=None, limit=DEFAULT_DEATH_LIMIT) -> 
             continue
         if counts(fid, rid, t) and keep(fid, key, aid, rid, t):
             out.append(CountedEvent(fid, rid, key, aid, t, amount, detail))
+    out = one_hit_per_collision(out)
     for fid, who in blames.items():
         trigger, at, cause = lost[fid]
         aid = next((trigger.blame_ability if k == "caustic" else trigger.break_debuff for k in cause_keys(cause)
@@ -954,7 +974,7 @@ def counted_events(db, fight_ids, raider_id=None, limit=DEFAULT_DEATH_LIMIT) -> 
             # Own events without a detail show the pull's cause (10-22 #16: Fenwick died to the splash
             # before its debuff landed, so no "collided with" was stored for Dellaris's).
             mine = [e if any(o.detail for o in own[(fid, rid)]) else replace(e, detail=reason)
-                    for e in own.get((fid, rid), ())]
+                    for e in one_hit_per_collision(list(own.get((fid, rid), ())))]
             out.extend(mine or [CountedEvent(fid, rid, trigger.mechanic, aid, at, None, reason, True)])
     out.sort(key=lambda e: (e.fight_id, e.time_ms))
     return out
@@ -968,7 +988,7 @@ def avoidable_mechanics(boss_name: str) -> list:
 
 
 def avoidable_hits(boss_name: str, events: list[dict]) -> int:
-    """Hits (HIT_MERGE_MS merged, the mechanic's tick rules applied) from avoidable_mechanics in one
+    """Hits (one per instant, the mechanic's tick rules applied) from avoidable_mechanics in one
     player's damage-taken events."""
     times: dict[str, list[int]] = {}
     for m in avoidable_mechanics(boss_name):
