@@ -43,6 +43,20 @@
       </div>
     </div>
 
+    {% if gnav.current %}
+    {% set dnav = difficulty_nav(request) %}
+    <div class="btn-group btn-group-sm w-100 rr-difficulty" role="group" aria-label="Difficulty"
+         data-ui="difficulty-switch" data-current="{{ dnav.current }}">
+      {% for option in dnav.options %}
+      <button type="button" class="btn js-difficulty {{ 'btn-primary' if option.id == dnav.current else 'btn-outline-secondary' }}"
+              data-difficulty="{{ option.id }}"
+              title="{{ option.pulls }} {{ option.name }} pull{{ 's' if option.pulls != 1 else '' }} in the current tier">
+        {{ option.name }} <span class="rr-difficulty-count">{{ option.pulls }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    {% endif %}
+
     <div class="rr-nav-label">Analyse</div>
     <a class="rr-nav-link {% if path == '/dashboard' or path.startswith('/raiders') %}active{% endif %}" href="/dashboard">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>

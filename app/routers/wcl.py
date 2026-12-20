@@ -195,9 +195,9 @@ def wcl_import_finish(request: Request):
     message for the reloaded page and clears them. `reload` is false when only live-mode
     checks finished with nothing new (no pull yet, or no Mythic pull in the log yet)."""
     finished = import_queue.clear_finished()
-    no_mythic = lambda j: j["status"] == "failed" and j["message"].startswith("No mythic boss fights")
-    quiet = [j for j in finished if (j["live"] and ((j["status"] == "done" and not j["new_pulls"]) or no_mythic(j)))
-             or (j.get("quiet_empty") and no_mythic(j))]
+    no_pulls = lambda j: j["status"] == "failed" and j["message"].startswith("No Heroic or Mythic boss fights")
+    quiet = [j for j in finished if (j["live"] and ((j["status"] == "done" and not j["new_pulls"]) or no_pulls(j)))
+             or (j.get("quiet_empty") and no_pulls(j))]
     finished = [j for j in finished if j not in quiet]
     done = [j for j in finished if j["status"] == "done"]
     failed = [j for j in finished if j["status"] == "failed"]

@@ -103,6 +103,12 @@ judged **per pull** (`fight_players.role` from WCL playerDetails) — players sw
   someone standing in it. **Nothing after the pull's 2nd death** counts. A DoT's ticks don't count where
   the mechanic says so (`skip_ticks`: "1 hit is 1 hit"). The windows of a mechanic's own rules (`same_as`,
   `first_players`, `soak`) stay 3 s (`RULE_WINDOW_MS`).
+- **Once per application** (`application_gap_ms`): a damage mechanic's events less than that apart are one
+  hit. Outside Fester Burst (owner, 2026-12-20): one fail per time the player got the debuff, however many
+  of its ticks landed before they died or immuned; ticks under 5 s apart are one application.
+- **Difficulties** (`app/difficulty.py`): Heroic and Mythic pulls are both imported; each visitor looks at
+  one at a time (the sidebar's switch). Every rule above counts on both unless the definition names
+  `difficulties`. Difficulties are said by name, never by number.
 - Raw events are stored; counting happens at query time — so counting-rule changes need
   no re-import, but new/changed IDs do.
 - The Mechanics page and each raider's Mechanics tab must agree (`check_mechanics.py`).

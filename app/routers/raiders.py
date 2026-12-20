@@ -248,7 +248,7 @@ def raider_view(
             others = ([e for e in other_evs if e.ability_id == mechanic.same_as[1]]
                       if other and judged(other, fight_id, other_evs) else [])
             copied: set[int] = set()   # the other column's events already left out through an earlier hit
-            for hit in hit_clusters([(e.time_ms, e) for e in evs]):
+            for hit in hit_clusters([(e.time_ms, e) for e in evs], mechanic.application_gap_ms):
                 copies = [e for e in others if same_mistake([t for t, _ in hit], [e.time_ms])]
                 # Each of the other column's events is one copy: its damage is left out once, however many
                 # of these hits are the same mistake as it.

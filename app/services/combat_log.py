@@ -16,7 +16,9 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-MYTHIC_RAID = 16
+# WoW's combat-log difficulty ids of the raids tracked (app/difficulty.py: Heroic and Mythic): one of
+# their pulls ending is the moment to look for it on Warcraft Logs.
+RAID_PULL_DIFFICULTIES = {14, 16}
 READ_MAX = 64 * 1024 * 1024   # never read more than this at once (e.g. after the PC slept)
 
 
@@ -28,7 +30,7 @@ class CombatLogTail:
         self._rest = b""   # a line not finished yet
 
     def poll(self) -> list[dict]:
-        """Mythic raid pulls that ended since the last poll: {"name", "kill", "fight_ms"}."""
+        """Raid pulls (Heroic, Mythic) that ended since the last poll: {"name", "kill", "fight_ms"}."""
         if not self.folder:
             return []
         try:
@@ -56,6 +58,6 @@ class CombatLogTail:
             if b"ENCOUNTER_END," not in line:
                 continue
             fields = next(csv.reader([line.decode("utf-8", "replace").split("  ", 1)[-1].strip()]))
-            if len(fields) >= 7 and fields[0] == "ENCOUNTER_END" and fields[3] == str(MYTHIC_RAID):
+            if len(fields) >= 7 and fields[0] == "ENCOUNTER_END" and fields[3] in {str(d) for d in RAID_PULL_DIFFICULTIES}:
                 ends.append({"name": fields[2], "kill": fields[5] == "1", "fight_ms": int(fields[6] or 0)})
         return ends

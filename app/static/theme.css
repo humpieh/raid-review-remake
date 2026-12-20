@@ -97,6 +97,10 @@ body {
 
 /* Guild dropdown: the guild every page shows (app/routers/guilds.py). */
 .rr-guild { margin: 0 0 6px; }
+/* Difficulty switch under the guild picker (app/templates/base.html): Heroic | Mythic, with pull counts. */
+.rr-difficulty { margin: 2px 0 10px; }
+.rr-difficulty .btn { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
+.rr-difficulty-count { font-size: .72rem; opacity: .7; }
 .rr-guild-toggle {
   display: flex; align-items: center; gap: 6px; width: 100%;
   padding: 7px 10px; border-radius: 6px; border: 1px solid var(--rr-border);
@@ -120,7 +124,10 @@ body {
 .rr-nav-link:hover { background: var(--rr-hover); color: var(--rr-text); }
 .rr-nav-link.active { background: var(--rr-active); color: var(--rr-text-strong); font-weight: 600; }
 .rr-nav-link.dropdown-toggle::after { margin-left: auto; }
-.rr-nav-link .rr-progress { margin-left: auto; font-size: 0.75rem; color: var(--rr-text); }
+/* Never wider than its share of the sidebar link: a long text is cut here and told in full by its tooltip. */
+.rr-nav-link .rr-progress { margin-left: auto; font-size: 0.75rem; color: var(--rr-text); display: inline-flex;
+  align-items: center; max-width: 7.5rem; min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; cursor: help; }
 .rr-live {
   display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 999px;
   font-size: 0.65rem; font-weight: 700; letter-spacing: 0.05em; color: var(--rr-danger);

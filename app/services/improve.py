@@ -20,6 +20,7 @@ from typing import Callable, Optional
 
 from app.config import settings
 from app import guilds
+from app.difficulty import MYTHIC
 from app.database import session_for
 from app.improve import DROP_AT_FLAGS, bracket_for, clean_play_flags, compare_build
 from app.mechanics import avoidable_hits, avoidable_mechanics
@@ -53,11 +54,11 @@ POINTS_RUN = 100                # ... and when it exists (measured ~25–100: th
 RATE_LIMIT_QUERY = "{ rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn } }"
 
 RANKINGS_QUERY = """
-query Rankings($encounter: Int!, $className: String!, $specName: String!, $metric: CharacterRankingMetricType, $bracket: Int, $page: Int) {
+query Rankings($encounter: Int!, $difficulty: Int!, $className: String!, $specName: String!, $metric: CharacterRankingMetricType, $bracket: Int, $page: Int) {
   worldData {
     encounter(id: $encounter) {
       zone { brackets { min max bucket type } }
-      characterRankings(difficulty: 5, className: $className, specName: $specName, metric: $metric,
+      characterRankings(difficulty: $difficulty, className: $className, specName: $specName, metric: $metric,
                         bracket: $bracket, page: $page, includeCombatantInfo: true)
     }
   }
@@ -151,15 +152,16 @@ def _checks(wcl: WCLClient, code: str, fight_id: int, actor: int, boss: str, met
 
 
 def fetch_reference(wcl: WCLClient, encounter_id: int, boss: str, class_name: str, spec: str, metric: str, bracket: int,
-                    progress: Callable[[str], None] = lambda m: None) -> dict:
-    """The reference group. Candidates: the best REF_POOL parses from the last REF_DAYS days (WCL lists
+                    progress: Callable[[str], None] = lambda m: None, difficulty: int = 5) -> dict:
+    """The reference group for pulls of that difficulty (app/difficulty.py; Mythic unless said). Candidates: the best REF_POOL parses from the last REF_DAYS days (WCL lists
     them best first). Each one's kill is checked for signs of playing for the log (clean_play_flags);
     those clearly worse than the others on DROP_AT_FLAGS+ signals are left out, and the best REF_COUNT
     of the rest are kept. Returns {"format", "pool", "kept": [...], "dropped": [...]}."""
     since = (time.time() - REF_DAYS * 86400) * 1000
     picked = []
     for page in range(1, MAX_RANKING_PAGES + 1):
-        data = wcl.query(RANKINGS_QUERY, {"encounter": encounter_id, "className": wcl_name(class_name),
+        data = wcl.query(RANKINGS_QUERY, {"encounter": encounter_id, "difficulty": difficulty,
+                                          "className": wcl_name(class_name),
                                           "specName": wcl_name(spec), "metric": metric, "bracket": bracket, "page": page})
         ranks = (data["worldData"]["encounter"] or {}).get("characterRankings") or {}
         for r in ranks.get("rankings") or []:
@@ -260,15 +262,17 @@ def run_analysis(db, raider_id: int, boss: str, progress: Callable[[str], None] 
     bracket = bracket_for(item_level, brackets)
     lo = brackets["min"] + (bracket - 1) * brackets["bucket"]
     ref_row = (db.query(ImproveReference).filter_by(encounter_id=fight.encounter_id, class_name=raider.class_name,
-                                                    spec=spec, metric=metric, bracket=bracket).first())
+                                                    spec=spec, metric=metric, bracket=bracket,
+                                                    difficulty=fight.difficulty or MYTHIC).first())
     stored = json.loads(ref_row.refs) if ref_row else None
     if (not ref_row or ref_row.fetched_at < datetime.utcnow() - timedelta(days=REF_REUSE_DAYS)
             or not isinstance(stored, dict) or stored.get("format") != REF_FORMAT):
         progress("Finding the top players")
-        refs = fetch_reference(wcl, fight.encounter_id, boss, raider.class_name, spec, metric, bracket, progress)
+        refs = fetch_reference(wcl, fight.encounter_id, boss, raider.class_name, spec, metric, bracket, progress,
+                               difficulty=fight.difficulty or MYTHIC)
         if not ref_row:
             ref_row = ImproveReference(encounter_id=fight.encounter_id, class_name=raider.class_name, spec=spec,
-                                       metric=metric, bracket=bracket)
+                                       metric=metric, bracket=bracket, difficulty=fight.difficulty or MYTHIC)
             db.add(ref_row)
         ref_row.fetched_at, ref_row.refs = datetime.utcnow(), json.dumps(refs)
         db.commit()

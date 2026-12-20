@@ -23,6 +23,15 @@
     try { await post('/guilds/select', { id: btn.dataset.guild }); reopen(); } catch (err) { alert(err.message); }
   }));
 
+  // Difficulty switch (sidebar, app/routers/view.py): Heroic or Mythic pulls on every page, kept in the
+  // session like the guild. The Tier / Raid night / Boss filters are left as they are: the raids and bosses
+  // are the same on both.
+  document.querySelectorAll('.js-difficulty').forEach((btn) => btn.addEventListener('click', async () => {
+    if (btn.classList.contains('btn-primary')) return;
+    try { await post('/view/difficulty', { difficulty: Number(btn.dataset.difficulty) }); location.reload(); }
+    catch (err) { alert(err.message); }
+  }));
+
   const addForm = document.getElementById('guildAddForm');
   addForm?.addEventListener('submit', async (e) => {
     e.preventDefault();

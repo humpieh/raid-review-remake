@@ -70,6 +70,16 @@ def _guild_nav() -> dict:
 templates.env.globals["guild_nav"] = _guild_nav
 
 
+def _difficulty_nav(request) -> dict:
+    """The sidebar's difficulty switch (app/difficulty.py), its pulls counted with the page's own session
+    (get_db leaves it on the request) when there is one."""
+    from app.difficulty import nav   # lazy: it may open a session through app/database.py
+    return nav(getattr(request.state, "db", None))
+
+
+templates.env.globals["difficulty_nav"] = _difficulty_nav
+
+
 def _update_available():
     from app.services.updates import available
     return available()

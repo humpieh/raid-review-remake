@@ -9,10 +9,10 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import guilds, store
+from app import difficulty, guilds, store
 from app.config import APP_DIR
 from app.db_setup import is_current, prepare_guild
-from app.routers import bosses, dashboard, guilds as guilds_router, improve, mechanics, raiders, system, tools, wcl
+from app.routers import bosses, dashboard, guilds as guilds_router, improve, mechanics, raiders, system, tools, view, wcl
 from app.services import updates
 from app.services.auto_import import auto_importer
 
@@ -48,14 +48,16 @@ app = FastAPI(title="Raid Review", lifespan=lifespan)
 
 @app.middleware("http")
 async def this_request_guild(request, call_next):
-    """Hosted: during this request, the guild the app shows is the one its visitor picked (kept in their
-    session, app/guilds.py), and for this visitor only. Added before the session middleware, so it runs
-    inside it: the session exists by the time this reads it."""
-    token = guilds.use_guild(request.session.get("guild"))
+    """During this request, the guild the app shows is the one its visitor picked (kept in their session,
+    app/guilds.py), and so is the difficulty of the pulls (app/difficulty.py). Added before the session
+    middleware, so it runs inside it: the session exists by the time this reads it."""
+    guild_token = guilds.use_guild(request.session.get("guild"))
+    view_token = difficulty.use(request.session.get(difficulty.SESSION_KEY))
     try:
         return await call_next(request)
     finally:
-        guilds.forget_guild(token)
+        guilds.forget_guild(guild_token)
+        difficulty.forget(view_token)
 
 
 # The desktop app's session cookie only carries flash messages, so a fresh key per launch is fine. A hosted
@@ -77,7 +79,8 @@ async def no_stale_static(request, call_next):
 
 
 # Paths that work before any guild is tracked (the welcome page and what it needs).
-_NO_GUILD_OK = ("/static/", "/welcome", "/guilds/add", "/auth/wcl/", "/settings/wcl-client", "/api/system/")
+_NO_GUILD_OK = ("/static/", "/welcome", "/guilds/add", "/auth/wcl/", "/settings/wcl-client", "/view/difficulty",
+                 "/api/system/")
 
 
 @app.middleware("http")
@@ -115,4 +118,5 @@ app.include_router(bosses.router)
 app.include_router(wcl.router)
 app.include_router(improve.router)
 app.include_router(guilds_router.router)
+app.include_router(view.router)
 app.include_router(system.router)

@@ -152,8 +152,10 @@
     const finished = jobs.filter((j) => j.status === 'done' || j.status === 'failed').length;
     const active = jobs.length - finished;
     progress.innerHTML = active
-      ? `${waitingFor ? waitingText(waitingFor) + ' · ' : ''}<span class="spinner-border spinner-border-sm me-1" style="width:.7rem;height:.7rem"></span>${finished}/${jobs.length}`
+      ? `${waitingFor ? 'Waiting · ' : ''}<span class="spinner-border spinner-border-sm me-1" style="width:.7rem;height:.7rem"></span>${finished}/${jobs.length}`
       : '';
+    // The sidebar is narrow: next to the button only "Waiting" shows, the whole sentence is its tooltip.
+    progress.title = waitingFor ? waitingText(waitingFor) : '';
     updateImportButton();
   }
 

@@ -35,9 +35,9 @@ def test_jobs_run_one_at_a_time_in_order():
 
     assert order == ["A", "B", "C"] and peak == 1
     assert [(j["code"], j["status"], j["title"], j["message"]) for j in queue.jobs()] == [
-        ("A", "done", "Title A", "2 mythic pulls"),
-        ("B", "done", "Title B", "2 mythic pulls"),
-        ("C", "done", "Title C", "2 mythic pulls"),
+        ("A", "done", "Title A", "2 Mythic pulls"),
+        ("B", "done", "Title B", "2 Mythic pulls"),
+        ("C", "done", "Title C", "2 Mythic pulls"),
     ]
 
 

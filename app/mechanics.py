@@ -47,6 +47,14 @@ class Mechanic:
     # (other mechanic key, stored ability id): a hit of this mechanic with an event from such a counted
     # event of the player's to RULE_WINDOW_MS after is the same mistake: both columns show it, totals count it once.
     same_as: tuple = ()
+    # The difficulties this is tracked on (Warcraft Logs' ids). () = every tracked one (app/difficulty.py):
+    # an ability's numbers come in for Heroic and Mythic alike from the day it is tracked, unless it says
+    # otherwise here.
+    difficulties: tuple = ()
+    # "damage" mechanics counted once per application of the debuff: events less than this apart are the same
+    # application (Fester Burst: one fail per time the player got it, however many of its ticks landed before
+    # they died or immuned). 0 = every event is a hit.
+    application_gap_ms: int = 0
 
 
 BOSS_MECHANICS: dict[str, list[Mechanic]] = {
@@ -103,9 +111,11 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
         # Blightscale Wretch's Fester Burst: an impact on everyone, then 12 s of ticks on players
         # more than 10 yd from the Wretch. Only the ticks count (positions confirmed: tick-takers
         # stood ~28 yd away, everyone else ~8 yd); 12 ticks merge into one hit per burst.
+        # One fail per time the player got it (owner, 2026-12-20), not per tick: a death or an immunity
+        # midway cuts the ticks short. They come under 3 s apart, so 5 s apart is another application.
         Mechanic("fester-outside", "Outside Fester Burst",
-                 "More than 10 yd from the Blightscale Wretch when Fester Burst went off (took its ticks)",
-                 (("damage", 1310763),), ticks_only=True),
+                 "More than 10 yd from the Blightscale Wretch when Fester Burst went off: one fail per time",
+                 (("damage", 1310763),), ticks_only=True, application_gap_ms=5_000),
         # Egg mistakes, one column:
         #  - every hit by Noxious Splash 1307635 — the debuff (your egg cracked) or its direct
         #    damage (a neighbour's egg cracked next to you); its damage-over-time ticks don't
@@ -241,20 +251,28 @@ SAME_INSTANT_MS = 0
 RULE_WINDOW_MS = 3_000
 
 
-def mechanic_for(boss_name: str, kind: str, ability_id: int):
+def tracked_on(definition, difficulty) -> bool:
+    """Does a mechanic's or a wipe trigger's definition count on this difficulty of pull? Unless it names
+    difficulties (`difficulties`), it counts on every tracked one (app/difficulty.py)."""
+    return not definition.difficulties or difficulty in definition.difficulties
+
+
+def mechanic_for(boss_name: str, kind: str, ability_id: int, difficulty=None):
+    """The boss's mechanic fed by this kind of event for this ability — on pulls of `difficulty`, when given."""
     for m in BOSS_MECHANICS.get(boss_name, []):
-        if (kind, ability_id) in m.sources:
+        if (kind, ability_id) in m.sources and (difficulty is None or tracked_on(m, difficulty)):
             return m
     return None
 
 
-def hit_clusters(events: list[tuple]) -> list[list[tuple]]:
-    """Group (time_ms, ...) events into hits, one per instant: events with the same time are one hit
-    (SAME_INSTANT_MS). Ticks count one each, however close together."""
+def hit_clusters(events: list[tuple], gap_ms: int = SAME_INSTANT_MS) -> list[list[tuple]]:
+    """Group (time_ms, ...) events into hits: events less than `gap_ms` after the previous one belong to the
+    same hit. By default (SAME_INSTANT_MS) that is events of the same instant only, and ticks count one each,
+    however close together; a mechanic with `application_gap_ms` counts one hit per application instead."""
     clusters: list[list[tuple]] = []
     last = None
     for ev in sorted(events, key=lambda e: e[0]):
-        if last is None or ev[0] - last > SAME_INSTANT_MS:
+        if last is None or ev[0] - last > gap_ms:
             clusters.append([])
         clusters[-1].append(ev)
         last = ev[0]
@@ -267,9 +285,10 @@ def same_mistake(hit_times, other_times) -> bool:
     return any(s <= t <= s + RULE_WINDOW_MS for s in other_times for t in hit_times)
 
 
-def count_hits(times_ms: list[int]) -> int:
-    """Number of hits in a list of event times: one per instant (hit_clusters)."""
-    return len(hit_clusters([(t,) for t in times_ms]))
+def count_hits(times_ms: list[int], gap_ms: int = SAME_INSTANT_MS) -> int:
+    """Number of hits in a list of event times: one per instant (hit_clusters), or one per application
+    with a mechanic's `application_gap_ms`."""
+    return len(hit_clusters([(t,) for t in times_ms], gap_ms))
 
 
 SOAK_BEFORE_MS = 2_500
@@ -375,6 +394,9 @@ class WipeTrigger:
     # `tick_ability`: the raid-wide pulse every orb on the ground deals (one per orb, every orb_spawns period
     # from its landing): proves which orbs are still there (orb_tick_orbs).
     tick_ability: int = 0
+    # As with Mechanic.difficulties: the pull-loss rules count on every tracked difficulty unless this
+    # says otherwise.
+    difficulties: tuple = ()
 
 
 # Owner's rules (2026-10-24), checked on 20 top-guild kills: none had 2+ vipers, 13 had none, 5 of the
@@ -988,15 +1010,17 @@ def avoidable_mechanics(boss_name: str) -> list:
 
 
 def avoidable_hits(boss_name: str, events: list[dict]) -> int:
-    """Hits (one per instant, the mechanic's tick rules applied) from avoidable_mechanics in one
-    player's damage-taken events."""
+    """Hits (the mechanic's rules applied: one per instant, or one per application where it says so) from
+    avoidable_mechanics in one player's damage-taken events."""
     times: dict[str, list[int]] = {}
+    gaps: dict[str, int] = {}
     for m in avoidable_mechanics(boss_name):
         ids = {aid for _, aid in m.sources}
         for e in events:
             if e.get("abilityGameID") in ids and not (m.ticks_only and not e.get("tick")) and not (m.skip_ticks and e.get("tick")):
                 times.setdefault(m.key, []).append(e["timestamp"])
-    return sum(count_hits(ts) for ts in times.values())
+                gaps[m.key] = m.application_gap_ms
+    return sum(count_hits(ts, gaps[key]) for key, ts in times.items())
 
 
 def find_mechanic(boss_name: str, key: str):

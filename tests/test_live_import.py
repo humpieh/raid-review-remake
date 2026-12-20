@@ -82,7 +82,7 @@ def test_finish_is_quiet_for_live_checks_with_nothing_new(monkeypatch):
     queue.clear_finished.return_value = [
         {**job, "status": "done", "message": "0 new pulls", "new_pulls": 0},
         {**job, "code": "B", "update": False, "status": "failed", "new_pulls": 0,
-         "message": "No mythic boss fights found in this report. Make sure…"},
+         "message": "No Heroic or Mythic boss fights found in this report. Make sure…"},
     ]
     assert client.post("/wcl/import/finish").json() == {"done": 0, "failed": 0, "reload": False}
     queue.clear_finished.return_value = [{**job, "status": "done", "message": "1 new pull", "new_pulls": 1}]

@@ -24,7 +24,7 @@ from typing import Callable, Optional
 from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert   # the hosted queue's tables: PostgreSQL only
 
-from app import guilds, store
+from app import difficulty, guilds, store
 from app.database import session_for
 from app.services.ingestion import ingest_report
 from app.services.wcl import WCL_WAIT_KEY, WCLRateLimited, wcl_waiting_until
@@ -61,7 +61,7 @@ def _import(job: ImportJob, db, ingest: Callable) -> None:
     else:
         report = ingest(job.code, db, force=job.force)
         job.new_pulls = len(report.fights)
-        job.message = f"{len(report.fights)} mythic pulls"
+        job.message = difficulty.of_pulls(report.fights)
     job.title = report.title or job.title
     job.status = "done"
     if job.live:

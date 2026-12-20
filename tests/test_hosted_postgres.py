@@ -154,6 +154,36 @@ def test_migrating_leaves_nothing_behind_on_the_poolers_connections(hosted):
     assert is_current("zz-test-alpha")
 
 
+def test_a_guild_with_data_at_the_old_version_gets_the_difficulty_of_its_reference_groups(hosted):
+    """Migration 020 as the hosted guild will meet it: its schema has rows, the Improve tab's reference groups
+    lose their uniqueness over five columns and gain it over six, each old group marked Mythic."""
+    from alembic import command
+    from app.db_setup import _config
+    gamma = guilds.add("ZZ Test Gamma", server="Testing", server_slug="testing", region="eu", wcl_id=990003)
+    assert gamma.id == "zz-test-gamma"
+    store.create_schema(gamma.id)
+    cfg = _config()
+    cfg.attributes["guild_schema"] = store.schema_for(gamma.id)
+    command.upgrade(cfg, "019")                      # the version before Heroic and Mythic side by side
+    with store.session() as db:
+        db.execute(text('INSERT INTO "guild_zz_test_gamma"."improve_references" '
+                        '(encounter_id, class_name, spec, metric, bracket, fetched_at, refs) '
+                        "VALUES (1, 'Priest', 'Discipline', 'hps', 5, now(), '{}')"))
+        db.commit()
+    assert not is_current(gamma.id)
+    prepare_guild(gamma.id)
+    assert is_current(gamma.id)
+    with store.session() as db:
+        assert db.execute(text('SELECT difficulty FROM "guild_zz_test_gamma"."improve_references"')).scalars().all() == [5]
+        columns = [r[0] for r in db.execute(text(
+            "SELECT a.attname FROM pg_constraint c "
+            "CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS k(attnum, pos) "
+            "JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum "
+            "WHERE c.conrelid = 'guild_zz_test_gamma.improve_references'::regclass AND c.conname = 'uq_improve_reference' "
+            "ORDER BY k.pos"))]
+    assert columns == ["encounter_id", "class_name", "spec", "metric", "bracket", "difficulty"]
+
+
 def test_a_log_is_imported_into_a_guilds_schema_on_postgresql(hosted):
     """The engine unchanged on PostgreSQL: the ingestion tests' recorded log, imported by the hosted queue
     with the real ingest_report into the guild's schema (tests/test_ingestion.py has the same import on SQLite)."""
@@ -164,7 +194,7 @@ def test_a_log_is_imported_into_a_guilds_schema_on_postgresql(hosted):
         queue = HostedImportQueue()                     # the real ingest_report
         queue.enqueue("ABCDEFGH12345678", "Sample", guild="zz-test-alpha")
         jobs = queue.run_for(60)
-    assert [(j["code"], j["status"], j["message"]) for j in jobs] == [("ABCDEFGH12345678", "done", "3 mythic pulls")]
+    assert [(j["code"], j["status"], j["message"]) for j in jobs] == [("ABCDEFGH12345678", "done", "3 Mythic pulls")]
     assert not queue.active()
     with database.session_for("zz-test-alpha") as db:
         assert db.query(Report).count() == 1 and db.query(Fight).count() == 3
@@ -223,7 +253,7 @@ def test_the_import_queue_keeps_its_jobs_in_the_database(hosted):
     assert other._take() is None
     server._do(taken)
     assert ran == ["abc"]
-    assert server.jobs()[0] == {"code": "abc", "title": "Raid abc", "status": "done", "message": "3 mythic pulls",
+    assert server.jobs()[0] == {"code": "abc", "title": "Raid abc", "status": "done", "message": "3 Mythic pulls",
                                 "update": False, "live": False, "new_pulls": 3, "guild": "zz-test-alpha",
                                 "quiet_empty": False}
     assert server.enqueue("abc", "once more", guild="zz-test-alpha")["title"] == "once more"   # finished: replaced

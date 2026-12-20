@@ -70,7 +70,7 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
     for (raider_id, mechanic, fight_id), ts in times.items():
         m = by_key.get(mechanic)
         if m and m.sources[0][0] != "death" and judged(raider_id, m, fight_id):
-            hits[(raider_id, mechanic)] = hits.get((raider_id, mechanic), 0) + count_hits(ts)
+            hits[(raider_id, mechanic)] = hits.get((raider_id, mechanic), 0) + count_hits(ts, m.application_gap_ms)
             avoidable[raider_id] = avoidable.get(raider_id, 0) + damage[(raider_id, mechanic, fight_id)]
             damage_by[(raider_id, mechanic)] = damage_by.get((raider_id, mechanic), 0) + damage[(raider_id, mechanic, fight_id)]
 

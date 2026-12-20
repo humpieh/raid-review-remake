@@ -8,7 +8,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.mechanics import (BOSS_MECHANICS, IGNORED_BOSSES, WIPE_TRIGGERS, carrier_hits, collisions, mechanic_for,
+from app.mechanics import (BOSS_MECHANICS, IGNORED_BOSSES, WIPE_TRIGGERS, carrier_hits, collisions, mechanic_for, tracked_on,
                            ADD_POSITIONS_BEFORE_MS, NPCS_TOGETHER_MS, ORB_POSITIONS_BEFORE_MS, PullLoss, blast_yd, cast_trigger_at, merge_losses, orb_bursts,
                            orb_pull_lost, pull_lost)
 from app.models import (
@@ -35,6 +35,7 @@ from app.services.wcl import WCLClient
 from app.services.wcl_cache import for_session
 from app.config import settings
 from app.death_limit import MAX_DEATH_LIMIT
+from app import difficulty
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +170,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     usually only re-downloads the report metadata.
 
     `update=True` on an imported report (a log still being written to): keeps everything
-    stored and imports only the Mythic pulls added since — WCL data is fetched for those
+    stored and imports only the pulls added since — WCL data is fetched for those
     pulls alone. `report.new_pulls` says how many were added.
     """
     code = _extract_code(report_url)
@@ -219,31 +220,32 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
         a["gameID"]: a["name"] for a in rpt["masterData"]["abilities"]
     }
 
-    # --- 3. Filter to mythic boss fights ---
+    # --- 3. Filter to the boss fights of the tracked difficulties (Heroic and Mythic, app/difficulty.py) ---
     # Ignored bosses (not prog bosses, owner's call) aren't imported at all, so no page or total sees them.
-    mythic_fights = [
+    tracked_fights = [
         f for f in rpt["fights"]
-        if f.get("difficulty") == 5 and f.get("kill") is not None and f.get("name") not in IGNORED_BOSSES
+        if f.get("difficulty") in difficulty.TRACKED and f.get("kill") is not None
+        and f.get("name") not in IGNORED_BOSSES
     ]
-    if not mythic_fights:
+    if not tracked_fights:
         raise ValueError(
-            "No mythic boss fights found in this report. "
-            "Make sure the log contains Mythic difficulty encounters."
+            "No Heroic or Mythic boss fights found in this report. "
+            "Make sure the log contains Heroic or Mythic difficulty encounters."
         )
 
     # Pull numbers below come from every pull in the log, so new ones continue the count.
-    all_mythic_fights = mythic_fights
-    mythic_fights = [f for f in all_mythic_fights if f["id"] not in stored]
-    report.new_pulls = len(mythic_fights)
-    if not mythic_fights:   # update with nothing new (kills WCL has ranked since still get their parses)
+    all_tracked_fights = tracked_fights
+    tracked_fights = [f for f in all_tracked_fights if f["id"] not in stored]
+    report.new_pulls = len(tracked_fights)
+    if not tracked_fights:   # update with nothing new (kills WCL has ranked since still get their parses)
         _store_kill_parses(wcl, code, db, report.id, {r.name: r for r in db.query(Raider)})
         db.commit()
         return report
 
-    # --- 4. Sequential pull numbers per boss within this report ---
-    boss_sequence: dict[str, list[int]] = {}
-    for fight in sorted(all_mythic_fights, key=lambda x: x["id"]):
-        boss_sequence.setdefault(fight["name"], []).append(fight["id"])
+    # --- 4. Sequential pull numbers per boss and difficulty within this report ---
+    boss_sequence: dict[tuple, list[int]] = {}
+    for fight in sorted(all_tracked_fights, key=lambda x: x["id"]):
+        boss_sequence.setdefault((fight["name"], fight["difficulty"]), []).append(fight["id"])
     fight_pull_number: dict[int, int] = {}
     for boss, fids in boss_sequence.items():
         for i, fid in enumerate(fids, 1):
@@ -252,7 +254,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     # --- 5. Create Fight rows in one flush ---
     fight_map: dict[int, Fight] = {}
     fight_objs = []
-    for f in mythic_fights:
+    for f in tracked_fights:
         fight = Fight(
             report_id=report.id,
             wcl_fight_id=f["id"],
@@ -321,24 +323,28 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
             if soak_casts:
                 soak_jobs.append(pool.submit(wcl.fetch_enemy_casts, code, boss_fight_ids, soak_casts))
             for m in mechanics:
+                # the pulls this mechanic counts on (all, unless its definition names difficulties)
+                its_fights = [fid for fid in boss_fight_ids if tracked_on(m, fight_map[fid].difficulty)]
+                if not its_fights:
+                    continue
                 trigger_ids = [aid for k, aid in m.sources if k == "collision"]
                 if trigger_ids:
                     collision_jobs.append((m, set(trigger_ids), pool.submit(
-                        wcl.fetch_debuff_applications, code, boss_fight_ids, trigger_ids)))
+                        wcl.fetch_debuff_applications, code, its_fights, trigger_ids)))
                 hit_ids = [aid for k, aid in m.sources if k == "carrier-hit"]
                 if hit_ids and m.carrier_debuff:
-                    carrier_jobs.append((m, pool.submit(wcl.fetch_damage_taken_by_ability, code, boss_fight_ids, hit_ids),
-                                         pool.submit(wcl.fetch_debuff_events, code, boss_fight_ids, [m.carrier_debuff])))
+                    carrier_jobs.append((m, pool.submit(wcl.fetch_damage_taken_by_ability, code, its_fights, hit_ids),
+                                         pool.submit(wcl.fetch_debuff_events, code, its_fights, [m.carrier_debuff])))
         # Wipe triggers (app/mechanics.py): when/where the NPC was first hit per pull, plus what its cause needs.
         trigger_jobs = []    # (trigger, boss fight ids, first-hit future, {input: future})
         for boss, triggers in WIPE_TRIGGERS.items():
-            boss_fight_ids = [fid for fid, f in fight_map.items() if f.boss_name == boss]
-            if not boss_fight_ids:
-                continue
             for t in triggers:
+                # its pulls: this boss's fights of the difficulties the trigger counts on
+                boss_fight_ids = [fid for fid, f in fight_map.items()
+                                  if f.boss_name == boss and tracked_on(t, f.difficulty)]
                 npc_actors = [aid for aid, a in actors.items() if a.get("gameID") == t.npc_game_id]
-                if not npc_actors:
-                    continue   # never appeared in this log
+                if not boss_fight_ids or not npc_actors:
+                    continue   # no such pulls, or the NPC never appeared in this log
                 if t.burst_debuff:   # a burst trigger (orb_bursts): the raid's debuff waves and the casts that explain them
                     ids = list(dict.fromkeys(i for i in (t.burst_debuff, *t.swap, t.pop_debuff) if i))
                     trigger_jobs.append((t, boss_fight_ids, npc_actors, None, {
@@ -792,7 +798,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
         db.add_all(event_rows)
 
     # --- 9. Participants per pull, with the role/spec they played in that pull ---
-    for f in mythic_fights:
+    for f in tracked_fights:
         seen: set[int] = set()
         roles = roles_by_fight.get(f["id"], {})
         for actor_id in (f.get("friendlyPlayers") or []) + [a for a in roles if a not in (f.get("friendlyPlayers") or [])]:
@@ -816,7 +822,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
             fight = fight_map.get(ev.get("fight"))
             if not fight:
                 continue
-            mechanic = mechanic_for(fight.boss_name, kind, ev.get("abilityGameID"))
+            mechanic = mechanic_for(fight.boss_name, kind, ev.get("abilityGameID"), fight.difficulty)
             actor = actors.get(ev.get("targetID"), {})
             if not mechanic or actor.get("type") != "Player":
                 continue
@@ -860,7 +866,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
             by_fight.setdefault(ev.get("fight"), []).append(ev)
         for wcl_fid, evs in by_fight.items():
             fight = fight_map.get(wcl_fid)
-            if not fight:
+            if not fight or not tracked_on(mechanic, fight.difficulty):
                 continue
             for t, involved in collisions(evs, trigger_ids):
                 players = {aid: actors[aid] for aid in involved if actors.get(aid, {}).get("type") == "Player"}
@@ -888,7 +894,7 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
             damage_by_fight.setdefault(ev.get("fight"), []).append(ev)
         for wcl_fid, evs in damage_by_fight.items():
             fight = fight_map.get(wcl_fid)
-            if not fight:
+            if not fight or not tracked_on(mechanic, fight.difficulty):
                 continue
             for ev in carrier_hits(evs, debuffs_by_fight.get(wcl_fid, []), mechanic.carrier_debuff):
                 actor = actors.get(ev.get("targetID"), {})

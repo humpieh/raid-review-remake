@@ -276,8 +276,8 @@ class RaiderRename(Base):
 
 class ImproveReference(Base):
     """Improve tab: the top-player reference group for one boss + class + spec + metric + item-level
-    bracket — the best recent WCL parses, with their build (JSON list). Shared by every raider of that
-    spec; replaced when it's refetched, so there's one row per group."""
+    bracket + difficulty — the best recent WCL parses, with their build (JSON list). Shared by every raider
+    of that spec; replaced when it's refetched, so there's one row per group."""
     __tablename__ = "improve_references"
 
     id = Column(Integer, primary_key=True)
@@ -286,10 +286,12 @@ class ImproveReference(Base):
     spec = Column(String(50), nullable=False)
     metric = Column(String(3), nullable=False)          # dps | hps
     bracket = Column(Integer, nullable=False)           # WCL item-level bracket
+    difficulty = Column(Integer, nullable=False, default=5)   # of the pulls compared (app/difficulty.py)
     fetched_at = Column(DateTime, nullable=False)
     refs = Column(Text, nullable=False)
 
-    __table_args__ = (UniqueConstraint("encounter_id", "class_name", "spec", "metric", "bracket", name="uq_improve_reference"),)
+    __table_args__ = (UniqueConstraint("encounter_id", "class_name", "spec", "metric", "bracket", "difficulty",
+                                       name="uq_improve_reference"),)
 
 
 class ImprovePullStats(Base):

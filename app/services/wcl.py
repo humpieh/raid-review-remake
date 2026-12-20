@@ -124,7 +124,7 @@ query GetReport($code: String!) {
         id
         name
       }
-      fights(difficulty: 5) {
+      fights {
         id
         name
         kill
