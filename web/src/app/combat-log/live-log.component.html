@@ -1,0 +1,110 @@
+<section class="rr-spike">
+  <header class="rr-spike__header">
+    <h1>Raid Review</h1>
+    <p class="rr-spike__lead">
+      Phase 0 check: the combat-log watcher. The rest of the app follows in the later phases.
+    </p>
+  </header>
+
+  <article class="rr-card">
+    <h2>WoW combat log on this PC</h2>
+
+    @if (!live.supported) {
+      <p class="rr-alert rr-alert--bad">
+        This browser cannot read local files. Use Chrome or Edge on a desktop PC.
+      </p>
+    } @else {
+      <p class="rr-status">
+        <strong>{{ live.status() }}</strong>
+        @if (live.folderName(); as folder) {
+          <span>Folder: <code>{{ folder }}</code></span>
+        }
+        @if (live.file(); as file) {
+          <span>File: <code>{{ file }}</code></span>
+        }
+        @if (live.kilobytesPerSecond(); as rate) {
+          <span>Log grew by {{ rate.toFixed(0) }} KB/s</span>
+        }
+      </p>
+
+      <div class="rr-actions">
+        <button type="button" class="rr-btn" (click)="live.pickFolder()">
+          {{ live.folderName() ? 'Choose another folder' : 'Choose WoW Logs folder' }}
+        </button>
+        @if (live.folderName() && live.permission() !== 'granted') {
+          <button type="button" class="rr-btn" (click)="live.requestPermission()">Allow access again</button>
+        }
+        @if (live.watching()) {
+          <button type="button" class="rr-btn rr-btn--stop" (click)="live.stop()">Stop watching</button>
+        } @else if (live.folderName()) {
+          <button
+            type="button"
+            class="rr-btn"
+            (click)="live.start()"
+            [disabled]="live.permission() !== 'granted'"
+          >
+            Start watching
+          </button>
+        }
+      </div>
+
+      @if (live.lastError(); as error) {
+        <p class="rr-alert rr-alert--bad">{{ error }}</p>
+      }
+
+      <p class="rr-hint">
+        The usual folder is
+        <code>C:\Program Files (x86)\World of Warcraft\_retail_\Logs</code>.
+        It is checked every 2 seconds for pull ends (<code>ENCOUNTER_END</code>). Mythic pulls are highlighted.
+        The first file is read from its end, so only pulls that end after watching starts are listed.
+      </p>
+    }
+  </article>
+
+  <article class="rr-card">
+    <h2>Pull ends <span class="rr-count">{{ live.events().length }}</span></h2>
+    @if (live.events().length === 0) {
+      <p class="rr-hint">None yet.</p>
+    } @else {
+      <div class="rr-table-wrap">
+        <table class="rr-table">
+          <thead>
+            <tr>
+              <th>Logged at</th>
+              <th>Boss</th>
+              <th>Difficulty</th>
+              <th>Result</th>
+              <th>Length</th>
+              <th>Read</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (event of live.events(); track event.id) {
+              <tr [class.rr-mythic]="event.mythic">
+                <td>{{ event.loggedAtText }}</td>
+                <td>{{ event.name }}</td>
+                <td>{{ event.difficulty }}</td>
+                <td>{{ event.kill ? 'Kill' : 'Wipe' }}</td>
+                <td>{{ duration(event.fightMs) }}</td>
+                <td>{{ latency(event.latencyMs, event.backlog) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </article>
+
+  <article class="rr-card">
+    <h2>Installed as an app?</h2>
+    <p class="rr-hint">
+      @if (live.standalone) {
+        This window is the installed app, so access to the folder is remembered between sessions.
+      } @else {
+        This runs in a browser tab. In Chrome or Edge, use the install icon in the address bar (or menu
+        <em>Cast, save and share</em> → <em>Install Raid Review</em>). In the installed app, access to the
+        folder is remembered between sessions.
+      }
+    </p>
+  </article>
+</section>

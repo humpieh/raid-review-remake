@@ -1,0 +1,13 @@
+.git
+.vercel
+.venv
+venv
+__pycache__
+*.pyc
+tests
+scripts
+packaging
+docs
+*.md
+.env
+web

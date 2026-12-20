@@ -1,6 +1,7 @@
 """The sidebar's guild dropdown (owner, 2026-11-09): switch the guild the whole app shows, add a guild from one of
 its logs (imports its logs in that raid), rename the label, delete a guild, and each guild's character renames."""
 import logging
+import os
 import shutil
 
 import httpx
@@ -60,7 +61,10 @@ def _save_credentials(client_id: str, client_secret: str) -> None:
 
 @router.post("/settings/wcl-client")
 def set_wcl_client(body: CredentialsRequest):
-    """First run: the user's own WCL API client, checked against WCL before it's saved."""
+    """First run: the user's own WCL API client, checked against WCL before it's saved.
+    A hosted deployment gets its client from the host (environment variables), so it can't be replaced here."""
+    if os.environ.get("WCL_CLIENT_SECRET"):
+        raise HTTPException(status_code=403, detail="The Warcraft Logs client is configured by the host.")
     client_id, client_secret = body.client_id.strip(), body.client_secret.strip()
     if not client_id or not client_secret:
         raise HTTPException(status_code=400, detail="Fill in both the client ID and the client secret.")

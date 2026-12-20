@@ -1,0 +1,150 @@
+:host {
+  display: block;
+}
+
+.rr-spike {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.rr-spike__header h1 {
+  margin: 0;
+  font-size: 1.9rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.rr-spike__lead {
+  margin: 0.25rem 0 0;
+  color: var(--rr-ink-soft, #5c553f);
+}
+
+.rr-card {
+  background: #fbf7e8;
+  border: 1px solid rgba(60, 50, 20, 0.14);
+  border-radius: 0.6rem;
+  padding: 1rem 1.1rem;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+}
+
+.rr-card h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.rr-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0 0 0.75rem;
+}
+
+.rr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.rr-btn {
+  appearance: none;
+  border: 1px solid #5b5fc7;
+  background: #6366f1;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+
+.rr-btn:hover:not(:disabled) {
+  background: #4f52e0;
+}
+
+.rr-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.rr-btn--stop {
+  background: #fff;
+  border-color: rgba(60, 50, 20, 0.3);
+  color: #3a3222;
+}
+
+.rr-btn--stop:hover:not(:disabled) {
+  background: #f1ead0;
+}
+
+.rr-alert {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.4rem;
+}
+
+.rr-alert--bad {
+  background: #fde8e8;
+  color: #7a1c1c;
+}
+
+.rr-hint {
+  margin: 0.75rem 0 0;
+  font-size: 0.9rem;
+  color: var(--rr-ink-soft, #5c553f);
+}
+
+code {
+  font-size: 0.9em;
+  background: rgba(60, 50, 20, 0.08);
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.rr-count {
+  display: inline-block;
+  min-width: 1.6rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(60, 50, 20, 0.1);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.rr-table-wrap {
+  overflow-x: auto;
+}
+
+.rr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.rr-table th,
+.rr-table td {
+  text-align: left;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid rgba(60, 50, 20, 0.1);
+  white-space: nowrap;
+}
+
+.rr-table th {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--rr-ink-soft, #5c553f);
+}
+
+.rr-table td:nth-child(2) {
+  white-space: normal;
+}
+
+.rr-mythic td {
+  background: #fff4d6;
+  font-weight: 600;
+}

@@ -31,6 +31,8 @@ def test_the_welcome_page_asks_for_the_wcl_client_checks_it_and_saves_it(registr
     from app.routers import guilds as guilds_router
     monkeypatch.setattr(settings, "wcl_client_id", "")
     monkeypatch.setattr(settings, "wcl_client_secret", "")
+    monkeypatch.delenv("WCL_CLIENT_ID", raising=False)   # the desktop app: no client from the host's environment
+    monkeypatch.delenv("WCL_CLIENT_SECRET", raising=False)
     monkeypatch.setattr(guilds_router, "DATA_DIR", tmp_path)
     (tmp_path / ".env").write_text("WOW_LOGS_DIR=D:\\Logs\nWCL_CLIENT_ID=old\n", encoding="utf-8")
     registry.unlink()
@@ -50,6 +52,29 @@ def test_the_welcome_page_asks_for_the_wcl_client_checks_it_and_saves_it(registr
     assert (tmp_path / ".env").read_text(encoding="utf-8").splitlines() == [
         "WOW_LOGS_DIR=D:\\Logs", "WCL_CLIENT_ID=abc", "WCL_CLIENT_SECRET=s3"]
     assert 'data-ui="welcome-add"' in client.get("/welcome").text
+
+
+def test_on_a_hosted_deployment_the_welcome_page_cannot_replace_the_hosts_wcl_client(registry, monkeypatch):
+    """The host supplies the Warcraft Logs client through the environment; the page that saves a pasted one refuses."""
+    monkeypatch.setenv("WCL_CLIENT_SECRET", "from-the-host")
+    registry.unlink()
+    resp = TestClient(app).post("/settings/wcl-client", json={"client_id": "x", "client_secret": "y"})
+    assert resp.status_code == 403 and "configured by the host" in resp.json()["detail"]
+
+
+def test_with_an_access_key_the_site_is_private_until_a_visitor_brings_the_key(registry, monkeypatch):
+    """The temporary gate for a hosted deployment, until officer logins exist (app/main.py)."""
+    monkeypatch.setenv("ACCESS_KEY", "let-me-in")
+    monkeypatch.delenv("CRON_SECRET", raising=False)
+    registry.unlink()
+    client = TestClient(app)
+    assert client.get("/welcome").status_code == 403
+    assert client.get("/welcome?key=wrong").status_code == 403
+    assert client.get("/api/system/tick").status_code == 503   # the trigger's address isn't behind the gate
+    opened = client.get("/welcome?key=let-me-in")
+    assert opened.status_code == 200
+    cookie = opened.headers["set-cookie"]
+    assert cookie.startswith("rr_access=") and "HttpOnly" in cookie and "Secure" in cookie
 
 
 def test_an_older_registry_keeps_its_first_guild_on_the_data_folder_database(registry, monkeypatch, tmp_path):

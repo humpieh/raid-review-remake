@@ -1,0 +1,23 @@
+/* Global styles: the parchment look of the desktop app. */
+:root {
+  --rr-ink: #2f2a1c;
+  --rr-ink-soft: #5c553f;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family:
+    'Segoe UI',
+    system-ui,
+    -apple-system,
+    Roboto,
+    'Helvetica Neue',
+    sans-serif;
+  color: var(--rr-ink);
+  background: linear-gradient(150deg, #ece4b8 0%, #ddd3a0 45%, #d0c596 100%) fixed;
+}
