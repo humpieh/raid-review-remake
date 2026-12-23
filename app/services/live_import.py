@@ -1,16 +1,17 @@
 """Live mode: follow tonight's log pull by pull while raiding.
 
 While on, a background thread queues an update of the live log (the newest guild log, still being
-written to) every CHECK_EVERY_S, so each new Mythic pull shows up about a minute after it ends.
+written to) every CHECK_EVERY_S, so each new Mythic pull shows up about 20 seconds after it ends when a
+page is open (the hosted site's minute trigger does the same when nobody has a page open).
 The guild's log list is read again every FIND_LOG_EVERY_S (a new log can be started mid-night).
-Cost per hour without new pulls: ~2 points per update + ~4.5 per list read, ~175 points.
+Cost per hour without new pulls: ~2 points per update + ~4.5 per list read, ~415 points.
 
 Faster: WoW's combat log (settings.wow_logs_dir) is read every WATCH_EVERY_S. When a Mythic raid
 pull ends there, updates follow RETRY_AFTER_S after it until WCL has the pull (the guild's uploader
 sends it within ~1 s), so it shows up in seconds. At most ~2 points per retry.
 
 Per guild (owner, 2026-11-09): each tracked guild has its own switch and several can be live at once (each
-~175 points/hour). One thread and one combat-log reader serve them all; a pull ending in your combat log brings
+~415 points/hour). One thread and one combat-log reader serve them all; a pull ending in your combat log brings
 every live guild's updates forward (the guild you're raiding with finds it, the others run out of retries:
 ~2 points each).
 
@@ -38,7 +39,7 @@ from app.services.import_queue import import_queue
 
 logger = logging.getLogger(__name__)
 
-CHECK_EVERY_S = 60
+CHECK_EVERY_S = 20
 FIND_LOG_EVERY_S = 5 * 60
 LIVE_WITHIN_MS = 30 * 60 * 1000     # a log that ended longer ago than this isn't live
 IDLE_OFF_S = 60 * 60
@@ -66,7 +67,7 @@ class LiveImporter:
         self.pulls: Optional[int] = None                # its Mythic pulls after that update
         self.last_error: Optional[str] = None
         self._found_at = 0.0
-        self._next_check = 0.0                       # the every-minute update
+        self._next_check = 0.0                       # the every-20-seconds update
         self._retry_at: list[float] = []             # updates after a pull ended in the combat log
         self._ended_at: Optional[float] = None       # when it ended (for the log line once found)
 
@@ -142,7 +143,7 @@ class LiveImporter:
         self._keep()
 
     def due(self, now: Optional[float] = None) -> bool:
-        """Time for an update: the every-minute one, or a retry after a pull ended."""
+        """Time for an update: the every-20-seconds one, or a retry after a pull ended."""
         now = now or time.time()
         retries = [t for t in self._retry_at if t <= now]
         if now < self._next_check and not retries:

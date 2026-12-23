@@ -1,13 +1,12 @@
 import { folderErrorText } from './live-log.service';
 
 describe('folderErrorText', () => {
-  it('explains the Program Files refusal and points to the mirror script', () => {
+  it('explains the Program Files refusal and says live mode does not need this page', () => {
     const message = folderErrorText(
       new Error("Can't open this folder because it contains system files."),
     );
     expect(message).toContain("won't open folders inside Program Files");
-    expect(message).toContain('wow-log-mirror.ps1');
-    expect(message).toContain('RaidReviewWoWLogs');
+    expect(message).toContain('live mode checks Warcraft Logs every 20 seconds');
   });
 
   it('passes any other refusal through as it is', () => {

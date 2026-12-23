@@ -184,6 +184,16 @@ body {
 .rr-nav-link:hover { background: var(--rr-hover); color: var(--rr-text); }
 .rr-nav-link.active { background: var(--rr-active); color: var(--rr-text-strong); font-weight: 600; }
 .rr-nav-link.dropdown-toggle::after { margin-left: auto; }
+/* Ingest menu: fixed header/footer rows, the log list scrolls inside, and the whole menu never leaves the
+   viewport (its height changes after the logs load, so the page's script repositions it then). */
+#wclLogsMenu {
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: hidden;
+}
+#wclLogsMenu.show { display: flex; flex-direction: column; }
+#wclLogsMenu > * { flex-shrink: 0; }
+#wclLogsMenu > #wclLogsBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .rr-theme-toggle { cursor: pointer; margin-top: 4px; }
 .rr-theme-toggle .rr-icon-sun { display: none; }
 [data-bs-theme="dark"] .rr-theme-toggle .rr-icon-sun { display: block; }
@@ -618,7 +628,8 @@ a[class*="cls-"]:hover { text-decoration: underline; }
   .mech-boss-body { padding: 0 8px 10px; }
   .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .table > :not(caption) > * > * { padding: 0.5rem 0.6rem; }
-  .rr-sidebar .dropdown-menu[data-bs-popper] {
+  .rr-sidebar .dropdown-menu[data-bs-popper],
+  #wclLogsMenu {
     position: static !important; inset: auto !important; transform: none !important;
     max-width: 100%; margin: 4px 0;
   }

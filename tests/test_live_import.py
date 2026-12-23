@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from app.models import Report, Tier
 from app.services import live_import
-from app.services.live_import import IDLE_OFF_S, LIVE_WITHIN_MS, LiveImporter, LiveImports
+from app.services.live_import import CHECK_EVERY_S, IDLE_OFF_S, LIVE_WITHIN_MS, LiveImporter, LiveImports
 
 NOW = 10_000_000.0   # seconds
 
@@ -43,7 +43,7 @@ def test_imports_the_live_log_then_updates_it(db, monkeypatch):
         db.commit()
         assert live.check(now=NOW + 60) == "LIVE"
         queue.enqueue.assert_called_with("LIVE", "Raid LIVE", update=True, live=True, guild="main")
-        assert f.call_count == 1   # the log list isn't read again every minute
+        assert f.call_count == 1   # the log list isn't read again on every check
 
 
 def test_no_live_log_queues_nothing(db, monkeypatch):
@@ -130,7 +130,7 @@ def test_a_pull_ending_in_the_combat_log_brings_updates_forward():
     assert live.due(now=NOW + 18)            # 8 s
     live.note_new_pulls(1, total=5)          # WCL has it: no more retries
     assert not live.due(now=NOW + 26)
-    assert live.due(now=NOW + 18 + 60)      # back to every minute
+    assert live.due(now=NOW + 18 + CHECK_EVERY_S)   # back to the regular interval
 
 
 def test_each_guild_follows_its_own_log(db, monkeypatch):

@@ -53,12 +53,11 @@ function text(error: unknown): string {
 export function folderErrorText(error: unknown): string {
   const message = text(error);
   if (/contains system files/i.test(message)) {
-    // Chrome and Edge refuse folders under Program Files (and resolve junctions back into it), where WoW's
-    // Logs folder usually is. The mirror script copies new log lines into Documents, which can be picked.
+    // Chrome and Edge refuse folders under Program Files, where WoW's Logs folder usually is. Live mode does
+    // not need this page: it checks Warcraft Logs every 20 seconds while the site is open.
     return (
       "Chrome and Edge won't open folders inside Program Files (they call them system files). " +
-      'Download and run wow-log-mirror.ps1 from this page before raiding, then choose ' +
-      'Documents\\RaidReviewWoWLogs here instead.'
+      'Choose a folder outside Program Files, or skip this page: live mode checks Warcraft Logs every 20 seconds.'
     );
   }
   return message;

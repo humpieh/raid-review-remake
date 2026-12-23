@@ -4,11 +4,12 @@
 // Ingest tab itself, also after closing the dropdown or changing page; when the
 // queue is done the page reloads with a summary. "Update" on an imported log imports only
 // the pulls added since (a log still being written to during the raid). "Live mode" does that
-// Update every minute by itself (app/services/live_import.py); the page reloads on each new pull.
+// Update every 20 seconds while a page is open (app/services/live_import.py); the page reloads on each new pull.
 (function () {
   const toggle = document.getElementById('wclLogsToggle');
   if (!toggle) return;
   const body = document.getElementById('wclLogsBody');
+  const menu = document.getElementById('wclLogsMenu');
   const footer = document.getElementById('wclLogsFooter');
   const header = document.getElementById('wclLogsHeader');
   const refreshBtn = document.getElementById('wclRefresh');
@@ -36,6 +37,19 @@
   function setMessage(html) {
     body.innerHTML = `<div class="px-3 py-3 small">${html}</div>`;
     footer.hidden = true;
+    updateMenu();
+  }
+
+  // The menu's height changes after the logs arrive (and when a status line wraps): Popper placed it while
+  // it was still short, so move it into the viewport again instead of leaving its footer below the screen.
+  function updateMenu() {
+    if (!menu || !menu.classList.contains('show')) return;
+    const dropdown = window.bootstrap && window.bootstrap.Dropdown && window.bootstrap.Dropdown.getInstance(toggle);
+    if (dropdown && typeof dropdown.update === 'function') dropdown.update();
+    else window.dispatchEvent(new Event('resize'));
+  }
+  if (menu && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(updateMenu).observe(menu);
   }
 
   function renderSignedOut() {
@@ -88,6 +102,7 @@
     }).join('') + '</div>';
     footer.hidden = false;
     updateImportButton();
+    updateMenu();
   }
 
   function checkboxes() { return [...body.querySelectorAll('label[data-code] input[type=checkbox]')]; }
@@ -237,7 +252,7 @@
     liveOn = !!s.enabled;
     liveSwitch.checked = liveOn;
     liveBadge.hidden = !liveOn;
-    let text = "Imports tonight's new pulls every minute. Turns off after an hour without a new pull.";
+    let text = "Imports tonight's new pulls every 20 seconds while a page is open (every minute otherwise). Turns off after an hour without a new pull.";
     if (liveOn) {
       text = s.code ? `Following “${s.title}”` : 'No log is being written to yet';
       if (s.last_check) text += ` — checked ${hhmm(s.last_check)}`;
@@ -269,6 +284,7 @@
   toggle.addEventListener('show.bs.dropdown', () => load(false).then(() => {
     autoRow.hidden = liveRow.hidden = footer.hidden;   // only when the log list (i.e. signed in) is showing
     if (!autoRow.hidden) { loadAuto(); loadLive(); }
+    updateMenu();
   }));
 
   // Auto-import and live mode start imports while you're on a page: look for queue activity now and

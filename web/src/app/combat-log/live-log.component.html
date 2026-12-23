@@ -2,7 +2,8 @@
   <header class="rr-spike__header">
     <h1>Raid Review</h1>
     <p class="rr-spike__lead">
-      Phase 0 check: the combat-log watcher. The rest of the app follows in the later phases.
+      Optional: report a pull the second it ends. Live mode already checks Warcraft Logs every 20 seconds while
+      the site is open, so this page is not needed for live updates.
     </p>
   </header>
 
@@ -59,15 +60,11 @@
       }
 
       <p class="rr-hint">
-        The usual folder is
-        <code>C:\Program Files (x86)\World of Warcraft\_retail_\Logs</code>, but Chrome and Edge refuse to open
-        folders inside Program Files (they call them system files). Download
-        <a href="/static/wow-log-mirror.ps1" download>wow-log-mirror.ps1</a> (or use
-        <code>scripts\wow-log-mirror.ps1</code> in the Raid Review folder), run it once before raiding (it copies
-        new log lines to <code>Documents\RaidReviewWoWLogs</code>) and choose
-        <code>C:\Users\&lt;you&gt;\Documents\RaidReviewWoWLogs</code> here instead. It is checked every 2 seconds
-        for pull ends (<code>ENCOUNTER_END</code>). Mythic pulls are highlighted. The first file is read from its
-        end, so only pulls that end after watching starts are listed.
+        Chrome and Edge refuse to open folders inside Program Files (they call them system files), where WoW's
+        <code>Logs</code> folder usually is. Choose a folder outside Program Files that holds a copy of
+        <code>WoWCombatLog.txt</code> to use this page. It is checked every 2 seconds for pull ends
+        (<code>ENCOUNTER_END</code>). Mythic pulls are highlighted. The first file is read from its end, so only
+        pulls that end after watching starts are listed.
       </p>
     }
   </article>
