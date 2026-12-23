@@ -159,6 +159,118 @@ const TOOLS = {
   selected_boss: '',
 };
 
+const RAIDER = {
+  raider: { id: 1, name: 'Anna', role: 'tank', class_name: 'Warrior', spec_name: 'Protection', is_active: true },
+  tier: { id: 1, name: 'This Raid', is_current: true },
+  boss_summary: [
+    {
+      boss_name: "Ula'tek",
+      pulls: 2,
+      night_pulls: { '2026-12-20': 2 },
+      wipes: 1,
+      night_wipes: { '2026-12-20': 1 },
+      raid_rate: 0.4,
+      deaths: 1,
+      night_deaths: { '2026-12-20': 1 },
+      caused: 0,
+      night_caused: {},
+      nights: ['2026-12-20'],
+    },
+  ],
+  parse_rows: [
+    {
+      boss_name: "Ula'tek",
+      nights: ['2026-12-20'],
+      kills: [
+        {
+          parse: 99,
+          ilvl_parse: 90,
+          amount: 12345,
+          metric: 'dps',
+          spec: 'Protection',
+          night: '2026-12-20',
+          link: 'https://www.warcraftlogs.com/reports/abc#fight=1',
+        },
+      ],
+    },
+  ],
+  death_timeline: [
+    {
+      date: '2026-12-20',
+      boss: "Ula'tek",
+      pull: 1,
+      is_kill: false,
+      ability: 'Venom',
+      ability_id: 123,
+      last_hits: [{ id: 123, name: 'Venom' }],
+      link: 'https://www.warcraftlogs.com/reports/abc#fight=1',
+      survival_abilities: [['Shield Wall', 4.2]],
+    },
+  ],
+  mechanic_groups: [
+    {
+      boss: "Ula'tek",
+      key: 'venom',
+      mechanic: 'Venom',
+      note: 'A tracked mechanic.',
+      ability_id: 123,
+      hits: [
+        {
+          date: '2026-12-20',
+          boss: "Ula'tek",
+          pull: 1,
+          key: 'venom',
+          mechanic: 'Venom',
+          note: 'A tracked mechanic.',
+          ability_id: 123,
+          at: '1:20',
+          damage: 100,
+          detail: null,
+          link: 'https://www.warcraftlogs.com/reports/abc#fight=1',
+        },
+      ],
+      damage: 100,
+    },
+  ],
+  night_trend: [
+    {
+      night: '2026-12-20',
+      pulls: 2,
+      wipes: 1,
+      deaths: 1,
+      hits: 1,
+      damage: 100,
+      death_rate: 1,
+      hit_rate: 0.5,
+      damage_rate: 50,
+      bar: 1,
+    },
+  ],
+  header: { pulls: 2, death_rate: 0.5, raid_rate: 0.4, tone: 'warn', hits_per_pull: 0.5, defs_per_pull: 1 },
+  cast_timeline: [
+    {
+      date: '2026-12-20',
+      boss: "Ula'tek",
+      pull: 1,
+      type: 'defensive_cd',
+      ability: 'Shield Wall',
+      ability_id: 871,
+      count: 1,
+      link: 'https://www.warcraftlogs.com/reports/abc#fight=1',
+      heal_amount: null,
+      is_overheal: false,
+      instances: [],
+    },
+  ],
+  chart_labels: [],
+  chart_data: [],
+  raid_nights: ['2026-12-20'],
+  boss_names: ["Ula'tek"],
+  boss_nights: { "Ula'tek": ['2026-12-20'] },
+  all_tiers: [{ id: 1, name: 'This Raid', is_current: true }],
+  selected_tier_id: 1,
+};
+
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -175,9 +287,11 @@ describe('App', () => {
                 ? MECHANICS
                 : url.includes('/api/tools')
                   ? TOOLS
-                  : url.includes('/api/dashboard')
-                    ? DASHBOARD
-                    : CONTEXT;
+                  : url.includes('/api/raiders/')
+                    ? RAIDER
+                    : url.includes('/api/dashboard')
+                      ? DASHBOARD
+                      : CONTEXT;
             return new Response(JSON.stringify(body), {
               status: 200,
               headers: { 'Content-Type': 'application/json' },
@@ -247,6 +361,19 @@ describe('App', () => {
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Shield Wall ×3');
+  });
+
+  it('renders the raider page with its header, tabs and overview', async () => {
+    await TestBed.inject(Router).navigateByUrl('/raiders/1');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).toContain('Anna');
+    expect(compiled.textContent).toContain('Protection');
+    expect(compiled.textContent).toContain('Death Timeline');
+    expect(compiled.textContent).toContain("Ula'tek");
   });
 
   it('toggles dark mode from the sidebar and remembers it', async () => {

@@ -1,0 +1,345 @@
+<section class="rr-raider">
+  @if (data(); as d) {
+    <div class="rr-hero">
+      <span [class]="'rr-hero-accent cls-' + classSlug(d.raider.class_name)"></span>
+      <app-role-icon [role]="d.raider.role" />
+      <div class="rr-hero-main">
+        <h1 [class]="'rr-hero-name cls-' + classSlug(d.raider.class_name)">{{ d.raider.name }}</h1>
+        <div class="rr-hero-chips">
+          <span class="rr-chip">{{ d.raider.class_name || 'Unknown class' }}@if (d.raider.spec_name) { · {{ d.raider.spec_name }}}</span>
+          @if (d.raider.role) {
+            <span class="rr-chip">{{ d.raider.role === 'dps' ? 'DPS' : d.raider.role.charAt(0).toUpperCase() + d.raider.role.slice(1) }}</span>
+          }
+        </div>
+      </div>
+      @if (d.header; as h) {
+        <div class="rr-stats">
+          <div class="rr-stat">
+            <div class="rr-stat-label">Pulls</div>
+            <div class="rr-stat-value">{{ h.pulls }}</div>
+            <div class="rr-stat-sub">this tier</div>
+          </div>
+          <div class="rr-stat" [class]="'rr-stat--' + (h.tone || 'none')">
+            <div class="rr-stat-label">Deaths / pull</div>
+            <div class="rr-stat-value">{{ rateText(h.death_rate) }}</div>
+            <div class="rr-stat-sub">raid {{ rateText(h.raid_rate) }}</div>
+          </div>
+          <div class="rr-stat">
+            <div class="rr-stat-label">Hits / pull</div>
+            <div class="rr-stat-value">{{ h.hits_per_pull == null ? '—' : h.hits_per_pull.toFixed(2) }}</div>
+            <div class="rr-stat-sub">boss mechanics</div>
+          </div>
+          <div class="rr-stat">
+            <div class="rr-stat-label">CDs / pull</div>
+            <div class="rr-stat-value">{{ h.defs_per_pull == null ? '—' : h.defs_per_pull.toFixed(1) }}</div>
+            <div class="rr-stat-sub">defensive cooldowns</div>
+          </div>
+        </div>
+      }
+    </div>
+
+    <div class="rr-tier-filter">
+      <label class="rr-filter">
+        <span class="rr-filter-label">Tier</span>
+        <select class="rr-select" [value]="d.selected_tier_id ?? ''" (change)="onTierChange(selectValue($event))">
+          @for (tier of d.all_tiers; track tier.id) {
+            <option [value]="tier.id">{{ tier.name }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    <div class="rr-tabs" role="tablist">
+      @for (item of tabs; track item.key) {
+        <button
+          type="button"
+          class="rr-tab"
+          [class.rr-tab--on]="tab() === item.key"
+          role="tab"
+          [attr.aria-selected]="tab() === item.key"
+          (click)="setTab(item.key)"
+        >
+          {{ item.label }}
+        </button>
+      }
+    </div>
+
+    @switch (tab()) {
+      @case ('overview') {
+        @if (!d.tier) {
+          <div class="rr-empty">No active tier set.</div>
+        } @else if (!d.boss_summary.length) {
+          <div class="rr-empty">No fights recorded for {{ d.raider.name }} this tier.</div>
+        } @else {
+          <div class="rr-table-wrap">
+            <table class="rr-table">
+              <thead>
+                <tr>
+                  <th>Boss</th>
+                  <th class="text-center">Pulls</th>
+                  <th class="text-center">Deaths</th>
+                  <th class="text-center" title="Deaths per wipe pull, against the raid average on that boss">Deaths / pull</th>
+                  <th class="text-center" title="Pulls lost to something they caused">Wipes caused</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (boss of d.boss_summary; track boss.boss_name) {
+                  <tr>
+                    <td><a [routerLink]="['/bosses']" [queryParams]="{ boss: boss.boss_name }">{{ boss.boss_name }}</a></td>
+                    <td class="text-center">{{ boss.pulls }}</td>
+                    <td class="text-center">{{ boss.deaths }}</td>
+                    <td class="text-center" [title]="'Raid average ' + rateText(boss.raid_rate)">{{ rateText(rate(boss)) }}</td>
+                    <td class="text-center">{{ boss.caused || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          @if (d.night_trend.length) {
+            <h3 class="rr-subtitle rr-section">Per raid night — trend</h3>
+            <div class="rr-table-wrap">
+              <table class="rr-table rr-table--small">
+                <thead>
+                  <tr>
+                    <th>Night</th><th class="text-center">Pulls</th><th class="text-center">Deaths</th>
+                    <th title="Deaths per wipe pull">Deaths / pull</th>
+                    <th class="text-center">Mechanic hits</th><th class="text-center">Hits / pull</th>
+                    <th class="text-right">Avoidable dmg / pull</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (trend of d.night_trend; track trend.night) {
+                    <tr>
+                      <td class="rr-muted">{{ trend.night }}</td>
+                      <td class="text-center">{{ trend.pulls }}</td>
+                      <td class="text-center">{{ trend.deaths }}</td>
+                      <td>
+                        <div class="rr-bar"><span [style.width.%]="trend.bar * 100"></span></div>
+                        {{ rateText(trend.death_rate) }}
+                      </td>
+                      <td class="text-center">{{ trend.hits }}</td>
+                      <td class="text-center">{{ trend.hit_rate == null ? '—' : trend.hit_rate.toFixed(2) }}</td>
+                      <td class="text-right">{{ trend.damage ? shortNum(trend.damage_rate ?? 0) : '—' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <p class="rr-hint">All bosses that night. Deaths per wipe pull; mechanic hits and avoidable damage follow the Mechanics rules.</p>
+          }
+        }
+      }
+
+      @case ('parses') {
+        @if (!d.parse_rows.length) {
+          <div class="rr-empty">No parses for {{ d.raider.name }} this tier.@if (d.raider.role === 'tank') { Tanks aren't ranked.}</div>
+        } @else {
+          <div class="rr-card">
+            <div class="rr-card-head">
+              <h2>Parses <span class="rr-hint">Mythic kills · Warcraft Logs</span></h2>
+              <span class="rr-hint">{{ metrics() }}</span>
+            </div>
+            <div class="rr-table-wrap">
+              <table class="rr-table rr-table--small">
+                <thead><tr><th>Boss</th><th class="text-right">Best</th><th class="text-right">Median</th><th class="text-right">Kills</th><th>Every kill <span class="rr-hint">oldest first</span></th></tr></thead>
+                <tbody>
+                  @for (row of d.parse_rows; track row.boss_name) {
+                    <tr>
+                      <td>{{ row.boss_name }}</td>
+                      <td class="text-right">{{ formatParse(best(row)) }}</td>
+                      <td class="text-right">{{ formatParse(median(row)) }}</td>
+                      <td class="text-right">{{ row.kills.length }}</td>
+                      <td>
+                        @for (kill of row.kills; track kill.link) {
+                          <a
+                            [class]="'rr-parse ' + parseClass(kill.parse)"
+                            [href]="kill.link"
+                            target="_blank"
+                            rel="noopener"
+                            [title]="kill.night + ' · ' + formatAmount(kill.amount) + ' ' + kill.metric.toUpperCase() + ' · ' + (kill.spec || '') + (kill.ilvl_parse == null ? '' : ' · item-level parse ' + kill.ilvl_parse.toFixed(0))"
+                          >
+                            {{ kill.parse.toFixed(0) }}
+                          </a>
+                        }
+                        @if (!row.kills.length) {
+                          <span class="rr-muted rr-small">no kill</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <p class="rr-hint">Parse % from Warcraft Logs at the time of each kill. Hover a kill for DPS/HPS, spec and item-level parse; click it to open the kill.</p>
+          </div>
+        }
+      }
+
+      @case ('timeline') {
+        @if (!d.death_timeline.length) {
+          <div class="rr-empty">No deaths recorded this tier.</div>
+        } @else {
+          <div class="rr-table-wrap">
+            <table class="rr-table rr-table--small">
+              <thead><tr><th>Date</th><th>Boss</th><th>Pull</th><th>Killed by</th><th>Survival Abilities</th><th>Link</th></tr></thead>
+              <tbody>
+                @for (death of d.death_timeline; track $index) {
+                  <tr>
+                    <td class="rr-muted rr-small">{{ death.date || '—' }}</td>
+                    <td>{{ death.boss }}</td>
+                    <td>
+                      {{ death.pull }}
+                      @if (death.is_kill) { <span class="rr-badge rr-badge--success">Kill</span> }
+                    </td>
+                    <td>
+                      @if (death.last_hits; as hits) {
+                        @for (hit of hits; track $index) {
+                          <div class="rr-small">
+                            @if (hit.id) {
+                              <a class="rr-link" [href]="'https://www.wowhead.com/spell=' + hit.id" target="_blank" rel="noopener">{{ hit.name }}</a>
+                            } @else {
+                              {{ hit.name }}
+                            }
+                          </div>
+                        }
+                      } @else if (death.ability && death.ability_id) {
+                        <a class="rr-link" [href]="'https://www.wowhead.com/spell=' + death.ability_id" target="_blank" rel="noopener">{{ death.ability }}</a>
+                      } @else {
+                        {{ death.ability || '—' }}
+                      }
+                    </td>
+                    <td class="rr-small">
+                      @if (death.survival_abilities.length) {
+                        @for (ability of death.survival_abilities; track $index) {
+                          <div><span class="rr-muted rr-mono">{{ ability[1].toFixed(2) }}s</span> {{ ability[0] }}</div>
+                        }
+                      } @else {
+                        <span class="rr-muted">—</span>
+                      }
+                    </td>
+                    <td><a class="rr-link" [href]="death.link" target="_blank" rel="noopener">↗</a></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+
+      @case ('mechanics') {
+        @if (!d.mechanic_groups.length) {
+          <div class="rr-empty">No tracked boss mechanics hit {{ d.raider.name }} this tier.</div>
+        } @else {
+          <div class="rr-table-wrap">
+            <table class="rr-table">
+              <thead><tr><th></th><th>Mechanic</th><th>Boss</th><th class="text-center">Hits</th><th class="text-right">Damage taken</th></tr></thead>
+              <tbody>
+                @for (group of d.mechanic_groups; track groupKey(group.boss, group.key)) {
+                  <tr class="rr-mech-row" (click)="toggleMechanic(groupKey(group.boss, group.key))" [title]="group.note + ' — click to list every hit'">
+                    <td class="rr-muted"><span class="rr-caret">{{ isMechanicOpen(groupKey(group.boss, group.key)) ? '▾' : '▸' }}</span></td>
+                    <td>{{ group.mechanic }}</td>
+                    <td class="rr-muted">{{ group.boss }}</td>
+                    <td class="text-center"><span class="rr-badge rr-badge--primary">{{ group.hits.length }}</span></td>
+                    <td class="text-right">{{ group.damage ? shortNum(group.damage) : '—' }}</td>
+                  </tr>
+                  @if (isMechanicOpen(groupKey(group.boss, group.key))) {
+                    <tr class="rr-mech-detail">
+                      <td colspan="5">
+                        <table class="rr-table rr-table--small">
+                          <thead><tr><th>Date</th><th>Pull</th><th class="text-right">Time in pull</th><th class="text-right">Damage</th><th>Details</th><th>Link</th></tr></thead>
+                          <tbody>
+                            @for (hit of group.hits; track $index) {
+                              <tr>
+                                <td class="rr-muted rr-small">{{ hit.date || '—' }}</td>
+                                <td>{{ hit.pull }}</td>
+                                <td class="text-right rr-mono rr-small">{{ hit.at }}</td>
+                                <td class="text-right">{{ hit.damage == null ? '—' : shortNum(hit.damage) }}</td>
+                                <td class="rr-small">{{ hit.detail || '' }}</td>
+                                <td><a class="rr-link" [href]="hit.link" target="_blank" rel="noopener">↗</a></td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="rr-hint">Click a mechanic to list every hit. Every hit counts; anything after a pull's wipe-limit death is ignored; hits taken while tanking aren't counted.</p>
+        }
+      }
+
+      @case ('tools') {
+        @if (!d.cast_timeline.length) {
+          <div class="rr-empty">No defensives or potions recorded this tier.</div>
+        } @else {
+          <div class="rr-table-wrap">
+            <table class="rr-table rr-table--small">
+              <thead><tr><th>Date</th><th>Boss</th><th>Pull</th><th>Ability</th><th>Type</th><th class="text-center">Uses</th><th>Link</th></tr></thead>
+              <tbody>
+                @for (cast of d.cast_timeline; track $index; let i = $index) {
+                  <tr [class.rr-clickable]="cast.instances.length > 0" (click)="cast.instances.length && toggleCast(i)">
+                    <td class="rr-muted rr-small">{{ cast.date || '—' }}</td>
+                    <td>{{ cast.boss }}</td>
+                    <td>{{ cast.pull }}</td>
+                    <td>
+                      @if (cast.ability_id) {
+                        <a class="rr-link" [href]="'https://www.wowhead.com/spell=' + cast.ability_id" target="_blank" rel="noopener">{{ cast.ability }}</a>
+                      } @else {
+                        {{ cast.ability }}
+                      }
+                    </td>
+                    <td><span class="rr-badge rr-badge--muted">{{ cast.type }}</span></td>
+                    <td class="text-center">
+                      {{ cast.count }}
+                      @if (cast.heal_amount) { <span class="rr-muted rr-small">({{ cast.heal_amount }})</span> }
+                      @else if (cast.is_overheal) { <span class="rr-muted rr-small">(0 healed)</span> }
+                      @if (cast.instances.length) { <span class="rr-muted rr-small">{{ isCastOpen(i) ? '▴' : '▾' }}</span> }
+                    </td>
+                    <td><a class="rr-link" [href]="cast.link" target="_blank" rel="noopener">↗</a></td>
+                  </tr>
+                  @if (cast.instances.length && isCastOpen(i)) {
+                    <tr class="rr-cast-detail">
+                      <td></td>
+                      <td colspan="6">
+                        <table class="rr-table rr-table--small">
+                          <tbody>
+                            @for (instance of cast.instances; track $index; let n = $index) {
+                              <tr>
+                                <td class="rr-muted rr-small">Instance {{ n + 1 }}</td>
+                                <td>{{ instance.heal_amount ? instance.heal_amount + ' healed' : instance.is_overheal ? '0 healed' : '—' }}</td>
+                                <td class="text-right"><a class="rr-link" [href]="instance.link" target="_blank" rel="noopener">↗</a></td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+
+      @case ('improve') {
+        <div class="rr-empty">Improve is built in a later phase. The server-rendered raider page has it today.</div>
+      }
+    }
+  }
+
+  @if (error(); as err) {
+    <div class="rr-alert rr-alert--bad" role="alert">
+      {{ err.message }}
+      <button type="button" class="rr-btn" (click)="reload()">Try again</button>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="rr-loading" aria-live="polite">Loading…</div>
+  }
+</section>

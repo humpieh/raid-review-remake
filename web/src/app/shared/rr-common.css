@@ -20,6 +20,99 @@
   color: var(--rr-ink-soft);
 }
 
+.rr-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 0.65rem;
+}
+
+.rr-stat {
+  padding: 0.7rem 0.85rem;
+  background: var(--rr-card-bg);
+  border: 1px solid var(--rr-border);
+  border-radius: 0.6rem;
+  box-shadow: var(--rr-card-shadow);
+}
+
+.rr-stat-label {
+  color: var(--rr-ink-soft);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rr-stat-value {
+  margin-top: 0.15rem;
+  color: var(--rr-ink);
+  font-size: 1.45rem;
+  font-weight: 700;
+}
+
+.rr-stat-sub {
+  color: var(--rr-ink-soft);
+  font-size: 0.75rem;
+}
+
+.rr-stat--good .rr-stat-value {
+  color: var(--rr-success, #1f8a4c);
+}
+
+.rr-stat--warn .rr-stat-value {
+  color: #e0b04a;
+}
+
+.rr-stat--bad .rr-stat-value {
+  color: var(--rr-danger, #d1383d);
+}
+
+.rr-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--rr-ink-soft);
+}
+
+.rr-filter-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rr-select {
+  min-width: 9rem;
+  padding: 0.35rem 0.45rem;
+  font: inherit;
+  color: var(--rr-ink);
+  background: var(--rr-input-bg);
+  border: 1px solid var(--rr-input-border);
+  border-radius: 0.35rem;
+}
+
+.rr-card {
+  padding: 0.9rem 1rem;
+  background: var(--rr-card-bg);
+  border: 1px solid var(--rr-border);
+  border-radius: 0.6rem;
+  box-shadow: var(--rr-card-shadow);
+}
+
+.rr-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.65rem;
+}
+
+.rr-card-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
 .rr-loading {
   padding: 0.35rem 0;
   color: var(--rr-ink-soft);

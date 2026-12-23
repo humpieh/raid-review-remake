@@ -185,8 +185,8 @@ export class ApiService {
   }
 
   /** One raider's page. */
-  raider<T = PageData>(id: string | number): Promise<T> {
-    return this.get<T>(`/api/raiders/${encodeURIComponent(String(id))}`);
+  raider<T = PageData>(id: string | number, params: PageParams = {}): Promise<T> {
+    return this.get<T>(withQuery(`/api/raiders/${encodeURIComponent(String(id))}`, params));
   }
 
   private async send<T>(path: string, init: RequestInit): Promise<T> {
