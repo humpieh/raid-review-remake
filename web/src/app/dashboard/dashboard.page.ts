@@ -110,6 +110,15 @@ export class DashboardPage implements OnInit {
     void this.router.navigate(['/dashboard']);
   }
 
+  protected async reactivate(row: RaiderData): Promise<void> {
+    try {
+      await this.api.reactivateRaider(row.id);
+      await this.load(this.route.snapshot.queryParams);
+    } catch (error) {
+      this.error.set(toApiError(error));
+    }
+  }
+
   protected reload(): void {
     void this.load(this.route.snapshot.queryParams);
   }

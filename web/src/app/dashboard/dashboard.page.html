@@ -141,7 +141,7 @@
             <div class="rr-table-wrap">
               <table class="rr-table rr-table--muted">
                 <thead>
-                  <tr><th>Name</th><th>Role</th><th>Class / Spec</th></tr>
+                  <tr><th>Name</th><th>Role</th><th>Class / Spec</th><th></th></tr>
                 </thead>
                 <tbody>
                   @for (row of d.hidden_raiders; track row.id) {
@@ -149,6 +149,7 @@
                       <td><a [routerLink]="['/raiders', row.id]" [class]="'cls-' + classSlug(row.class_name)">{{ row.name }}</a></td>
                       <td class="text-center"><app-role-icon [role]="row.role" /></td>
                       <td>{{ row.class_name || '—' }}@if (row.spec_name) {<span class="rr-muted"> / {{ row.spec_name }}</span>}</td>
+                      <td class="text-right"><button type="button" class="rr-btn rr-btn--ghost" (click)="reactivate(row)">Reactivate</button></td>
                     </tr>
                   }
                 </tbody>

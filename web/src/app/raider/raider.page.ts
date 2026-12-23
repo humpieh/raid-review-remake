@@ -40,6 +40,10 @@ export class RaiderPage implements OnInit {
   protected readonly improveLoading = signal(false);
   protected readonly improveSaving = signal(false);
   protected readonly improveError = signal<string | null>(null);
+  protected readonly editOpen = signal(false);
+  protected readonly editRole = signal('');
+  protected readonly editSpec = signal('');
+  protected readonly actionError = signal<string | null>(null);
   protected readonly trustedHtml = computed<SafeHtml>(() =>
     this.sanitizer.bypassSecurityTrustHtml(this.improveState()?.html ?? ''),
   );
@@ -308,6 +312,49 @@ export class RaiderPage implements OnInit {
 
   protected selectValue(event: Event): string {
     return (event.target as HTMLSelectElement).value;
+  }
+
+  protected inputValue(event: Event): string {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  protected openEdit(): void {
+    const raider = this.data()?.raider;
+    if (!raider) {
+      return;
+    }
+    this.editRole.set(raider.role ?? '');
+    this.editSpec.set(raider.spec_name ?? '');
+    this.actionError.set(null);
+    this.editOpen.set(true);
+  }
+
+  protected async saveEdit(): Promise<void> {
+    const id = this.raiderId();
+    try {
+      await this.api.updateRaider(id, this.editRole(), this.editSpec());
+      this.editOpen.set(false);
+      await this.load(this.route.snapshot.paramMap, this.route.snapshot.queryParams);
+    } catch (error) {
+      this.actionError.set(toApiError(error).message);
+    }
+  }
+
+  protected async toggleActive(): Promise<void> {
+    const raider = this.data()?.raider;
+    if (!raider) {
+      return;
+    }
+    try {
+      if (raider.is_active) {
+        await this.api.hideRaider(raider.id);
+      } else {
+        await this.api.reactivateRaider(raider.id);
+      }
+      await this.load(this.route.snapshot.paramMap, this.route.snapshot.queryParams);
+    } catch (error) {
+      this.actionError.set(toApiError(error).message);
+    }
   }
 }
 

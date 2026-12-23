@@ -10,6 +10,10 @@
           @if (d.raider.role) {
             <span class="rr-chip">{{ d.raider.role === 'dps' ? 'DPS' : d.raider.role.charAt(0).toUpperCase() + d.raider.role.slice(1) }}</span>
           }
+          <button type="button" class="rr-link-button" (click)="openEdit()">Edit role / spec</button>
+          <button type="button" class="rr-link-button" (click)="toggleActive()">
+            {{ d.raider.is_active ? 'Hide from dashboard' : 'Reactivate' }}
+          </button>
         </div>
       </div>
       @if (d.header; as h) {
@@ -37,6 +41,30 @@
         </div>
       }
     </div>
+
+    @if (editOpen()) {
+      <div class="rr-edit-form">
+        <label class="rr-filter">
+          <span class="rr-filter-label">Role</span>
+          <select class="rr-select" [value]="editRole()" (change)="editRole.set(selectValue($event))">
+            <option value="">— unset —</option>
+            <option value="tank">Tank</option>
+            <option value="healer">Healer</option>
+            <option value="dps">DPS</option>
+          </select>
+        </label>
+        <label class="rr-filter">
+          <span class="rr-filter-label">Spec</span>
+          <input class="rr-input" type="text" [value]="editSpec()" (input)="editSpec.set(inputValue($event))" placeholder="e.g. Protection" />
+        </label>
+        <button type="button" class="rr-btn" (click)="saveEdit()">Save</button>
+        <button type="button" class="rr-btn rr-btn--ghost" (click)="editOpen.set(false)">Cancel</button>
+      </div>
+    }
+
+    @if (actionError(); as actionError) {
+      <div class="rr-alert rr-alert--bad" role="alert">{{ actionError }}</div>
+    }
 
     <div class="rr-tier-filter">
       <label class="rr-filter">

@@ -214,6 +214,41 @@ export class ApiService {
     return this.post<T>(`/raiders/${encodeURIComponent(String(raiderId))}/improve`, { boss });
   }
 
+  /** Send one of the server page's forms (it answers with a redirect, which the browser follows). */
+  async submitForm(path: string, data: Record<string, string> = {}): Promise<void> {
+    this.pending.update((count) => count + 1);
+    try {
+      let response: Response;
+      try {
+        response = await this.request(path, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams(data).toString(),
+        });
+      } catch {
+        throw new ApiError('network', 0, UNREACHABLE_MESSAGE);
+      }
+      if (!response.ok) {
+        throw await refusal(response);
+      }
+    } finally {
+      this.pending.update((count) => count - 1);
+    }
+  }
+
+  hideRaider(raiderId: string | number): Promise<void> {
+    return this.submitForm(`/raiders/${encodeURIComponent(String(raiderId))}/hide`);
+  }
+
+  reactivateRaider(raiderId: string | number): Promise<void> {
+    return this.submitForm(`/raiders/${encodeURIComponent(String(raiderId))}/reactivate`);
+  }
+
+  updateRaider(raiderId: string | number, role: string, specName: string): Promise<void> {
+    return this.submitForm(`/raiders/${encodeURIComponent(String(raiderId))}/update`, { role, spec_name: specName });
+  }
+
   private async send<T>(path: string, init: RequestInit): Promise<T> {
     this.pending.update((count) => count + 1);
     try {
