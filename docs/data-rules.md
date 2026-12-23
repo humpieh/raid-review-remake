@@ -105,7 +105,8 @@ judged **per pull** (`fight_players.role` from WCL playerDetails) — players sw
   `first_players`, `soak`) stay 3 s (`RULE_WINDOW_MS`).
 - **Once per application** (`application_gap_ms`): a damage mechanic's events less than that apart are one
   hit. Outside Fester Burst (owner, 2026-12-20): one fail per time the player got the debuff, however many
-  of its ticks landed before they died or immuned; ticks under 5 s apart are one application.
+  of its ticks landed before they died or immuned; ticks under 10 s apart are one application (they come
+  every second, and two applications are never under 21 s apart).
 - **Difficulties** (`app/difficulty.py`): Heroic and Mythic pulls are both imported; each visitor looks at
   one at a time (the sidebar's switch). Every rule above counts on both unless the definition names
   `difficulties`. Difficulties are said by name, never by number.

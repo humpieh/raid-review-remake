@@ -263,13 +263,15 @@ def test_the_minute_trigger_does_the_hosted_work(fake_store, monkeypatch):
     jobs = [_job("a", "queued"), _job("b", "running"), _job("c", "done"), _job("d", "failed")]
     queue = SimpleNamespace(run_for=lambda seconds: calls.append(("work", seconds)) or jobs)
     importer = SimpleNamespace(check_due=lambda g: calls.append(("check", g)) or g == "beta")
+    live = SimpleNamespace(check_due=lambda: calls.append(("live", None)) or ["alpha"])
     monkeypatch.setattr(system, "import_queue", queue)
     monkeypatch.setattr(system, "auto_importer", importer)
+    monkeypatch.setattr(system, "live_imports", live)
     answer = TestClient(app).get("/api/system/tick", headers={"Authorization": "Bearer test-secret"}).json()
     assert answer["ok"] is True
-    assert answer["hosted"] == {"queue": {"waiting": 1, "running": 1, "done": 1, "failed": 1},
+    assert answer["hosted"] == {"liveChecked": ["alpha"], "queue": {"waiting": 1, "running": 1, "done": 1, "failed": 1},
                                 "autoImportChecked": ["beta"]}
-    assert calls == [("work", system.TICK_WORK_S), ("check", "alpha"), ("check", "beta")]
+    assert calls == [("live", None), ("work", system.TICK_WORK_S), ("check", "alpha"), ("check", "beta")]   # tonight's log first
 
 
 def test_the_minute_trigger_leaves_the_desktop_app_to_its_threads(monkeypatch):
@@ -278,6 +280,7 @@ def test_the_minute_trigger_leaves_the_desktop_app_to_its_threads(monkeypatch):
         raise AssertionError("a request did work on the desktop app")
     monkeypatch.setattr(system, "import_queue", SimpleNamespace(run_for=never))
     monkeypatch.setattr(system, "auto_importer", SimpleNamespace(check_due=never))
+    monkeypatch.setattr(system, "live_imports", SimpleNamespace(check_due=never))
     answer = TestClient(app).get("/api/system/tick", headers={"Authorization": "Bearer test-secret"}).json()
     assert answer["ok"] is True and answer["hosted"] is None
 
@@ -351,6 +354,84 @@ def test_the_pages_are_told_when_warcraft_logs_allows_requests_again(fake_store,
         assert answer.status_code == 429 and "allows requests again at" in answer.json()["detail"]
     finally:
         app.dependency_overrides.pop(database.get_db, None)
+        guilds.forget_guild(token)
+
+
+class _NoReport:
+    """What a live check asks of a guild's session: whether the live log is imported (here it isn't)."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def query(self, *args):
+        return self
+
+    def filter(self, *args):
+        return self
+
+    def first(self):
+        return None
+
+
+def test_live_mode_is_kept_in_the_store_and_moved_on_by_whoever_is_turn(fake_store, monkeypatch):
+    """Hosted: no thread. The switch and the timing live in the storage, and each step (the minute trigger's
+    or a page's poll's) takes over where the last server stopped."""
+    import time as time_module
+    from app.services import live_import as live_module
+    from app.services.live_import import LiveImports
+
+    guilds.add("Alpha")
+    guilds.add("Beta")
+    queued = []
+    monkeypatch.setattr(live_module, "import_queue", SimpleNamespace(
+        enqueue=lambda code, title="", update=False, live=False, guild=None: queued.append((code, update, live, guild))))
+    monkeypatch.setattr(live_module.wcl_auth, "get_user_token", lambda: "tok")
+    ended = int(time_module.time() * 1000) - 60_000            # a log still being written to
+    monkeypatch.setattr("app.services.guild_logs.guild_reports", lambda token, gid: {
+        "reports": [{"code": "LIVE1", "title": "Tonight", "endTime": ended}]})
+    monkeypatch.setattr(live_module, "session_for", lambda guild: _NoReport())
+
+    server = LiveImports()
+    server.set_enabled("alpha", True)
+    assert server._thread is None and server._tail is None      # nothing runs in the background
+    assert fake_store.settings["live:alpha"]["enabled"] is True
+    assert LiveImports().live_ids() == {"alpha"}                # another server's object: read from the store
+
+    trigger = LiveImports()                                     # e.g. the minute trigger's
+    assert trigger.check_due() == ["alpha"]                     # finds tonight's log, queues its import
+    assert queued == [("LIVE1", False, True, "alpha")]
+    assert trigger.check_due() == [] and len(queued) == 1       # not again within the minute
+    fake_store.settings["live:alpha"]["next_check"] = 0.0       # the minute is up
+    assert trigger.check_due() == ["alpha"] and len(queued) == 2
+
+    page = LiveImports()                                        # a page's poll, on another server
+    assert page.pull_ended({"name": "Boss", "kill": False}) == ["alpha"]   # a pull just ended somewhere
+    status = page.status("alpha")
+    assert status["enabled"] is True and status["code"] == "LIVE1" and status["last_check"]
+    assert len(fake_store.settings["live:alpha"]["retry_at"]) == len(live_module.RETRY_AFTER_S)   # left for the next
+
+    page.set_enabled("alpha", False)
+    assert LiveImports().live_ids() == set() and fake_store.settings["live:alpha"]["enabled"] is False
+
+
+def test_the_installed_app_reports_a_pull_that_just_ended(fake_store, monkeypatch):
+    """The combat-log watcher's call: every guild in live mode looks for the pull seconds later."""
+    from app.services import live_import as live_module
+    guilds.add("Alpha")
+    token = guilds.use_guild("alpha")
+    ended = []
+    monkeypatch.setattr(live_module, "live_imports", SimpleNamespace(
+        pull_ended=lambda end: ended.append(end) or ["alpha"]))
+    try:
+        client = TestClient(app)
+        answer = client.post("/wcl/live/pull-ended", json={"difficulty": 16, "name": "Boss", "kill": False}).json()
+        assert answer == {"ok": True, "live": ["alpha"]} and ended == [{"name": "Boss", "kill": False}]
+        not_raid = client.post("/wcl/live/pull-ended", json={"difficulty": 8, "name": "Boss"}).json()
+        assert not_raid["ok"] is False and len(ended) == 1     # a Mythic dungeon pull: not a raid's
+    finally:
         guilds.forget_guild(token)
 
 

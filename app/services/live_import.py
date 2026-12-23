@@ -15,15 +15,21 @@ every live guild's updates forward (the guild you're raiding with finds it, the 
 ~2 points each).
 
 Not saved: a restart turns it off, and it turns itself off after IDLE_OFF_S without a new pull.
+
+Hosted (app/store.py): no thread outlives a request there, so each guild's switch and timing live in the
+storage, and whoever's turn it is moves them on (LiveImports.check_due): the minute trigger
+(app/routers/system.py) or a page's poll (app/routers/wcl.py). The installed app's combat-log watcher
+reports a pull that just ended (POST /wcl/live/pull-ended), and every guild in live mode looks for it on
+Warcraft Logs seconds later.
 """
 import logging
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from app.config import settings
-from app import guilds
+from app import guilds, store
 from app.database import session_for
 from app.models import Report
 from app.services import wcl_auth
@@ -38,6 +44,12 @@ LIVE_WITHIN_MS = 30 * 60 * 1000     # a log that ended longer ago than this isn'
 IDLE_OFF_S = 60 * 60
 WATCH_EVERY_S = 2
 RETRY_AFTER_S = (3, 8, 15, 30, 45)   # after a pull ends in the combat log, until WCL has it
+_STATE_KEY = "live:{}"               # hosted: each guild's live state, among the storage's settings
+
+
+def _shown(when: Optional[datetime]) -> Optional[str]:
+    """A moment as the pages show it: with its zone (the desktop app's are local time, a server's are UTC)."""
+    return when.astimezone().isoformat(timespec="seconds") if when else None
 
 
 class LiveImporter:
@@ -65,13 +77,69 @@ class LiveImporter:
             self.last_sync = self.pulls = None
             self.last_new_pull = datetime.now()
             self._next_check, self._retry_at, self._ended_at = 0.0, [], None
+        self._keep()
+
+    # --- Hosted: the state lives in the storage, and every server's turn starts where the last one stopped ---
+
+    def _saved(self) -> dict:
+        return {"enabled": self.enabled, "code": self.code, "title": self.title,
+                "last_check": self.last_check.isoformat(timespec="seconds") if self.last_check else None,
+                "last_new_pull": self.last_new_pull.isoformat(timespec="seconds") if self.last_new_pull else None,
+                "last_sync": self.last_sync.isoformat(timespec="seconds") if self.last_sync else None,
+                "pulls": self.pulls, "last_error": self.last_error,
+                "found_at": self._found_at, "next_check": self._next_check,
+                "retry_at": self._retry_at, "ended_at": self._ended_at}
+
+    def _restore(self, saved: dict) -> None:
+        when = lambda text: datetime.fromisoformat(text) if text else None
+        self.enabled = bool(saved.get("enabled"))
+        self.code, self.title = saved.get("code"), saved.get("title")
+        self.last_check = when(saved.get("last_check"))
+        self.last_new_pull = when(saved.get("last_new_pull"))
+        self.last_sync, self.pulls, self.last_error = when(saved.get("last_sync")), saved.get("pulls"), saved.get("last_error")
+        self._found_at = saved.get("found_at") or 0.0
+        self._next_check = saved.get("next_check") or 0.0
+        self._retry_at = list(saved.get("retry_at") or [])
+        self._ended_at = saved.get("ended_at")
+
+    def _take_over(self) -> None:
+        """Hosted: the state the last server left, where there is one."""
+        if not store.hosted():
+            return
+        saved = store.get_setting(_STATE_KEY.format(self.guild))
+        if isinstance(saved, dict):
+            self._restore(saved)
+
+    def _keep(self) -> None:
+        """Hosted: leave the state where the next server finds it."""
+        if store.hosted():
+            store.put_setting(_STATE_KEY.format(self.guild), self._saved())
+
+    def hosted_step(self) -> Optional[str]:
+        """Hosted: this guild's step, for whoever's turn it is (the minute trigger, a page's poll): take over
+        the state the last server left, update if one is due, and leave the state for the next. Returns the
+        live log's code when it queued an update."""
+        self._take_over()
+        if not self.enabled:
+            return None
+        code = None
+        try:
+            if self.due():
+                code = self.check()
+        except Exception as exc:
+            logger.exception("Live check for %s failed", self.guild)
+            self.last_error = str(exc)
+        self._keep()
+        return code
 
     def pull_ended(self, end: dict, now: Optional[float] = None) -> None:
-        """A Mythic raid pull ended in the combat log: look for it on WCL right after."""
+        """A Heroic or Mythic raid pull ended in the combat log: look for it on WCL right after."""
+        self._take_over()   # hosted: another server may have moved things on since this one looked
         now = now or time.time()
         logger.info("Live (%s): %s %s in the combat log", self.guild, end["name"], "kill" if end["kill"] else "wipe")
         self._ended_at = now
         self._retry_at = [now + s for s in RETRY_AFTER_S]
+        self._keep()
 
     def due(self, now: Optional[float] = None) -> bool:
         """Time for an update: the every-minute one, or a retry after a pull ended."""
@@ -125,9 +193,9 @@ class LiveImporter:
             "enabled": self.enabled,
             "code": self.code,
             "title": self.title,
-            "last_check": self.last_check.isoformat(timespec="seconds") if self.last_check else None,
-            "last_new_pull": self.last_new_pull.isoformat(timespec="seconds") if self.last_new_pull else None,
-            "last_sync": self.last_sync.isoformat(timespec="seconds") if self.last_sync else None,
+            "last_check": _shown(self.last_check),
+            "last_new_pull": _shown(self.last_new_pull),
+            "last_sync": _shown(self.last_sync),
             "pulls": self.pulls,
             "last_error": self.last_error,
             "combat_log": tail.path.name if tail and tail.path else None,
@@ -143,6 +211,8 @@ class LiveImports:
         self._tail: Optional[CombatLogTail] = None
         self._wake = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._live_seen: set[str] = set()     # hosted: the live guilds as last read from the storage
+        self._live_seen_at = 0.0
 
     def get(self, guild_id: str) -> LiveImporter:
         with self._lock:
@@ -157,6 +227,8 @@ class LiveImports:
     def set_enabled(self, guild_id: str, on: bool) -> None:
         imp = self.get(guild_id)
         imp.set_enabled(on)
+        if store.hosted():
+            return      # no thread there: the minute trigger or a page's poll moves it on (check_due)
         if on:
             if self._tail is None:
                 self._tail = CombatLogTail(settings.wow_logs_dir)   # starts at the log's current end
@@ -167,12 +239,46 @@ class LiveImports:
         elif not self.live():
             self._tail = None   # the next switch-on starts at the log's end again
 
+    def live_ids(self) -> set[str]:
+        """The guilds in live mode: from memory (the desktop app's thread keeps it), or, hosted, from the
+        storage, where the last server left the switches (looked at again every few seconds)."""
+        if not store.hosted():
+            with self._lock:
+                return {i.guild for i in self._importers.values() if i.enabled}
+        if time.time() - self._live_seen_at < 5.0:
+            return set(self._live_seen)
+        live = set()
+        for g in guilds.all_guilds():
+            saved = store.get_setting(_STATE_KEY.format(g.id))
+            if isinstance(saved, dict) and saved.get("enabled"):
+                live.add(g.id)
+        self._live_seen, self._live_seen_at = live, time.time()
+        return set(live)
+
+    def check_due(self) -> list[str]:
+        """Hosted: every guild's live step (LiveImporter.hosted_step). Returns the guilds whose live log it
+        queued an update for."""
+        if not store.hosted():
+            return []
+        return [g.id for g in guilds.all_guilds() if self.get(g.id).hosted_step()]
+
+    def pull_ended(self, end: dict) -> list[str]:
+        """A raid pull just ended in someone's combat log: every guild in live mode looks for it on Warcraft
+        Logs right away. Returns them."""
+        guild_ids = sorted(self.live_ids())
+        for guild_id in guild_ids:
+            self.get(guild_id).pull_ended(end)
+        return guild_ids
+
     def forget(self, guild_id: str) -> None:
         """A deleted guild."""
         with self._lock:
             imp = self._importers.pop(guild_id, None)
         if imp:
             imp.enabled = False
+        if store.hosted():
+            store.delete_setting(_STATE_KEY.format(guild_id))
+            self._live_seen_at = 0.0
 
     def _run(self) -> None:
         while True:
@@ -199,9 +305,14 @@ class LiveImports:
             self._wake.wait(WATCH_EVERY_S if self._tail and self._tail.folder else CHECK_EVERY_S)
 
     def status(self, guild_id: str) -> dict:
-        out = self.get(guild_id).status(self._tail)
+        imp = self.get(guild_id)
+        if store.hosted():      # what the last server left, not only what this one remembers
+            saved = store.get_setting(_STATE_KEY.format(guild_id))
+            if isinstance(saved, dict):
+                imp._restore(saved)
+        out = imp.status(self._tail)
         names = guilds.labels()
-        out["others_live"] = [names.get(i.guild, i.guild) for i in self.live() if i.guild != guild_id]
+        out["others_live"] = [names.get(g, g) for g in sorted(self.live_ids()) if g != guild_id]
         return out
 
 

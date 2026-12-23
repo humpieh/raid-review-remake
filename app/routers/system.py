@@ -1,8 +1,8 @@
 """Phase 0 spike: the addresses the outside world calls.
 
 - /api/system/tick: the every-minute trigger (cron-job.org). A hosted deployment has no threads of its own,
-  so the trigger does their work: queued imports advance for a short while, and auto-import checks the
-  guilds whose turn it is (_hosted_work). The live sync itself arrives in phase 3.
+  so the trigger does their work: live mode looks for tonight's new pulls, queued imports advance for a
+  short while, and auto-import checks the guilds whose turn it is (_hosted_work).
 - /api/system/db-check: the deployed app's storage: can it reach its PostgreSQL database, do the storage
   tables exist, and is every guild's schema at its latest migration?
 
@@ -24,6 +24,7 @@ from app import guilds, store
 from app.db_setup import is_current
 from app.services.auto_import import auto_importer
 from app.services.import_queue import import_queue
+from app.services.live_import import live_imports
 
 router = APIRouter(prefix="/api/system")
 
@@ -59,9 +60,11 @@ def _hosted_work() -> Optional[dict]:
     it is. Nothing to do on the desktop app: None."""
     if not store.hosted():
         return None
+    live = live_imports.check_due()       # tonight's log first: its update joins this minute's queue work
     jobs = import_queue.run_for(TICK_WORK_S)
     checked = [g.id for g in guilds.all_guilds() if auto_importer.check_due(g.id)]
     return {
+        "liveChecked": live,
         "queue": {state: sum(job["status"] == status for job in jobs)
                   for state, status in (("waiting", "queued"), ("running", "running"),
                                         ("done", "done"), ("failed", "failed"))},

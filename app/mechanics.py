@@ -112,10 +112,12 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
         # more than 10 yd from the Wretch. Only the ticks count (positions confirmed: tick-takers
         # stood ~28 yd away, everyone else ~8 yd); 12 ticks merge into one hit per burst.
         # One fail per time the player got it (owner, 2026-12-20), not per tick: a death or an immunity
-        # midway cuts the ticks short. They come under 3 s apart, so 5 s apart is another application.
+        # midway cuts the ticks short. Measured on the guild's logs (16,320 ticks): inside one application
+        # the ticks come 0.5-1.5 s apart for the debuff's 12 s, and two applications are never under 21 s
+        # apart. 10 s lies between, so one application is one hit however long it lasts.
         Mechanic("fester-outside", "Outside Fester Burst",
                  "More than 10 yd from the Blightscale Wretch when Fester Burst went off: one fail per time",
-                 (("damage", 1310763),), ticks_only=True, application_gap_ms=5_000),
+                 (("damage", 1310763),), ticks_only=True, application_gap_ms=10_000),
         # Egg mistakes, one column:
         #  - every hit by Noxious Splash 1307635 — the debuff (your egg cracked) or its direct
         #    damage (a neighbour's egg cracked next to you); its damage-over-time ticks don't

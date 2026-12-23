@@ -30,7 +30,7 @@ def guild_nav() -> dict:
     """The dropdown: the shown guild and every tracked one (with its live / auto-import state)."""
     from app.services.live_import import live_imports   # lazy: it imports the queue
     names = guilds.labels()
-    live = {i.guild for i in live_imports.live()}
+    live = live_imports.live_ids()   # from memory, or hosted from the storage (app/services/live_import.py)
     current = guilds.current_id()
     return {"current": current, "label": names.get(current, current) or "No guild",
             "guilds": [{"id": g.id, "label": names[g.id], "server": g.server, "region": g.region.upper(),

@@ -166,7 +166,28 @@ def wcl_live_toggle(body: AutoImportRequest):
     from app.services.live_import import live_imports
     gid = guilds.current_id()
     live_imports.set_enabled(gid, body.enabled)
+    if body.enabled and store.hosted():
+        live_imports.get(gid).hosted_step()   # no thread to wake there: look for tonight's log now
     return live_imports.status(gid)
+
+
+class PullEndedRequest(BaseModel):
+    difficulty: int          # WoW's combat-log difficulty id
+    name: str = ""
+    kill: bool = False
+
+
+@router.post("/wcl/live/pull-ended")
+def wcl_live_pull_ended(body: PullEndedRequest):
+    """The installed app's combat-log watcher reports that a raid pull just ended
+    (app/services/live_import.py): every guild in live mode looks for the pull on Warcraft Logs seconds
+    later instead of at the next minute. Returns those guilds; the watcher then keeps asking the queue to run
+    (POST /wcl/import/run) until the pull is there."""
+    from app.services.combat_log import RAID_PULL_DIFFICULTIES
+    from app.services.live_import import live_imports
+    if body.difficulty not in RAID_PULL_DIFFICULTIES:
+        return {"ok": False, "live": [], "detail": "Not a Heroic or Mythic raid pull."}
+    return {"ok": True, "live": live_imports.pull_ended({"name": body.name, "kill": body.kill})}
 
 
 @router.get("/wcl/import/status")
@@ -184,7 +205,10 @@ def wcl_import_run():
     """Asked by the page that waits for its imports (app/static/wcl-logs.js) where it used to ask for the
     status. Hosted, the request does the queue's work for a while and then answers as the status does; the
     desktop app's thread does the work and this only reports (app/services/import_queue.py)."""
-    jobs = import_queue.run_for(RUN_SECONDS)
+    if store.hosted():
+        from app.services.live_import import live_imports
+        live_imports.check_due()     # a page open in the raid moves live mode on too, on any night; first,
+    jobs = import_queue.run_for(RUN_SECONDS)     # so tonight's update joins this request's work
     return {"active": any(j["status"] in ("queued", "running") for j in jobs), "jobs": jobs,
             "waitingForWcl": _waiting_for_wcl()}
 
