@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Officers — Raid Review{% endblock %}
+{% block page_id %}officers{% endblock %}
+{% block content %}
+{% call ui.page_header("Officers", "Who may sign in to this site. New officers get a temporary password they must change at their first sign-in.") %}{% endcall %}
+
+{% if notice %}
+<div class="alert alert-info alert-dismissible fade show" role="alert" data-ui="officers-notice">
+  {{ notice }}
+  <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+<div class="rr-card p-3 mb-3" data-ui="officer-add">
+  <form method="post" action="/officers/add" class="d-flex gap-2 align-items-end flex-wrap">
+    <label class="flex-grow-1">
+      <span class="form-label small fw-semibold mb-1 d-block">New officer's username</span>
+      <input class="form-control form-control-sm" name="username" autocomplete="off" autocapitalize="none"
+             spellcheck="false" placeholder="e.g. anna" required>
+    </label>
+    <button type="submit" class="btn btn-sm btn-primary">Add officer</button>
+  </form>
+  <div class="small text-muted mt-2">A temporary password is shown once after adding them. It is not kept anywhere.</div>
+</div>
+
+<div class="rr-card table-responsive">
+  <table class="table table-sm align-middle mb-0">
+    <thead>
+      <tr>
+        <th>Officer</th>
+        <th>Status</th>
+        <th class="text-center">Sign-ins</th>
+        <th>Last sign-in</th>
+        <th>Added</th>
+        <th class="text-end">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for o in officers %}
+      <tr data-officer="{{ o.username }}">
+        <td>
+          <strong>{{ o.username }}</strong>{% if o.id == me.id %} <span class="badge text-bg-secondary">you</span>{% endif %}
+        </td>
+        <td class="small">
+          {% if o.is_admin %}<span class="badge text-bg-primary">Admin</span>{% endif %}
+          {% if o.disabled %}<span class="badge text-bg-danger">Disabled</span>{% endif %}
+          {% if o.must_change_password %}<span class="badge text-bg-warning">Temporary password</span>{% endif %}
+        </td>
+        <td class="text-center">{{ o.sessions }}</td>
+        <td class="small text-muted">{{ o.signed_in_at|stockholm_time }}</td>
+        <td class="small text-muted">{{ o.created_at|stockholm_time }}</td>
+        <td class="text-end">
+          <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+            <form method="post" action="/officers/{{ o.id }}/password" class="d-inline">
+              <button type="submit" class="btn btn-sm btn-outline-secondary" title="Make a new temporary password and end all sign-ins">New temporary password</button>
+            </form>
+            <form method="post" action="/officers/{{ o.id }}/admin" class="d-inline">
+              <button type="submit" class="btn btn-sm btn-outline-secondary">{{ 'Remove admin' if o.is_admin else 'Make admin' }}</button>
+            </form>
+            {% if o.id != me.id %}
+            <form method="post" action="/officers/{{ o.id }}/disabled" class="d-inline">
+              <button type="submit" class="btn btn-sm btn-outline-{{ 'secondary' if o.disabled else 'danger' }}">{{ 'Enable' if o.disabled else 'Disable' }}</button>
+            </form>
+            {% endif %}
+            {% if o.sessions %}
+            <form method="post" action="/officers/{{ o.id }}/sessions" class="d-inline">
+              <button type="submit" class="btn btn-sm btn-outline-secondary" title="Sign this officer out everywhere">End sign-ins</button>
+            </form>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

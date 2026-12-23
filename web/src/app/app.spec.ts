@@ -1,24 +1,55 @@
 import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
+import { routes } from './app.routes';
+import { API_FETCH } from './core/api';
+
+const CONTEXT = {
+  guild: { id: 'skitsamma', label: 'Skitsamma' },
+  guilds: [{ id: 'skitsamma', label: 'Skitsamma', server: 'Tarren Mill', region: 'EU', live: false, auto: false }],
+  difficulty: {
+    current: 5,
+    name: 'Mythic',
+    options: [
+      { id: 4, name: 'Heroic', pulls: 2 },
+      { id: 5, name: 'Mythic', pulls: 5 },
+    ],
+  },
+  tiers: [{ id: 1, name: 'This Raid', is_current: true }],
+};
 
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-    })
-      .compileComponents();
+      providers: [
+        provideRouter(routes),
+        {
+          provide: API_FETCH,
+          useValue: async () =>
+            new Response(JSON.stringify(CONTEXT), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+        },
+      ],
+    }).compileComponents();
   });
 
   it('should create the app', () => {
     const fixture = TestBed.createComponent(App);
-    const app = fixture.componentInstance;
-    expect(app).toBeTruthy();
+    expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('should render the title', async () => {
+  it('renders the shell with the guild, difficulty switch and page links', async () => {
+    await TestBed.inject(Router).navigateByUrl('/dashboard');
     const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('h1')?.textContent).toContain('Raid Review');
+    expect(compiled.querySelector('select')?.value).toBe('skitsamma');
+    expect(compiled.textContent).toContain('Heroic');
+    expect(compiled.textContent).toContain('Mythic');
+    expect(compiled.querySelector('a[href*="bosses"]')).toBeTruthy();
+    expect(compiled.textContent).toContain('Dashboard');
   });
 });

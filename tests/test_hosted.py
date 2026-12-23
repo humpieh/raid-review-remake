@@ -211,7 +211,8 @@ def test_the_health_check_reports_the_storage(fake_store, monkeypatch):
     body = report.json()
     assert body["ok"] is True and body["server"] == "PostgreSQL 17.4" and body["database"] == "neondb"
     assert body["storage"] == {
-        "tables": ["app_files", "app_guilds", "app_jobs", "app_settings", "app_wcl_cache", "app_wcl_reports"],
+        "tables": ["app_files", "app_guilds", "app_jobs", "app_officer_sessions", "app_officers",
+                   "app_settings", "app_wcl_cache", "app_wcl_reports"],
         "guilds": [],
         "guildsNeedingMigration": [],
     }

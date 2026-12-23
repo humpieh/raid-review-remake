@@ -1,8 +1,22 @@
 """Shared Jinja2 templates instance + filters used by every page."""
+from datetime import timezone
+from zoneinfo import ZoneInfo
+
 from fastapi.templating import Jinja2Templates
 
 from app.config import APP_DIR
 from app.death_limit import DEATH_LIMITS, DEFAULT_DEATH_LIMIT, death_limit
+
+_EUROPE = ZoneInfo("Europe/Stockholm")
+
+
+def stockholm_time(dt) -> str:
+    """A stored instant as the clock in Stockholm shows it: 24-hour, YYYY-MM-DD HH:MM. None -> 'never'."""
+    if dt is None:
+        return "never"
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(_EUROPE).strftime("%Y-%m-%d %H:%M")
 
 
 def _wipe_limit(request) -> dict:
@@ -58,6 +72,7 @@ def asset(path: str) -> str:
 templates.env.filters["class_slug"] = class_slug
 templates.env.filters["short_num"] = short_num
 templates.env.filters["parse_tier"] = parse_tier
+templates.env.filters["stockholm_time"] = stockholm_time
 templates.env.globals["asset"] = asset
 templates.env.globals["zip"] = zip
 
@@ -86,3 +101,11 @@ def _update_available():
 
 
 templates.env.globals["update_available"] = _update_available
+
+
+def _signed_in_officer(request):
+    """The officer signed in for this request (app/main.py's needs_officer), or None (desktop, or signed out)."""
+    return getattr(request.state, "officer", None)
+
+
+templates.env.globals["signed_in_officer"] = _signed_in_officer

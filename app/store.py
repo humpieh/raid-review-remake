@@ -29,7 +29,7 @@ import re
 import time
 import zlib
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Iterator, Optional
 
 from sqlalchemy import (
@@ -51,6 +51,7 @@ from sqlalchemy import (
     func,
     select,
     text,
+    update,
 )
 from sqlalchemy.dialects.postgresql import insert   # insert ... on conflict: this storage is PostgreSQL only
 from sqlalchemy.engine import Connection, Engine
@@ -147,6 +148,34 @@ jobs_table = Table(
     Column("started_at", DateTime(timezone=True)),                   # again goes last
     Column("finished_at", DateTime(timezone=True)),
     UniqueConstraint("guild_id", "code", name="app_jobs_one_per_guild_and_log"),
+)
+
+# Officers (hosted): the people allowed in. Before the first one exists the access key guards the site
+# (app/main.py); from then on each officer signs in (app/routers/auth.py).
+officers_table = Table(
+    "app_officers",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("username", String(64), nullable=False, unique=True),            # stored in lower case
+    Column("password_hash", Text, nullable=False),                          # app/services/officers.py
+    Column("is_admin", Boolean, nullable=False, default=False),             # manages the other officers
+    Column("must_change_password", Boolean, nullable=False, default=True),  # signed in with a temporary one
+    Column("disabled", Boolean, nullable=False, default=False),
+    Column("failed_attempts", Integer, nullable=False, default=0),
+    Column("locked_until", DateTime(timezone=True)),                         # after too many wrong passwords
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("signed_in_at", DateTime(timezone=True)),                         # last successful sign-in
+)
+# A signed-in officer's session: their cookie carries a random token; only its hash is kept here.
+officer_sessions_table = Table(
+    "app_officer_sessions",
+    metadata,
+    Column("token_hash", String(64), primary_key=True),
+    Column("officer_id", BigInteger, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("seen_at", DateTime(timezone=True), nullable=False),
+    Column("client", String(200), nullable=False, default=""),               # the browser, for the officers page
 )
 
 # The guild fields kept in app_guilds (Guild in app/guilds.py; db_file is a desktop-only detail).
@@ -405,6 +434,123 @@ def delete_file(name: str) -> None:
     with session() as db:
         db.execute(delete(files_table).where(files_table.c.name == name))
         db.commit()
+
+
+# --- Officers and their sessions (hosted: app/routers/auth.py) ---------------------------------------------------
+
+SESSION_DAYS = 30            # a sign-in lasts this long, and starts over whenever the officer comes back
+_LOCK_AFTER, _LOCK_MINUTES = 5, 15          # wrong passwords before a lockout, and how long it lasts
+_SESSION_TOUCH_S = 3600                     # a sign-in is extended when the officer returns after this long
+_officers_exist: Optional[bool] = None
+_officers_checked_at = 0.0
+
+
+def officers_exist() -> bool:
+    """Is there an officer yet? Before the first one, the access key guards the site. Every request asks, so
+    the answer is kept a few seconds."""
+    global _officers_exist, _officers_checked_at
+    if engine is None:
+        return False
+    now = time.monotonic()
+    if _officers_exist is None or now - _officers_checked_at > 5.0:
+        with session() as db:
+            _officers_exist = db.execute(select(func.count()).select_from(officers_table)).scalar() > 0
+        _officers_checked_at = now
+    return _officers_exist
+
+
+def _officers_may_have_changed() -> None:
+    global _officers_exist
+    _officers_exist = None
+
+
+def officers() -> list[dict]:
+    """Every officer, oldest first, with how many sign-ins each has now."""
+    o, s = officers_table, officer_sessions_table
+    with session() as db:
+        rows = db.execute(select(o).order_by(o.c.id)).mappings().all()
+        counts = dict(db.execute(select(s.c.officer_id, func.count()).where(
+            s.c.expires_at > datetime.now(timezone.utc))).group_by(s.c.officer_id)).all()
+    return [{**dict(row), "sessions": counts.get(row["id"], 0)} for row in rows]
+
+
+def officer_by_name(username: str) -> Optional[dict]:
+    with session() as db:
+        row = db.execute(select(officers_table).where(officers_table.c.username == username)).mappings().first()
+    return dict(row) if row else None
+
+
+def officer_by_id(officer_id: int) -> Optional[dict]:
+    with session() as db:
+        row = db.execute(select(officers_table).where(officers_table.c.id == officer_id)).mappings().first()
+    return dict(row) if row else None
+
+
+def admin_count() -> int:
+    with session() as db:
+        return db.execute(select(func.count()).select_from(officers_table).where(
+            officers_table.c.is_admin == True, officers_table.c.disabled == False)).scalar()   # noqa: E712
+
+
+def add_officer(username: str, password_hash: str, is_admin: bool = False) -> dict:
+    """A new officer with a password they must change."""
+    with session() as db:
+        row = db.execute(insert(officers_table).values(
+            username=username, password_hash=password_hash, is_admin=is_admin, must_change_password=True,
+            created_at=datetime.now(timezone.utc)).returning(officers_table)).mappings().first()
+        db.commit()
+    _officers_may_have_changed()
+    return dict(row)
+
+
+def update_officer(officer_id: int, **fields) -> None:
+    """password_hash, is_admin, must_change_password, disabled, failed_attempts, locked_until, signed_in_at."""
+    with session() as db:
+        db.execute(update(officers_table).where(officers_table.c.id == officer_id).values(**fields))
+        db.commit()
+
+
+def open_session(token_hash: str, officer_id: int, client: str) -> None:
+    now = datetime.now(timezone.utc)
+    with session() as db:
+        db.execute(insert(officer_sessions_table).values(
+            token_hash=token_hash, officer_id=officer_id, created_at=now, seen_at=now,
+            expires_at=now + timedelta(days=SESSION_DAYS), client=client[:200]))
+        db.commit()
+
+
+def find_session(token_hash: str) -> Optional[dict]:
+    """The officer signed in with this token, for the request that carries it: {"officer": {...}, "renewed":
+    whether the sign-in was just extended (its cookie then starts over too)}. None when it is over, was
+    ended, or the officer is disabled."""
+    now = datetime.now(timezone.utc)
+    s, o = officer_sessions_table, officers_table
+    with session() as db:
+        sess = db.execute(s.select().where(s.c.token_hash == token_hash, s.c.expires_at > now)).mappings().first()
+        officer = db.execute(o.select().where(o.c.id == sess["officer_id"], o.c.disabled == False)   # noqa: E712
+                             ).mappings().first() if sess else None
+        renewed = False
+        if officer and (now - sess["seen_at"]).total_seconds() > _SESSION_TOUCH_S:   # back after a while
+            db.execute(update(s).where(s.c.token_hash == token_hash)
+                       .values(expires_at=now + timedelta(days=SESSION_DAYS), seen_at=now))
+            db.commit()
+            renewed = True
+    return {"officer": dict(officer), "renewed": renewed} if officer else None
+
+
+def end_session(token_hash: str) -> None:
+    with session() as db:
+        db.execute(delete(officer_sessions_table).where(officer_sessions_table.c.token_hash == token_hash))
+        db.commit()
+
+
+def end_sessions(officer_id: int) -> int:
+    """Every sign-in of this officer, wherever they are. Returns how many were ended."""
+    with session() as db:
+        n = db.execute(delete(officer_sessions_table).where(officer_sessions_table.c.officer_id == officer_id)
+                       .returning(officer_sessions_table.c.token_hash)).scalars().all()
+        db.commit()
+    return len(n)
 
 
 use_database(settings.database_url or None)

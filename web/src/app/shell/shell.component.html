@@ -1,0 +1,60 @@
+<div class="rr-shell">
+  <aside class="rr-sidebar">
+    <div class="rr-brand">
+      <h1>Raid Review</h1>
+      @if (api.pending() > 0) {
+        <span class="rr-loading" aria-label="Loading">Loading…</span>
+      }
+    </div>
+
+    @if (context.error(); as error) {
+      <div class="rr-alert rr-alert--bad" role="alert">
+        <p>{{ error.message }}</p>
+        <button type="button" class="rr-btn" (click)="context.load()">Try again</button>
+      </div>
+    }
+
+    @if (context.context(); as ctx) {
+      <label class="rr-field">
+        <span>Guild</span>
+        <select [value]="ctx.guild?.id ?? ''" (change)="onGuild($event)">
+          @if (!ctx.guild) {
+            <option value="">No guild</option>
+          }
+          @for (guild of ctx.guilds; track guild.id) {
+            <option [value]="guild.id">{{ guild.label }}</option>
+          }
+        </select>
+      </label>
+
+      <div class="rr-field">
+        <span>Difficulty</span>
+        <div class="rr-switch" role="group" aria-label="Difficulty">
+          @for (option of ctx.difficulty.options; track option.id) {
+            <button
+              type="button"
+              class="rr-switch__option"
+              [class.rr-switch__option--on]="option.id === ctx.difficulty.current"
+              [attr.aria-pressed]="option.id === ctx.difficulty.current"
+              (click)="pickDifficulty(option.id)"
+            >
+              {{ option.name }} <small>{{ option.pulls }}</small>
+            </button>
+          }
+        </div>
+      </div>
+
+      <nav class="rr-nav" aria-label="Pages">
+        <a routerLink="/dashboard" routerLinkActive="rr-nav__link--on">Dashboard</a>
+        <a routerLink="/bosses" routerLinkActive="rr-nav__link--on">Bosses</a>
+        <a routerLink="/mechanics" routerLinkActive="rr-nav__link--on">Mechanics</a>
+        <a routerLink="/defensives" routerLinkActive="rr-nav__link--on">Defensives</a>
+        <a routerLink="/watcher" routerLinkActive="rr-nav__link--on">Combat-log watcher</a>
+      </nav>
+    }
+  </aside>
+
+  <main class="rr-content">
+    <router-outlet />
+  </main>
+</div>

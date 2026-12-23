@@ -122,6 +122,20 @@
       <span class="rr-update-sub">Raid Review {{ upd.version }} · Download</span>
     </a>
     {% endif %}
+
+    {% set officer = signed_in_officer(request) %}
+    {% if officer %}
+    <div class="rr-officer" data-ui="signed-in-officer">
+      <div class="rr-officer-name" title="Signed in as">{{ officer.username }}</div>
+      <div class="rr-officer-links">
+        {% if officer.is_admin %}<a href="/officers">Officers</a>{% endif %}
+        <a href="/auth/password">Password</a>
+        <form method="post" action="/auth/logout" class="d-inline">
+          <button type="submit" class="rr-officer-signout">Sign out</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
   </aside>
 
   <main class="rr-main">

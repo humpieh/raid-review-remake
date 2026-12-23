@@ -7,11 +7,12 @@ from sqlalchemy import func, case
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.death_limit import counted_casts, death_limit
+from app.death_limit import DEFAULT_DEATH_LIMIT, counted_casts, death_limit
 from app.templating import templates
 from app.dependencies import pop_flash
 from app.mechanics import boss_order_key
 from app.models import CastEvent, Fight, FightPlayer, Raider, Report, Tier, UtilityEvent
+from app.routers.raiders import _tier_data
 
 router = APIRouter()
 
@@ -31,7 +32,8 @@ def _utility_rows(db: Session, tier_id: int, night: Optional[str], boss: Optiona
     for raider_id, kind, target in q.all():
         counts[raider_id][kind] += 1
         targets[(raider_id, kind)][target or "Unknown"] += 1
-    raiders = {r.id: r for r in db.query(Raider).filter(Raider.id.in_(counts), Raider.is_active == True)}
+    raiders = {r.id: {"id": r.id, "name": r.name, "class_name": r.class_name, "role": r.role}
+               for r in db.query(Raider).filter(Raider.id.in_(counts), Raider.is_active == True)}
     rows = []
     for rid, c in counts.items():
         if rid not in raiders:
@@ -48,17 +50,14 @@ def _utility_rows(db: Session, tier_id: int, night: Optional[str], boss: Optiona
     return rows
 
 
-@router.get("/tools", response_class=HTMLResponse)
-def tools_page(
-    request: Request,
-    filter: str = "defensives",
-    tier_id: Optional[int] = Query(default=None),
-    night: Optional[str] = Query(default=None),
-    boss: Optional[str] = Query(default=None),
-    db: Session = Depends(get_db),
-    limit: int = Depends(death_limit),
-):
-    all_tiers = db.query(Tier).order_by(Tier.id).all()
+def tools_context(db: Session, filter: str = "defensives", tier_id: Optional[int] = None, night: Optional[str] = None,
+                  boss: Optional[str] = None, limit: int = DEFAULT_DEATH_LIMIT) -> dict:
+    """What the Defensives page shows, as plain data: the page's template (tools.html) and GET /api/tools
+    read this same dict. `filter` picks the table: defensives (default), hp_pots or utility.
+
+    `db` is the page's session (get_db): the guild the visitor picked, one difficulty (app/difficulty.py);
+    `limit` is the wipe limit (app/death_limit.py)."""
+    all_tiers = [_tier_data(t) for t in db.query(Tier).order_by(Tier.id).all()]
     current_tier = (
         db.query(Tier).filter(Tier.id == tier_id).first()
         if tier_id else db.query(Tier).filter(Tier.is_current == True).first()
@@ -178,10 +177,8 @@ def tools_page(
         if filter == "utility":
             rows = _utility_rows(db, current_tier.id, night, boss, pulls_played)
 
-    return templates.TemplateResponse(request, "tools.html", {
-        "request": request,
-        "flash_messages": pop_flash(request),
-        "tier": current_tier,
+    return {
+        "tier": _tier_data(current_tier),
         "all_tiers": all_tiers,
         "selected_tier_id": current_tier.id if current_tier else None,
         "filter": filter,
@@ -190,4 +187,35 @@ def tools_page(
         "raid_nights": raid_nights,
         "selected_night": night or "",
         "selected_boss": boss or "",
+    }
+
+
+@router.get("/tools", response_class=HTMLResponse)
+def tools_page(
+    request: Request,
+    filter: str = "defensives",
+    tier_id: Optional[int] = Query(default=None),
+    night: Optional[str] = Query(default=None),
+    boss: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    limit: int = Depends(death_limit),
+):
+    return templates.TemplateResponse(request, "tools.html", {
+        "request": request,
+        "flash_messages": pop_flash(request),
+        **tools_context(db, filter, tier_id, night, boss, limit),
     })
+
+
+@router.get("/api/tools")
+def tools_json(
+    filter: str = "defensives",
+    tier_id: Optional[int] = Query(default=None),
+    night: Optional[str] = Query(default=None),
+    boss: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    limit: int = Depends(death_limit),
+):
+    """The Defensives page's data as JSON, with the page's query parameters (tools_context): one table,
+    picked by `filter` — defensives (defensive cooldowns, the default), hp_pots or utility."""
+    return tools_context(db, filter, tier_id, night, boss, limit)

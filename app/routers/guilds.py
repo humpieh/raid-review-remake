@@ -1,22 +1,26 @@
 """The sidebar's guild dropdown (owner, 2026-11-09): switch the guild the whole app shows, add a guild from one of
-its logs (imports its logs in that raid), rename the label, delete a guild, and each guild's character renames."""
+its logs (imports its logs in that raid), rename the label, delete a guild, and each guild's character renames.
+GET /api/context (docs/api/context.md) gives the Angular app (web/) what every page's sidebar and filter bar are
+built from, as JSON."""
 import logging
 import os
 import shutil
+from typing import Optional
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
-from app import guilds, store
+from app import difficulty, guilds, store
 from app.config import DATA_DIR, settings
 from app.services import wcl_auth
 from app.services.wcl_auth import TOKEN_URL
 from app.templating import templates
-from app.database import dispose, session_for
+from app.database import dispose, get_db, session_for
 from app.dependencies import flash
-from app.models import RaiderRename, Report
+from app.models import RaiderRename, Report, Tier
 from app.services.import_queue import import_queue
 from app.services.ingestion import _extract_code
 from app.services.raider_names import merge_renamed
@@ -35,6 +39,30 @@ def guild_nav() -> dict:
     return {"current": current, "label": names.get(current, current) or "No guild",
             "guilds": [{"id": g.id, "label": names[g.id], "server": g.server, "region": g.region.upper(),
                         "live": g.id in live, "auto": g.auto_import} for g in guilds.all_guilds()]}
+
+
+def context_data(db: Optional[Session]) -> dict:
+    """What every page's sidebar and filter bar are built from (base.html, _ui.html's filter_bar), as plain
+    data: GET /api/context returns it (docs/api/context.md). db is the visitor's session (get_db), with which the
+    difficulty switch counts the pulls of the guild and tier they look at; without one (no guild is shown) there
+    is nothing to count or to list."""
+    nav = guild_nav()
+    # The filter bar's Tier dropdown on every page: every tier, by id.
+    tiers = ([{"id": t.id, "name": t.name, "is_current": bool(t.is_current)} for t in db.query(Tier).order_by(Tier.id)]
+             if db is not None else [])
+    return {
+        "guild": {"id": nav["current"], "label": nav["label"]} if nav["current"] else None,
+        "guilds": nav["guilds"],
+        "difficulty": difficulty.nav(db),
+        "tiers": tiers,
+    }
+
+
+@router.get("/api/context")
+def context_json(request: Request, db: Session = Depends(get_db)):
+    """GET /api/context: the data of every page's sidebar and filter bar as JSON, for the Angular app's shell,
+    from the visitor's own session (get_db). docs/api/context.md."""
+    return JSONResponse(context_data(db))
 
 
 @router.get("/welcome", response_class=HTMLResponse)

@@ -1,0 +1,205 @@
+import { InjectionToken, Injectable, inject, signal } from '@angular/core';
+import type { AppContext } from './context';
+
+/**
+ * How the app reaches the site: the same origin as the page, so the visitor's cookies go along (the session
+ * with the shown guild and difficulty, and the access key). A test gives ApiService a fake through this token.
+ */
+export const API_FETCH = new InjectionToken<typeof fetch>("The app's fetch", {
+  providedIn: 'root',
+  factory: () => (input, init) => globalThis.fetch(input, init),
+});
+
+/** JSON as TypeScript sees it before a shape is known. */
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+
+/** A page's answer from the site, until the shape of that answer is known and named. */
+export type PageData = Record<string, Json>;
+
+/** What went wrong, in the terms a page shows it. */
+export type ApiErrorKind =
+  /** HTTP 403 from the access-key gate: the site isn't open to this browser. */
+  | 'locked'
+  /** HTTP 409 "No guild is tracked yet.": the welcome page adds the first guild. */
+  | 'no-guild'
+  /** HTTP 429: Warcraft Logs is limiting requests. */
+  | 'rate-limited'
+  /** The site wasn't reached at all (offline, the server didn't answer). */
+  | 'network'
+  /** Anything else: `message` says the status, and what the site said about it. */
+  | 'http';
+
+/** Shown when the site isn't open to this browser (the access-key gate, app/main.py). */
+export const LOCKED_MESSAGE =
+  'Raid Review is not open to this browser yet. Open it once with the access key.';
+
+/** What the site answers when no guild is tracked yet (app/main.py). */
+const NO_GUILD_DETAIL = 'No guild is tracked yet.';
+
+const UNREACHABLE_MESSAGE = "Raid Review can't be reached. Check the connection and try again.";
+const RATE_LIMITED_MESSAGE = 'Warcraft Logs is limiting requests. Try again in a minute.';
+
+/** The site answered, but not with what was asked for. `kind` says what to tell the officer; `message` does. */
+export class ApiError extends Error {
+  override readonly name = 'ApiError';
+
+  constructor(
+    readonly kind: ApiErrorKind,
+    /** The HTTP status; 0 when the site wasn't reached. */
+    readonly status: number,
+    message: string,
+    /** What the site said in the `detail` of its answer, when it said something that way. */
+    readonly detail: string | null = null,
+  ) {
+    super(message);
+  }
+}
+
+/** The error as an ApiError (one that already is, or an unexpected one put in those terms). */
+export function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) {
+    return error;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return new ApiError('http', 0, message);
+}
+
+/** What the site says when asked to show another difficulty (POST /view/difficulty). */
+export interface DifficultyAnswer {
+  ok: boolean;
+  /** Warcraft Logs' id of the difficulty (4 Heroic, 5 Mythic): shown by its name, never as a number. */
+  difficulty: number;
+  name: string;
+}
+
+/** The site's refusal of a request, in the terms a page shows it. */
+async function refusal(response: Response): Promise<ApiError> {
+  const status = response.status;
+  const detail = await detailOf(response);
+  // The gate answers with a sentence, not JSON; a 403 with a detail is a refusal of something else.
+  if (status === 403 && detail === null) {
+    return new ApiError('locked', status, LOCKED_MESSAGE);
+  }
+  if (status === 409 && detail === NO_GUILD_DETAIL) {
+    return new ApiError('no-guild', status, detail);
+  }
+  if (status === 429) {
+    return new ApiError('rate-limited', status, detail ?? RATE_LIMITED_MESSAGE, detail);
+  }
+  return new ApiError(
+    'http',
+    status,
+    detail ? `Raid Review answered HTTP ${status}: ${detail}` : `Raid Review answered HTTP ${status}.`,
+    detail,
+  );
+}
+
+/** The `detail` of a JSON answer, or null when the answer hasn't one (it's a sentence, or empty). */
+async function detailOf(response: Response): Promise<string | null> {
+  const text = await response.text().catch(() => '');
+  if (!text) {
+    return null;
+  }
+  try {
+    const body: unknown = JSON.parse(text);
+    if (typeof body === 'object' && body !== null && 'detail' in body) {
+      const detail = (body as { detail: unknown }).detail;
+      return typeof detail === 'string' ? detail : null;
+    }
+  } catch {
+    // not JSON: the access-key gate's own sentence
+  }
+  return null;
+}
+
+/**
+ * The site's API (same origin, JSON). Each method is one endpoint; pages ask through these and catch
+ * `ApiError` (or let a Loader keep it for them).
+ */
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  /** The requests under way, every page together: the shell shows a line while one is. */
+  readonly pending = signal(0);
+
+  private readonly request = inject(API_FETCH);
+
+  /** GET, with the visitor's cookies. */
+  get<T>(path: string): Promise<T> {
+    return this.send<T>(path, { method: 'GET' });
+  }
+
+  /** POST a JSON body, with the visitor's cookies. */
+  post<T>(path: string, body: unknown): Promise<T> {
+    return this.send<T>(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  /** What the site shows this visitor: the guild, the guilds, the difficulty and the tiers. */
+  context(): Promise<AppContext> {
+    return this.get<AppContext>('/api/context');
+  }
+
+  /** Shows another guild from now on, for this visitor. */
+  selectGuild(id: string): Promise<{ ok: boolean }> {
+    return this.post<{ ok: boolean }>('/guilds/select', { id });
+  }
+
+  /** Shows another difficulty from now on, for this visitor (4 is Heroic, 5 is Mythic). */
+  setDifficulty(difficulty: number): Promise<DifficultyAnswer> {
+    return this.post<DifficultyAnswer>('/view/difficulty', { difficulty });
+  }
+
+  // The pages' data. Their shapes aren't known yet: a page names its own answer's type when it is.
+  dashboard<T extends PageData = PageData>(): Promise<T> {
+    return this.get<T>('/api/dashboard');
+  }
+
+  bosses<T extends PageData = PageData>(): Promise<T> {
+    return this.get<T>('/api/bosses');
+  }
+
+  /** The Defensives page's data (the site calls it "tools"). */
+  tools<T extends PageData = PageData>(): Promise<T> {
+    return this.get<T>('/api/tools');
+  }
+
+  mechanics<T extends PageData = PageData>(): Promise<T> {
+    return this.get<T>('/api/mechanics');
+  }
+
+  /** One raider's page. */
+  raider<T extends PageData = PageData>(id: string | number): Promise<T> {
+    return this.get<T>(`/api/raiders/${encodeURIComponent(String(id))}`);
+  }
+
+  private async send<T>(path: string, init: RequestInit): Promise<T> {
+    this.pending.update((count) => count + 1);
+    try {
+      let response: Response;
+      try {
+        response = await this.request(path, {
+          ...init,
+          credentials: 'include',
+          cache: 'no-store',
+          headers: { Accept: 'application/json', ...(init.headers ?? {}) },
+        });
+      } catch {
+        throw new ApiError('network', 0, UNREACHABLE_MESSAGE);
+      }
+      if (!response.ok) {
+        throw await refusal(response);
+      }
+      const text = await response.text();
+      try {
+        return JSON.parse(text) as T;
+      } catch {
+        throw new ApiError('http', response.status, "Raid Review's answer couldn't be read.");
+      }
+    } finally {
+      this.pending.update((count) => count - 1);
+    }
+  }
+}

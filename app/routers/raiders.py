@@ -1,13 +1,14 @@
 import json as _json
+from datetime import date, datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Form, Query, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.death_limit import counted_casts, counted_deaths, death_limit, trigger_counts
+from app.death_limit import DEFAULT_DEATH_LIMIT, counted_casts, counted_deaths, death_limit, trigger_counts
 from app.templating import templates
 from app.dependencies import flash, pop_flash
 from app.mechanics import (BOSS_MECHANICS, boss_order_key, counted_events, death_ability_ids, find_mechanic,
@@ -24,18 +25,26 @@ def _deep_link(report_code: str, wcl_fight_id: int, time_ms: int, window: int = 
     return f"https://www.warcraftlogs.com/reports/{report_code}#fight={wcl_fight_id}&start={start}&end={end}"
 
 
-@router.get("/raiders/{raider_id}", response_class=HTMLResponse)
-def raider_view(
-    raider_id: int,
-    request: Request,
-    db: Session = Depends(get_db),
-    tier_id: Optional[int] = Query(default=None),
-    limit: int = Depends(death_limit),
-):
+def _tier_data(tier: Optional[Tier]) -> Optional[dict]:
+    """A tier as plain data: what the filter bar lists and the JSON endpoints send."""
+    return {"id": tier.id, "name": tier.name, "is_current": bool(tier.is_current)} if tier else None
+
+
+def _raid_night(report_date: Optional[datetime]) -> Optional[date]:
+    """The night a pull belongs to: a report's date without its time (a date, which is YYYY-MM-DD as JSON)."""
+    return report_date.date() if isinstance(report_date, datetime) else report_date
+
+
+def raider_context(db: Session, raider_id: int, tier_id: Optional[int] = None,
+                   limit: int = DEFAULT_DEATH_LIMIT) -> Optional[dict]:
+    """What the raider page shows, every tab, as plain data: the page's template (raider.html) and
+    GET /api/raiders/{raider_id} read this same dict. None: no raider has that id.
+
+    `db` is the page's session (get_db): it holds the guild the visitor picked and sees one difficulty
+    only (app/difficulty.py). `limit` is the wipe limit (app/death_limit.py)."""
     raider = db.query(Raider).filter(Raider.id == raider_id).first()
     if not raider:
-        flash(request, "Raider not found.", "danger")
-        return RedirectResponse(url="/dashboard", status_code=302)
+        return None
 
     all_tiers = db.query(Tier).order_by(Tier.id).all()
     current_tier = (
@@ -210,7 +219,7 @@ def raider_view(
                     pass
 
             death_timeline.append({
-                "date": report.report_date,
+                "date": _raid_night(report.report_date),
                 "boss": fight.boss_name,
                 "pull": fight.pull_number,
                 "is_kill": fight.is_kill,
@@ -258,7 +267,7 @@ def raider_view(
                 amounts = [e.amount for _, e in hit if e.amount is not None]
                 offset = max(0, (start_ms - (f.start_time_ms or 0)) // 1000)
                 mechanic_timeline.append({
-                    "date": rp.report_date,
+                    "date": _raid_night(rp.report_date),
                     "boss": f.boss_name,
                     "pull": f.pull_number,
                     "key": key,
@@ -294,7 +303,7 @@ def raider_view(
                     continue
                 offset = max(0, (d.time_ms - (f.start_time_ms or 0)) // 1000)
                 mechanic_timeline.append({
-                    "date": rp.report_date, "boss": f.boss_name, "pull": f.pull_number,
+                    "date": _raid_night(rp.report_date), "boss": f.boss_name, "pull": f.pull_number,
                     "key": mechanic.key, "mechanic": mechanic.label, "note": mechanic.note,
                     "ability_id": d.ability_id, "at": f"{offset // 60}:{offset % 60:02d}",
                     "ticks": 1, "damage": None, "detail": None,
@@ -302,6 +311,8 @@ def raider_view(
                     "_sort": (str(rp.report_date or ""), f.start_time_ms or 0, d.time_ms),
                 })
         mechanic_timeline.sort(key=lambda m: m["_sort"])
+    for hit in mechanic_timeline:
+        hit.pop("_sort", None)     # only ever the sort key above
 
     # Grouped per (boss, mechanic) for the tab's summary rows; boss/mechanic order as
     # in app/mechanics.py. Each group's hits stay chronological for the drill-down.
@@ -425,7 +436,7 @@ def raider_view(
             key = (report_date, boss_name, pull_number, ability_name, event_type)
             if key not in groups:
                 groups[key] = {
-                    "date": report_date,
+                    "date": _raid_night(report_date),
                     "boss": boss_name,
                     "pull": pull_number,
                     "type": event_type,
@@ -486,11 +497,10 @@ def raider_view(
     chart_labels = sorted(week_deaths)
     chart_data = [week_deaths[w] for w in chart_labels]
 
-    return templates.TemplateResponse(request, "raider.html", {
-        "request": request,
-        "flash_messages": pop_flash(request),
-        "raider": raider,
-        "tier": current_tier,
+    return {
+        "raider": {"id": raider.id, "name": raider.name, "role": raider.role, "class_name": raider.class_name,
+                   "spec_name": raider.spec_name, "is_active": raider.is_active},
+        "tier": _tier_data(current_tier),
         "boss_summary": boss_summary,
         "parse_rows": parse_rows,
         "death_timeline": death_timeline,
@@ -503,9 +513,44 @@ def raider_view(
         "raid_nights": raid_nights,
         "boss_names": [b["boss_name"] for b in boss_summary],
         "boss_nights": {b["boss_name"]: b["nights"] for b in boss_summary},
-        "all_tiers": all_tiers,
+        "all_tiers": [_tier_data(t) for t in all_tiers],
         "selected_tier_id": current_tier.id if current_tier else None,
+    }
+
+
+@router.get("/raiders/{raider_id}", response_class=HTMLResponse)
+def raider_view(
+    raider_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    tier_id: Optional[int] = Query(default=None),
+    limit: int = Depends(death_limit),
+):
+    context = raider_context(db, raider_id, tier_id, limit)
+    if context is None:
+        flash(request, "Raider not found.", "danger")
+        return RedirectResponse(url="/dashboard", status_code=302)
+    return templates.TemplateResponse(request, "raider.html", {
+        "request": request,
+        "flash_messages": pop_flash(request),
+        **context,
     })
+
+
+@router.get("/api/raiders/{raider_id}")
+def raider_json(
+    raider_id: int,
+    db: Session = Depends(get_db),
+    tier_id: Optional[int] = Query(default=None),
+    limit: int = Depends(death_limit),
+):
+    """The raider page's data as JSON, with the page's query parameters: everything its template is
+    given for all its tabs (raider_context), minus what belongs to a server-rendered page (the request,
+    flash messages). 404 for an unknown raider."""
+    context = raider_context(db, raider_id, tier_id, limit)
+    if context is None:
+        raise HTTPException(status_code=404, detail="Raider not found.")
+    return context
 
 
 @router.post("/raiders/{raider_id}/hide")

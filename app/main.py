@@ -3,6 +3,7 @@ import os
 import secrets
 import sys
 from contextlib import asynccontextmanager
+from urllib.parse import quote
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
@@ -12,8 +13,10 @@ from starlette.middleware.sessions import SessionMiddleware
 from app import difficulty, guilds, store
 from app.config import APP_DIR, PROJECT_DIR
 from app.db_setup import is_current, prepare_guild
-from app.routers import bosses, dashboard, guilds as guilds_router, improve, mechanics, raiders, system, tools, view, wcl
+from app.routers import (auth, bosses, dashboard, guilds as guilds_router, improve, mechanics, raiders, system, tools,
+                         view, wcl)
 from app.services import updates
+from app.services import officers
 from app.services.auto_import import auto_importer
 
 
@@ -79,8 +82,8 @@ async def no_stale_static(request, call_next):
 
 
 # Paths that work before any guild is tracked (the welcome page and what it needs).
-_NO_GUILD_OK = ("/static/", "/welcome", "/guilds/add", "/auth/wcl/", "/settings/wcl-client", "/view/difficulty",
-                 "/api/system/")
+_NO_GUILD_OK = ("/static/", "/welcome", "/guilds/add", "/auth/", "/settings/wcl-client", "/view/difficulty",
+                 "/officers", "/live/", "/api/system/")
 
 
 @app.middleware("http")
@@ -92,10 +95,48 @@ async def needs_a_guild(request, call_next):
     return await call_next(request)
 
 
-# Until officer logins exist (phase 2), a hosted deployment can be kept private with an ACCESS_KEY from its host:
-# a visitor opens the site once with ?key=<ACCESS_KEY> and gets a cookie. The desktop app sets no key.
+# Officers (hosted): once the first one exists, the site is open to signed-in officers only
+# (app/routers/auth.py); until then the access key below guards it. A page sends a visitor to the sign-in
+# page, anything else answers 401. An officer who still has a temporary password changes it first.
+_OPEN_WITHOUT_SIGNING_IN = ("/static/", "/live/", "/api/system/", "/auth/login", "/favicon.ico")
+_WITH_A_TEMPORARY_PASSWORD = ("/auth/password", "/auth/logout")
+
+
+@app.middleware("http")
+async def needs_officer(request, call_next):
+    if not store.hosted() or not store.officers_exist():
+        return await call_next(request)
+    path = request.url.path
+    token = request.cookies.get(auth.COOKIE, "")
+    found = store.find_session(officers.token_hash(token)) if token else None
+    if found:
+        request.state.officer = found["officer"]
+    if path.startswith(_OPEN_WITHOUT_SIGNING_IN):
+        return await call_next(request)
+    page = request.method == "GET" and "text/html" in request.headers.get("accept", "")
+    if not found:
+        if page:
+            return RedirectResponse(f"/auth/login?next={quote(path)}", status_code=302)
+        return JSONResponse({"detail": "Sign in to Raid Review."}, status_code=401)
+    if found["officer"].get("must_change_password") and not path.startswith(_WITH_A_TEMPORARY_PASSWORD):
+        if page:
+            return RedirectResponse("/auth/password", status_code=302)
+        return JSONResponse({"detail": "Change your password first."}, status_code=403)
+    response = await call_next(request)
+    if found["renewed"]:      # back after a while: the cookie lasts SESSION_DAYS from now
+        response.set_cookie(auth.COOKIE, token, max_age=store.SESSION_DAYS * 86400, httponly=True,
+                            secure=auth.secure_cookie(request), samesite="lax", path="/")
+    return response
+
+
+# Before the first officer exists, a hosted deployment is kept private with an ACCESS_KEY from its host:
+# a visitor opens the site once with ?key=<ACCESS_KEY> and gets a cookie, and can then create the first
+# officer. Once one exists, officers sign in instead (needs_officer) and the key opens nothing. The desktop
+# app sets no key.
 @app.middleware("http")
 async def needs_access_key(request, call_next):
+    if store.hosted() and store.officers_exist():
+        return await call_next(request)
     access_key = os.environ.get("ACCESS_KEY", "")
     if not access_key or request.url.path.startswith(("/static/", "/api/system/", "/auth/wcl/")):
         return await call_next(request)
@@ -126,4 +167,5 @@ app.include_router(wcl.router)
 app.include_router(improve.router)
 app.include_router(guilds_router.router)
 app.include_router(view.router)
+app.include_router(auth.router)
 app.include_router(system.router)

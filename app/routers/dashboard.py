@@ -2,7 +2,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -98,16 +98,35 @@ def root(request: Request):
     return RedirectResponse(url="/dashboard", status_code=302)
 
 
-@router.get("/dashboard", response_class=HTMLResponse)
-def dashboard(
-    request: Request,
-    db: Session = Depends(get_db),
-    tier_id: Optional[int] = Query(default=None),
-    night: Optional[str] = Query(default=None),
-    boss: Optional[str] = Query(default=None),
-    limit: int = Depends(death_limit),
-):
-    all_tiers = db.query(Tier).order_by(Tier.id).all()
+def _tier_data(tier: Optional[Tier]) -> Optional[dict]:
+    """A tier as plain data: every column the page's template can read (dates as ISO 8601)."""
+    if tier is None:
+        return None
+    return {"id": tier.id, "name": tier.name, "wcl_zone_id": tier.wcl_zone_id,
+            "is_current": bool(tier.is_current),
+            "start_date": tier.start_date.isoformat() if tier.start_date else None,
+            "end_date": tier.end_date.isoformat() if tier.end_date else None}
+
+
+def _raider_data(raider: Raider) -> dict:
+    """A raider as plain data: the columns the dashboard lists."""
+    return {"id": raider.id, "name": raider.name, "role": raider.role, "class_name": raider.class_name,
+            "spec_name": raider.spec_name, "is_active": bool(raider.is_active)}
+
+
+def _plain_stats(stats: dict) -> dict:
+    """_roster_stats as JSON carries it (the page's script reads it this way too): every per-raider map with
+    its raider ids as strings, the summary as it is."""
+    return {key: ({str(rid): n for rid, n in values.items()} if key != "summary" else values)
+            for key, values in stats.items()}
+
+
+def dashboard_context(db: Session, tier_id: Optional[int], night: Optional[str], boss: Optional[str],
+                      limit: int) -> dict:
+    """What the dashboard page is built from (dashboard.html), as plain data. The page renders it and
+    GET /api/dashboard returns it (docs/api/dashboard.md). db is the visitor's session (get_db), so it holds
+    the difficulty they look at (app/difficulty.py)."""
+    all_tiers = [_tier_data(t) for t in db.query(Tier).order_by(Tier.id)]
     tier = (
         db.query(Tier).filter(Tier.id == tier_id).first()
         if tier_id else _get_current_tier(db)
@@ -140,35 +159,64 @@ def dashboard(
         boss_names = sorted((r[0] for r in boss_q.distinct().all()), key=boss_order_key)
         stats = _roster_stats(db, tier, night, boss, limit)
 
+    role_order = case((Raider.role == "tank", 0), (Raider.role == "healer", 1), else_=2)
     raiders = (
         db.query(Raider)
         .filter(Raider.is_active == True)
-        .order_by(Raider.role, Raider.name)
+        .order_by(role_order, Raider.name)
         .all()
     )
 
     hidden_raiders = (
         db.query(Raider)
         .filter(Raider.is_active == False)
-        .order_by(Raider.role, Raider.name)
+        .order_by(role_order, Raider.name)
         .all()
     )
 
-    return templates.TemplateResponse(request, "dashboard.html", {
-        "request": request,
-        "flash_messages": pop_flash(request),
-        "tier": tier,
+    return {
+        "tier": _tier_data(tier),
         "all_tiers": all_tiers,
         "selected_tier_id": tier.id if tier else None,
-        "raiders": raiders,
-        "hidden_raiders": hidden_raiders,
-        "s": stats,
+        "raiders": [_raider_data(r) for r in raiders],
+        "hidden_raiders": [_raider_data(r) for r in hidden_raiders],
+        "s": _plain_stats(stats),
         "min_pulls": MIN_PULLS_FOR_RANKING,
         "raid_nights": raid_nights,
         "selected_night": night or "",
         "boss_names": boss_names,
         "selected_boss": boss or "",
+    }
+
+
+@router.get("/dashboard", response_class=HTMLResponse)
+def dashboard(
+    request: Request,
+    db: Session = Depends(get_db),
+    tier_id: Optional[int] = Query(default=None),
+    night: Optional[str] = Query(default=None),
+    boss: Optional[str] = Query(default=None),
+    limit: int = Depends(death_limit),
+):
+    return templates.TemplateResponse(request, "dashboard.html", {
+        **dashboard_context(db, tier_id, night, boss, limit),
+        "request": request,
+        "flash_messages": pop_flash(request),
     })
+
+
+@router.get("/api/dashboard")
+def dashboard_json(
+    request: Request,
+    db: Session = Depends(get_db),
+    tier_id: Optional[int] = Query(default=None),
+    night: Optional[str] = Query(default=None),
+    boss: Optional[str] = Query(default=None),
+    limit: int = Depends(death_limit),
+):
+    """The dashboard page's data as JSON, for the Angular app: the page's own context (dashboard_context)
+    with the page's filters. docs/api/dashboard.md."""
+    return JSONResponse(dashboard_context(db, tier_id, night, boss, limit))
 
 
 @router.get("/dashboard/stats")
@@ -195,8 +243,7 @@ def dashboard_stats(
 
     stats = _roster_stats(db, tier, night, boss, limit)
     return JSONResponse({
-        "stats": {key: ({str(k): v for k, v in values.items()} if key != "summary" else values)
-                  for key, values in stats.items()},
+        "stats": _plain_stats(stats),
         "boss_names": boss_names,
     })
 

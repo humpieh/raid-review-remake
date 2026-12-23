@@ -6,16 +6,18 @@ from collections import Counter, defaultdict
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app import difficulty
 from app.database import get_db
 from app.death_limit import DEFAULT_DEATH_LIMIT, counted_deaths, death_limit
 from app.dependencies import pop_flash
 from app.mechanics import WIPE_TRIGGERS, boss_order_key, cause_text
 from app.models import Death, EncounterPhase, Fight, FightPlayer, Raider, Report, Tier, WipeBlame
+from app.routers.mechanics import plain_data
 from app.services.manual_blames import add_blames, remove_blame
 from app.templating import templates
 
@@ -228,15 +230,12 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
     }
 
 
-@router.get("/bosses", response_class=HTMLResponse)
-def bosses_page(
-    request: Request,
-    tier_id: Optional[int] = Query(default=None),
-    night: Optional[str] = Query(default=None),
-    boss: Optional[str] = Query(default=None),
-    db: Session = Depends(get_db),
-    limit: int = Depends(death_limit),
-):
+def bosses_context(db: Session, tier_id: Optional[int] = None, night: Optional[str] = None,
+                   boss: Optional[str] = None, limit: int = DEFAULT_DEATH_LIMIT) -> dict:
+    """What the Bosses page shows: the template's context without `request` and the flash messages, and what
+    GET /api/bosses returns (as plain data): the filter bar's tiers, raid nights and bosses, and one section per
+    boss (boss_report). The session is the page's own (get_db): it sees the visitor's guild and the difficulty
+    they are looking at, nothing else."""
     all_tiers = db.query(Tier).order_by(Tier.id).all()
     tier = (db.query(Tier).filter(Tier.id == tier_id).first() if tier_id
             else db.query(Tier).filter(Tier.is_current == True).first())
@@ -246,14 +245,14 @@ def bosses_page(
                        .distinct().order_by(func.date(Report.report_date).desc()).all()]
         bq = db.query(Fight.boss_name, func.min(Report.report_date), func.min(Fight.start_time_ms)) \
             .join(Report).filter(Report.tier_id == tier.id)
+        if difficulty.shown(db):
+            bq = bq.filter(Fight.difficulty == difficulty.shown(db))
         if night:
             bq = bq.filter(func.date(Report.report_date) == night)
         boss_names = sorted((b for b, _, _ in bq.group_by(Fight.boss_name).all()), key=boss_order_key)
     selected_boss = boss if boss in boss_names else ""
     sections = [boss_report(db, tier.id, b, night, limit) for b in ([selected_boss] if selected_boss else boss_names)]
-    return templates.TemplateResponse(request, "bosses.html", {
-        "request": request,
-        "flash_messages": pop_flash(request),
+    return {
         "all_tiers": all_tiers,
         "selected_tier_id": tier.id if tier else None,
         "raid_nights": raid_nights,
@@ -261,7 +260,35 @@ def bosses_page(
         "boss_names": boss_names,
         "selected_boss": selected_boss,
         "sections": [s for s in sections if s],
+    }
+
+
+@router.get("/bosses", response_class=HTMLResponse)
+def bosses_page(
+    request: Request,
+    tier_id: Optional[int] = Query(default=None),
+    night: Optional[str] = Query(default=None),
+    boss: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    limit: int = Depends(death_limit),
+):
+    return templates.TemplateResponse(request, "bosses.html", {
+        "request": request,
+        "flash_messages": pop_flash(request),
+        **bosses_context(db, tier_id, night, boss, limit),
     })
+
+
+@router.get("/api/bosses")
+def bosses_json(
+    tier_id: Optional[int] = Query(default=None),
+    night: Optional[str] = Query(default=None),
+    boss: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    limit: int = Depends(death_limit),
+):
+    """The Bosses page's data as JSON for the Angular app: the page's context as plain data (docs/api/bosses.md)."""
+    return JSONResponse(plain_data(bosses_context(db, tier_id, night, boss, limit)))
 
 
 # --- Blame by hand (owner, 2026-10-25): for pulls lost to a wipe trigger whose cause the log can't prove. ---

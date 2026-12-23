@@ -82,6 +82,13 @@ def only_the_shown_difficulty(state) -> None:
             with_loader_criteria(Fight, Fight.difficulty == shown, include_aliases=True))
 
 
+def shown(db: Session) -> Optional[int]:
+    """The difficulty this session shows, or None when it sees every difficulty (imports, the desktop's
+    background work). For queries that don't load Fight rows (a boss list, a night list), where
+    only_the_shown_difficulty's loader criteria has nothing to go on."""
+    return db.info.get("difficulty_view")
+
+
 def _pull_counts(db: Session) -> dict[int, int]:
     """Pulls per difficulty in the guild's current tier, counting every difficulty whatever the session is
     shown (a page's session sees one: only_the_shown_difficulty)."""

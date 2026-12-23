@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Raid Review — First officer</title>
+  <link href="{{ asset('vendor/bootstrap.min.css') }}" rel="stylesheet">
+  <link href="{{ asset('theme.css') }}" rel="stylesheet">
+</head>
+<body data-page="setup">
+<main class="rr-welcome" data-ui="setup">
+  <div class="rr-card p-4">
+    <h1 class="h4 mb-1">Create the first admin</h1>
+    <p class="text-muted small mb-4">This is the first officer account. From now on the site is open only to
+      officers who sign in; the access key stops opening it.</p>
+    {% if error %}
+    <div class="alert alert-danger py-2 small" role="alert" data-ui="setup-error">{{ error }}</div>
+    {% endif %}
+    <form method="post" action="/auth/setup" id="setupForm">
+      <label class="form-label small fw-semibold" for="username">Username</label>
+      <input class="form-control mb-2" id="username" name="username" value="{{ username }}"
+             autocomplete="username" autocapitalize="none" spellcheck="false" autofocus required>
+      <div class="form-text mb-2">3 to 32 characters: letters, digits, dots, underscores or dashes.</div>
+      <label class="form-label small fw-semibold" for="password">Password</label>
+      <input class="form-control mb-2" id="password" name="password" type="password"
+             autocomplete="new-password" minlength="10" required>
+      <div class="form-text mb-2">At least 10 characters.</div>
+      <label class="form-label small fw-semibold" for="again">Password again</label>
+      <input class="form-control mb-3" id="again" name="again" type="password"
+             autocomplete="new-password" minlength="10" required>
+      <button type="submit" class="btn btn-primary w-100" id="setupBtn">Create admin</button>
+    </form>
+  </div>
+</main>
+</body>
+</html>

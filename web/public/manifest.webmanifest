@@ -4,7 +4,7 @@
   "description": "Mythic raid reviews from Warcraft Logs",
   "display": "standalone",
   "scope": "./",
-  "start_url": "./",
+  "start_url": "./#/watcher",
   "background_color": "#ddd3a0",
   "theme_color": "#6366f1",
   "icons": [

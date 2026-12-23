@@ -1,19 +1,63 @@
+from datetime import date, datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app import difficulty
 from app.database import get_db
 from app.death_limit import DEFAULT_DEATH_LIMIT, counted_deaths, death_limit
 from app.templating import templates
 from app.dependencies import pop_flash
-from app.mechanics import (BOSS_MECHANICS, boss_order_key, count_hits, counted_events, death_ability_ids,
+from app.mechanics import (BOSS_MECHANICS, Mechanic, boss_order_key, count_hits, counted_events, death_ability_ids,
                            hit_clusters, same_mistake)
 from app.models import Death, Fight, FightPlayer, Raider, Report, Tier
 
 router = APIRouter()
+
+
+# --- The pages as JSON (docs/api/): the Angular app shows the same pages ----------------------------------------------
+
+def tier_data(t: Tier) -> dict:
+    """A tier as the filter bar lists it (_ui.html filter_bar)."""
+    return {"id": t.id, "name": t.name, "is_current": t.is_current}
+
+
+def raider_data(r: Raider) -> dict:
+    """A player as the pages name and link them (ui.player; "not counted for <role>s")."""
+    return {"id": r.id, "name": r.name, "role": r.role, "class_name": r.class_name}
+
+
+def mechanic_data(m: Mechanic) -> dict:
+    """A mechanic as its column and chip show it. The definition behind it (app/mechanics.py: sources, roles,
+    difficulties...) is a counting rule, not page data, and stays on the server."""
+    return {"key": m.key, "label": m.label, "note": m.note}
+
+
+def plain_data(value):
+    """A page's context as data JSON can carry: rows and definitions through the *_data functions above, tuples
+    as lists, datetimes and dates as ISO 8601, dict keys as strings. Anything else raises TypeError, so no ORM
+    object, request or template helper reaches a JSON route unnoticed."""
+    if isinstance(value, dict):
+        for k in value:
+            if not isinstance(k, (str, int)):
+                raise TypeError(f"a dict key {k!r} isn't plain data")
+        return {str(k): plain_data(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [plain_data(v) for v in value]
+    if isinstance(value, Raider):
+        return raider_data(value)
+    if isinstance(value, Tier):
+        return tier_data(value)
+    if isinstance(value, Mechanic):
+        return mechanic_data(value)
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if value is None or isinstance(value, (str, bool, int, float)):
+        return value
+    raise TypeError(f"{type(value).__name__} isn't plain data")
 
 
 def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = None,
@@ -132,15 +176,11 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
     return rows
 
 
-@router.get("/mechanics", response_class=HTMLResponse)
-def mechanics_page(
-    request: Request,
-    tier_id: Optional[int] = Query(default=None),
-    night: Optional[str] = Query(default=None),
-    boss: Optional[str] = Query(default=None),
-    db: Session = Depends(get_db),
-    limit: int = Depends(death_limit),
-):
+def mechanics_context(db: Session, tier_id: Optional[int] = None, night: Optional[str] = None,
+                      boss: Optional[str] = None, limit: int = DEFAULT_DEATH_LIMIT) -> dict:
+    """What the Mechanics page shows: the template's context without `request` and the flash messages, and
+    what GET /api/mechanics returns (as plain data). The session is the page's own (get_db): it sees the
+    visitor's guild and the difficulty they are looking at, nothing else."""
     all_tiers = db.query(Tier).order_by(Tier.id).all()
     tier = (
         db.query(Tier).filter(Tier.id == tier_id).first()
@@ -159,6 +199,8 @@ def mechanics_page(
             .join(Report)
             .filter(Report.tier_id == tier.id)
         )
+        if difficulty.shown(db):
+            first_pull = first_pull.filter(Fight.difficulty == difficulty.shown(db))
         if night:
             first_pull = first_pull.filter(func.date(Report.report_date) == night)
         first_pull = (first_pull.group_by(Fight.boss_name)
@@ -176,9 +218,7 @@ def mechanics_page(
             # Per-mechanic totals for the collapsed card header.
             "totals": {m.key: sum(r["counts"][m.key] or 0 for r in rows) for m in BOSS_MECHANICS[b]},
         })
-    return templates.TemplateResponse(request, "mechanics.html", {
-        "request": request,
-        "flash_messages": pop_flash(request),
+    return {
         "all_tiers": all_tiers,
         "selected_tier_id": tier.id if tier else None,
         "raid_nights": raid_nights,
@@ -186,4 +226,32 @@ def mechanics_page(
         "boss_names": boss_names,
         "selected_boss": selected_boss,
         "sections": sections,
+    }
+
+
+@router.get("/mechanics", response_class=HTMLResponse)
+def mechanics_page(
+    request: Request,
+    tier_id: Optional[int] = Query(default=None),
+    night: Optional[str] = Query(default=None),
+    boss: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    limit: int = Depends(death_limit),
+):
+    return templates.TemplateResponse(request, "mechanics.html", {
+        "request": request,
+        "flash_messages": pop_flash(request),
+        **mechanics_context(db, tier_id, night, boss, limit),
     })
+
+
+@router.get("/api/mechanics")
+def mechanics_json(
+    tier_id: Optional[int] = Query(default=None),
+    night: Optional[str] = Query(default=None),
+    boss: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    limit: int = Depends(death_limit),
+):
+    """The Mechanics page's data as JSON for the Angular app: the page's context as plain data (docs/api/mechanics.md)."""
+    return JSONResponse(plain_data(mechanics_context(db, tier_id, night, boss, limit)))

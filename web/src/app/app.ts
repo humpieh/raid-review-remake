@@ -1,8 +1,8 @@
 import { Component } from '@angular/core';
-import { LiveLogComponent } from './combat-log/live-log.component';
+import { RouterOutlet } from '@angular/router';
 
 @Component({
-  imports: [LiveLogComponent],
+  imports: [RouterOutlet],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',
