@@ -1,10 +1,12 @@
 import { Routes } from '@angular/router';
 import { LiveLogComponent } from './combat-log/live-log.component';
 import { adminOnly } from './core/admin.guard';
+import { BossesPage } from './bosses/bosses.page';
 import { DashboardPage } from './dashboard/dashboard.page';
-import { PlaceholderPage } from './pages/placeholder.page';
+import { MechanicsPage } from './mechanics/mechanics.page';
 import { RaiderPage } from './raider/raider.page';
 import { ShellComponent } from './shell/shell.component';
+import { ToolsPage } from './tools/tools.page';
 
 export const routes: Routes = [
   {
@@ -13,9 +15,9 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       { path: 'dashboard', component: DashboardPage, data: { title: 'Dashboard' } },
-      { path: 'bosses', component: PlaceholderPage, data: { title: 'Bosses' } },
-      { path: 'mechanics', component: PlaceholderPage, data: { title: 'Mechanics' } },
-      { path: 'defensives', component: PlaceholderPage, data: { title: 'Defensives' } },
+      { path: 'bosses', component: BossesPage, data: { title: 'Bosses' } },
+      { path: 'mechanics', component: MechanicsPage, data: { title: 'Mechanics' } },
+      { path: 'defensives', component: ToolsPage, data: { title: 'Defensives' } },
       { path: 'raiders/:id', component: RaiderPage },
       { path: 'watcher', component: LiveLogComponent, canActivate: [adminOnly], data: { title: 'Watcher' } },
       { path: '**', redirectTo: 'dashboard' },

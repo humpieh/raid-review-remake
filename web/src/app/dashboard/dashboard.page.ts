@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { ApiError, ApiService, toApiError } from '../core/api';
+import { FilterBarComponent } from '../shared/filter-bar.component';
 import { RoleIconComponent } from '../shared/role-icon.component';
 import type { DashboardData, RaiderData } from './dashboard.model';
 
@@ -23,7 +24,7 @@ type SortKey =
  */
 @Component({
   selector: 'app-dashboard-page',
-  imports: [RouterLink, RoleIconComponent],
+  imports: [RouterLink, FilterBarComponent, RoleIconComponent],
   templateUrl: './dashboard.page.html',
   styleUrl: './dashboard.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -129,10 +130,6 @@ export class DashboardPage implements OnInit {
     return this.sortAsc() ? '↑' : '↓';
   }
 
-  protected filtersChanged(data: DashboardData): boolean {
-    return Boolean(data.selected_night || data.selected_boss || (data.tier && !data.tier.is_current));
-  }
-
   protected count(key: 'pulls' | 'deaths' | 'defs' | 'pots' | 'avoidable' | 'wipes_caused', id: number): number {
     return this.data()?.s?.[key]?.[String(id)] ?? 0;
   }
@@ -178,10 +175,6 @@ export class DashboardPage implements OnInit {
       return `${(value / 1_000).toFixed(1)}K`;
     }
     return String(Math.round(value));
-  }
-
-  protected selectValue(event: Event): string {
-    return (event.target as HTMLSelectElement).value;
   }
 
   private value(raider: RaiderData, key: SortKey): string | number {

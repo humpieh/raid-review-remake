@@ -50,6 +50,115 @@ const DASHBOARD = {
   selected_boss: '',
 };
 
+const BOSSES = {
+  all_tiers: [{ id: 1, name: 'This Raid', is_current: true }],
+  selected_tier_id: 1,
+  raid_nights: ['2026-12-20'],
+  selected_night: '',
+  boss_names: ["Ula'tek"],
+  selected_boss: '',
+  sections: [
+    {
+      boss: "Ula'tek",
+      pulls: 2,
+      kills: 1,
+      best: 0,
+      furthest: 'P2',
+      first_kill: '2026-12-20 (pull 2)',
+      chart: {
+        w: 900,
+        h: 230,
+        points: [
+          { night: '2026-12-20', pull: 1, kill: false, pct: 45.2, phase: 'P1', end_phase: 1, duration: 120, lost: null, x: 100, y: 100 },
+          { night: '2026-12-20', pull: 2, kill: true, pct: 0, phase: 'P2', end_phase: 2, duration: 180, lost: null, x: 200, y: 200 },
+        ],
+        best: '100,100 200,200',
+        nights: [{ x: 100, label: '12-20' }],
+        grid: [{ label: '100%', y: 18, line_y: 14, line: true }],
+        bands: [{ label: 'P1', name: 'Stage One', cls: 1, y: 14, h: 100 }],
+        by_phase: true,
+        top: 14,
+        left: 44,
+        right: 888,
+        bottom: 200,
+      },
+      nights: [{ night: '2026-12-20', pulls: 2, kills: 1, best: 0, avg: 22.6, furthest: 'P2' }],
+      end_phase: [
+        ['P1', 1],
+        ['P2', 0],
+      ],
+      deaths_by_phase: [
+        ['P1', 3],
+        ['P2', 0],
+      ],
+      wipes: 1,
+      first_deaths: [{ ability: 'Venom', ability_id: 123, count: 1, share: 1 }],
+      first_dyers: [
+        {
+          raider: { id: 2, name: 'Bob', role: 'dps', class_name: 'Mage', spec_name: 'Fire', is_active: true },
+          count: 1,
+          wipe_pulls: 1,
+          rate: 1,
+        },
+      ],
+      lost_pulls: [],
+      lost_triggers: [],
+      lost_by: [],
+      lost_no_player: [],
+    },
+  ],
+};
+
+const MECHANICS = {
+  all_tiers: [{ id: 1, name: 'This Raid', is_current: true }],
+  selected_tier_id: 1,
+  raid_nights: ['2026-12-20'],
+  selected_night: '',
+  boss_names: ["Ula'tek"],
+  selected_boss: '',
+  sections: [
+    {
+      boss: "Ula'tek",
+      mechanics: [{ key: 'venom', label: 'Venom', note: 'A tracked mechanic.' }],
+      rows: [
+        {
+          raider: { id: 1, name: 'Anna', role: 'tank', class_name: 'Warrior', spec_name: 'Protection', is_active: true },
+          pulls: 2,
+          counts: { venom: 1 },
+          total: 1,
+          per_pull: 0.5,
+          damage: 100,
+          damage_by: { venom: 100 },
+          damage_per_pull: 50,
+        },
+      ],
+      totals: { venom: 1 },
+    },
+  ],
+};
+
+const TOOLS = {
+  tier: { id: 1, name: 'This Raid', is_current: true },
+  all_tiers: [{ id: 1, name: 'This Raid', is_current: true }],
+  selected_tier_id: 1,
+  filter: 'defensives',
+  rows: [
+    {
+      raider: 'Anna',
+      raider_id: 1,
+      class_name: 'Warrior',
+      role: 'tank',
+      total: 5,
+      top_abilities: ['Shield Wall ×3'],
+      per_fight: '0.8',
+    },
+  ],
+  boss_names: ["Ula'tek"],
+  raid_nights: ['2026-12-20'],
+  selected_night: '',
+  selected_boss: '',
+};
+
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -58,11 +167,22 @@ describe('App', () => {
         provideRouter(routes),
         {
           provide: API_FETCH,
-          useValue: async (input: RequestInfo | URL) =>
-            new Response(
-              JSON.stringify(String(input).includes('/api/dashboard') ? DASHBOARD : CONTEXT),
-              { status: 200, headers: { 'Content-Type': 'application/json' } },
-            ),
+          useValue: async (input: RequestInfo | URL) => {
+            const url = String(input);
+            const body = url.includes('/api/bosses')
+              ? BOSSES
+              : url.includes('/api/mechanics')
+                ? MECHANICS
+                : url.includes('/api/tools')
+                  ? TOOLS
+                  : url.includes('/api/dashboard')
+                    ? DASHBOARD
+                    : CONTEXT;
+            return new Response(JSON.stringify(body), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          },
         },
       ],
     }).compileComponents();
@@ -99,6 +219,34 @@ describe('App', () => {
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     expect(router.url).toBe('/dashboard');
+  });
+
+  it('renders the Bosses page from its API answer', async () => {
+    await TestBed.inject(Router).navigateByUrl('/bosses');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).toContain("Ula'tek");
+    expect(compiled.textContent).toContain('2 pulls');
+  });
+
+  it('renders the Mechanics and Defensives pages from their API answers', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/mechanics');
+    let fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Venom');
+
+    await router.navigateByUrl('/defensives');
+    fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Shield Wall ×3');
   });
 
   it('toggles dark mode from the sidebar and remembers it', async () => {

@@ -1,3 +1,5 @@
+@import './app/shared/rr-common.css';
+
 /* Global styles: the parchment look of the desktop app (light) and a warm dark theme. */
 :root,
 [data-bs-theme='light'] {

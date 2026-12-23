@@ -1,0 +1,136 @@
+<section class="rr-mechanics">
+  <header class="rr-page-header">
+    <div>
+      <h1 class="rr-page-title">Mechanics</h1>
+      <p class="rr-page-subtitle">Boss mechanics each raider got hit by</p>
+    </div>
+  </header>
+
+  @if (data(); as d) {
+    <app-filter-bar
+      [tiers]="d.all_tiers"
+      [selectedTierId]="d.selected_tier_id"
+      [nights]="d.raid_nights"
+      [selectedNight]="d.selected_night"
+      [bosses]="d.boss_names"
+      [selectedBoss]="d.selected_boss"
+      (tierChange)="onTierChange($event)"
+      (nightChange)="onNightChange($event)"
+      (bossChange)="onBossChange($event)"
+      (clear)="clearFilters()"
+    />
+  }
+
+  @if (error(); as err) {
+    <div class="rr-alert rr-alert--bad" role="alert">
+      {{ err.message }}
+      <button type="button" class="rr-btn" (click)="reload()">Try again</button>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="rr-loading" aria-live="polite">Loading…</div>
+  }
+
+  @if (data(); as d) {
+    @if (!d.sections.length) {
+      <div class="rr-empty">No bosses with tracked mechanics for these filters. Mechanics are defined per boss in <code>app/mechanics.py</code>.</div>
+    }
+
+    @for (section of d.sections; track section.boss) {
+      <section class="rr-mech-boss">
+        <button
+          type="button"
+          class="rr-mech-head"
+          (click)="toggleBoss(section.boss)"
+          [attr.aria-expanded]="isBossOpen(section.boss)"
+        >
+          <span class="rr-caret">{{ isBossOpen(section.boss) ? '▾' : '▸' }}</span>
+          <h2>{{ section.boss }}</h2>
+          <span class="rr-mech-chips">
+            @for (mechanic of section.mechanics; track mechanic.key) {
+              <button
+                type="button"
+                class="rr-chip rr-mech-chip"
+                [class.rr-mech-chip--active]="selectedMechanic() === mechanic.key"
+                [title]="mechanic.note + ' — click to show only this mechanic'"
+                (click)="$event.stopPropagation(); toggleMechanic(mechanic.key)"
+              >
+                {{ mechanic.label }} <strong>{{ section.totals[mechanic.key] ?? 0 }}</strong>
+              </button>
+            }
+          </span>
+        </button>
+
+        @if (isBossOpen(section.boss)) {
+          <div class="rr-mech-body">
+            @if (!section.rows.length) {
+              <div class="rr-empty">No player data for {{ section.boss }} yet — re-import its logs.</div>
+            } @else {
+              <div class="rr-table-wrap">
+                <table class="rr-table">
+                  <thead>
+                    <tr>
+                      <th>Player</th>
+                      <th class="text-center">Pulls</th>
+                      @for (mechanic of visibleMechanics(section); track mechanic.key) {
+                        <th class="text-center" [title]="mechanic.note">{{ mechanic.label }}</th>
+                      }
+                      <th class="text-center">Total</th>
+                      <th class="text-center" title="Total hits per pull they were in">Hits / pull</th>
+                      <th class="text-right" title="Damage taken from the tracked damage mechanics, and per pull">Avoidable damage</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of sortedRows(section); track row.raider.id) {
+                      <tr>
+                        <td class="rr-nowrap">
+                          <a [routerLink]="['/raiders', row.raider.id]" [class]="'cls-' + classSlug(row.raider.class_name)">
+                            {{ row.raider.name }}
+                          </a>
+                        </td>
+                        <td class="text-center">{{ row.pulls }}</td>
+                        @for (mechanic of visibleMechanics(section); track mechanic.key) {
+                          <td class="text-center" [title]="countPerPull(row, mechanic.key)">
+                            @if (count(row, mechanic.key); as hits) {
+                              @if (hits) {
+                                <a [routerLink]="['/raiders', row.raider.id]" [queryParams]="{ tab: 'mechanics', mech: mechanic.key }" [class]="'rr-badge ' + badgeClass(hits)">{{ hits }}</a>
+                              } @else {
+                                <span class="rr-badge rr-badge--success">0</span>
+                              }
+                            } @else {
+                              <span class="rr-muted">—</span>
+                            }
+                          </td>
+                        }
+                        <td class="text-center rr-total">{{ total(row) }}</td>
+                        <td class="text-center">{{ perPullText(row) }}</td>
+                        <td class="text-right">
+                          @if (damage(row)) {
+                            {{ shortNum(damage(row)) }}
+                            <span class="rr-muted rr-small">· {{ shortNum(damagePerPull(row) ?? 0) }}/pull</span>
+                          } @else {
+                            <span class="rr-muted">—</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        }
+      </section>
+    }
+
+    @if (d.sections.length) {
+      <p class="rr-hint">
+        Hits per player this tier. Every hit counts (only records of the same instant are one hit, plus each
+        mechanic's own application-gap rule); anything after a pull's wipe-limit death is ignored. Hits taken
+        while tanking aren't counted (— = only tanked). Hover a column header for details; click a mechanic
+        chip to show only that mechanic.
+      </p>
+    }
+  }
+</section>

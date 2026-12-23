@@ -1,0 +1,45 @@
+:host {
+  display: block;
+}
+
+.rr-filter-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+}
+
+.rr-filter-button {
+  appearance: none;
+  padding: 0.35rem 0.7rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--rr-accent);
+  background: var(--rr-input-bg);
+  border: 1px solid var(--rr-accent-strong);
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+
+.rr-filter-button:hover {
+  background: var(--rr-hover);
+}
+
+.rr-filter-button--on {
+  color: #fff;
+  background: var(--rr-accent);
+}
+
+.rr-nowrap {
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .rr-filter-button {
+    flex: 1 1 auto;
+  }
+
+  .rr-table {
+    min-width: 42rem;
+  }
+}

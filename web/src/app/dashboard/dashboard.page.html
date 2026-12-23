@@ -7,40 +7,18 @@
   </header>
 
   @if (data(); as d) {
-    <div class="rr-filters">
-      <label class="rr-filter">
-        <span class="rr-filter-label">Tier</span>
-        <select class="rr-select" [value]="d.selected_tier_id ?? ''" (change)="onTierChange(selectValue($event))">
-          @for (tier of d.all_tiers; track tier.id) {
-            <option [value]="tier.id">{{ tier.name }}</option>
-          }
-        </select>
-      </label>
-
-      <label class="rr-filter">
-        <span class="rr-filter-label">Raid night</span>
-        <select class="rr-select" [value]="d.selected_night" (change)="onNightChange(selectValue($event))">
-          <option value="">All nights</option>
-          @for (night of d.raid_nights; track night) {
-            <option [value]="night">{{ night }}</option>
-          }
-        </select>
-      </label>
-
-      <label class="rr-filter">
-        <span class="rr-filter-label">Boss</span>
-        <select class="rr-select" [value]="d.selected_boss" (change)="onBossChange(selectValue($event))">
-          <option value="">All bosses</option>
-          @for (boss of d.boss_names; track boss) {
-            <option [value]="boss">{{ boss }}</option>
-          }
-        </select>
-      </label>
-
-      @if (filtersChanged(d)) {
-        <button type="button" class="rr-btn rr-btn--ghost" (click)="clearFilters()">Clear filters</button>
-      }
-    </div>
+    <app-filter-bar
+      [tiers]="d.all_tiers"
+      [selectedTierId]="d.selected_tier_id"
+      [nights]="d.raid_nights"
+      [selectedNight]="d.selected_night"
+      [bosses]="d.boss_names"
+      [selectedBoss]="d.selected_boss"
+      (tierChange)="onTierChange($event)"
+      (nightChange)="onNightChange($event)"
+      (bossChange)="onBossChange($event)"
+      (clear)="clearFilters()"
+    />
   }
 
   @if (error(); as err) {

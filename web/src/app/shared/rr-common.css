@@ -1,0 +1,230 @@
+/* Styles the Angular pages share: page headers, cards, tables, badges and messages. */
+
+.rr-page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.rr-page-title {
+  margin: 0;
+  color: var(--rr-ink);
+  font-size: 1.55rem;
+  font-weight: 700;
+}
+
+.rr-page-subtitle {
+  margin: 0.15rem 0 0;
+  color: var(--rr-ink-soft);
+}
+
+.rr-loading {
+  padding: 0.35rem 0;
+  color: var(--rr-ink-soft);
+  font-size: 0.85rem;
+}
+
+.rr-alert {
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.45rem;
+}
+
+.rr-alert--bad {
+  color: var(--rr-danger-text);
+  background: var(--rr-danger-bg);
+  border: 1px solid var(--rr-danger-border);
+}
+
+.rr-btn {
+  appearance: none;
+  padding: 0.35rem 0.7rem;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--rr-accent);
+  border: 1px solid var(--rr-accent-strong);
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+
+.rr-btn:hover {
+  background: var(--rr-accent-hover);
+}
+
+.rr-btn--ghost {
+  color: var(--rr-ink);
+  background: var(--rr-hover);
+  border-color: var(--rr-border);
+}
+
+.rr-alert .rr-btn {
+  margin-left: 0.6rem;
+}
+
+.rr-chip {
+  padding: 0.12rem 0.5rem;
+  color: var(--rr-ink);
+  background: var(--rr-chip-bg);
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rr-badge {
+  display: inline-block;
+  min-width: 2.3em;
+  padding: 0.18em 0.55em;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.rr-badge--danger {
+  color: #ffb3b5;
+  background: rgba(240, 107, 111, 0.18);
+}
+
+.rr-badge--warning {
+  color: #e0b04a;
+  background: rgba(224, 176, 74, 0.18);
+}
+
+.rr-badge--success {
+  color: #8fe0ae;
+  background: rgba(76, 194, 123, 0.18);
+}
+
+.rr-badge--muted {
+  color: var(--rr-ink-soft);
+  background: var(--rr-chip-bg);
+}
+
+.rr-badge--primary {
+  color: #fff;
+  background: var(--rr-accent);
+}
+
+.text-right {
+  text-align: right;
+}
+
+.rr-table-wrap {
+  overflow-x: auto;
+  background: var(--rr-input-bg);
+  border: 1px solid var(--rr-border);
+  border-radius: 0.5rem;
+}
+
+.rr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.rr-table--small {
+  font-size: 0.84rem;
+}
+
+.rr-table th,
+.rr-table td {
+  padding: 0.5rem 0.6rem;
+  text-align: left;
+  border-bottom: 1px solid var(--rr-table-border);
+  vertical-align: top;
+}
+
+.rr-table th {
+  color: var(--rr-ink-soft);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rr-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.rr-table a {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.rr-table a:hover {
+  text-decoration: underline;
+}
+
+.rr-link {
+  color: var(--rr-accent);
+}
+
+.rr-muted {
+  color: var(--rr-ink-soft);
+}
+
+.rr-small {
+  font-size: 0.8rem;
+}
+
+.rr-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.rr-sub {
+  display: block;
+  color: var(--rr-ink-soft);
+  font-size: 0.72rem;
+}
+
+.rr-hint {
+  margin: 0.5rem 0 0;
+  color: var(--rr-ink-soft);
+  font-size: 0.82rem;
+}
+
+.rr-empty {
+  padding: 1.4rem;
+  color: var(--rr-ink-soft);
+  text-align: center;
+  background: var(--rr-card-bg);
+  border: 1px dashed var(--rr-border);
+  border-radius: 0.6rem;
+}
+
+.rr-empty--small {
+  padding: 0.7rem;
+  font-size: 0.85rem;
+}
+
+.rr-bar {
+  display: inline-block;
+  width: 8rem;
+  height: 8px;
+  margin-right: 0.4rem;
+  overflow: hidden;
+  vertical-align: middle;
+  background: var(--rr-chip-bg);
+  border-radius: 999px;
+}
+
+.rr-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--rr-danger);
+  opacity: 0.75;
+}
+
+.text-center {
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .rr-page-title {
+    font-size: 1.35rem;
+  }
+}

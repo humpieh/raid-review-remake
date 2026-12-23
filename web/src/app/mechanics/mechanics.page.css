@@ -1,0 +1,100 @@
+:host {
+  display: block;
+}
+
+.rr-mech-boss {
+  margin-bottom: 0.75rem;
+  overflow: hidden;
+  background: var(--rr-card-bg);
+  border: 1px solid var(--rr-border);
+  border-radius: 0.65rem;
+  box-shadow: var(--rr-card-shadow);
+}
+
+.rr-mech-head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.8rem 1rem;
+  font: inherit;
+  color: var(--rr-ink);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.rr-mech-head:hover {
+  background: var(--rr-hover);
+}
+
+.rr-mech-head h2 {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+
+.rr-mech-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.rr-mech-chip {
+  border: 0;
+  cursor: pointer;
+}
+
+.rr-mech-chip:hover {
+  background: var(--rr-hover);
+}
+
+.rr-mech-chip--active {
+  color: #fff;
+  background: var(--rr-accent);
+}
+
+.rr-caret {
+  width: 1rem;
+  color: var(--rr-ink-soft);
+}
+
+.rr-mech-body {
+  padding: 0 1rem 1rem;
+}
+
+.rr-nowrap {
+  white-space: nowrap;
+}
+
+.rr-total {
+  font-weight: 600;
+}
+
+.text-right {
+  text-align: right;
+}
+
+@media (max-width: 600px) {
+  .rr-mech-head {
+    flex-wrap: wrap;
+    padding: 0.7rem 0.75rem;
+  }
+
+  .rr-mech-chips {
+    width: 100%;
+    justify-content: flex-start;
+    margin-left: 1.65rem;
+  }
+
+  .rr-mech-body {
+    padding: 0 0.65rem 0.75rem;
+  }
+
+  .rr-table {
+    min-width: 40rem;
+  }
+}

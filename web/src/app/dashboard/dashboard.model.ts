@@ -1,5 +1,9 @@
 /** The dashboard's answer from GET /api/dashboard (docs/api/dashboard.md). */
 
+import type { RaiderData } from '../shared/raider.model';
+
+export type { RaiderData };
+
 export interface TierData {
   id: number;
   name: string;
@@ -7,15 +11,6 @@ export interface TierData {
   is_current: boolean;
   start_date: string | null;
   end_date: string | null;
-}
-
-export interface RaiderData {
-  id: number;
-  name: string;
-  role: string | null;
-  class_name: string | null;
-  spec_name: string | null;
-  is_active: boolean;
 }
 
 /** Per-raider numbers, keyed by raider id as a string. */

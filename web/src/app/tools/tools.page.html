@@ -1,0 +1,146 @@
+<section class="rr-tools">
+  <header class="rr-page-header">
+    <div>
+      <h1 class="rr-page-title">Defensives</h1>
+      <p class="rr-page-subtitle">Defensive cooldowns and health potions per raider</p>
+    </div>
+  </header>
+
+  @if (data(); as d) {
+    <div class="rr-filter-buttons" role="group" aria-label="What to check">
+      <button
+        type="button"
+        class="rr-filter-button"
+        [class.rr-filter-button--on]="d.filter === 'defensives'"
+        (click)="setFilter('defensives')"
+      >
+        Check defensives
+      </button>
+      <button
+        type="button"
+        class="rr-filter-button"
+        [class.rr-filter-button--on]="d.filter === 'hp_pots'"
+        (click)="setFilter('hp_pots')"
+      >
+        Check HP pots
+      </button>
+      <button
+        type="button"
+        class="rr-filter-button"
+        [class.rr-filter-button--on]="d.filter === 'utility'"
+        (click)="setFilter('utility')"
+      >
+        Interrupts &amp; dispels
+      </button>
+    </div>
+
+    <app-filter-bar
+      [tiers]="d.all_tiers"
+      [selectedTierId]="d.selected_tier_id"
+      [nights]="d.raid_nights"
+      [selectedNight]="d.selected_night"
+      [bosses]="d.boss_names"
+      [selectedBoss]="d.selected_boss"
+      (tierChange)="onTierChange($event)"
+      (nightChange)="onNightChange($event)"
+      (bossChange)="onBossChange($event)"
+      (clear)="clearFilters()"
+    />
+  }
+
+  @if (error(); as err) {
+    <div class="rr-alert rr-alert--bad" role="alert">
+      {{ err.message }}
+      <button type="button" class="rr-btn" (click)="reload()">Try again</button>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="rr-loading" aria-live="polite">Loading…</div>
+  }
+
+  @if (data(); as d) {
+    @if (d.filter === 'utility') {
+      @if (!d.rows.length) {
+        <div class="rr-empty">No interrupts or dispels recorded for these filters.</div>
+      } @else {
+        <div class="rr-table-wrap">
+          <table class="rr-table">
+            <thead>
+              <tr><th>Raider</th><th class="text-center">Pulls</th><th class="text-center">Interrupts</th><th class="text-center">Dispels</th><th>Most interrupted</th><th>Most dispelled</th></tr>
+            </thead>
+            <tbody>
+              @for (row of utilityRows(d); track row.raider.id) {
+                <tr>
+                  <td class="rr-nowrap">
+                    <a [routerLink]="['/raiders', row.raider.id]" [class]="'cls-' + classSlug(row.raider.class_name)">{{ row.raider.name }}</a>
+                  </td>
+                  <td class="text-center rr-muted">{{ row.pulls }}</td>
+                  <td class="text-center">
+                    @if (row.interrupts) {
+                      {{ row.interrupts }} <span class="rr-muted rr-small">· {{ row.interrupts_pp ?? 0 }}/pull</span>
+                    } @else {
+                      <span class="rr-muted">—</span>
+                    }
+                  </td>
+                  <td class="text-center">
+                    @if (row.dispels) {
+                      {{ row.dispels }} <span class="rr-muted rr-small">· {{ row.dispels_pp ?? 0 }}/pull</span>
+                    } @else {
+                      <span class="rr-muted">—</span>
+                    }
+                  </td>
+                  <td class="rr-small">@for (text of row.top_interrupts; track $index) {<div class="rr-muted">{{ text }}</div>}</td>
+                  <td class="rr-small">@for (text of row.top_dispels; track $index) {<div class="rr-muted">{{ text }}</div>}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="rr-hint">Whole pulls count here — interrupts and dispels are good plays, so nothing is cut off at the wipe limit.</p>
+      }
+    } @else {
+      @if (!d.rows.length) {
+        <div class="rr-empty">No {{ d.filter === 'hp_pots' ? 'HP pot' : 'defensive cooldown' }} usage recorded for these filters.</div>
+      } @else {
+        <div class="rr-table-wrap">
+          <table class="rr-table">
+            <thead>
+              <tr>
+                <th>Raider</th>
+                <th>Role</th>
+                <th>Class</th>
+                <th class="text-center">Total Uses</th>
+                <th class="text-center">Per Fight (avg)</th>
+                @if (d.filter === 'hp_pots') {
+                  <th class="text-center">Total Healed</th>
+                  <th class="text-center">Avg per Use</th>
+                }
+                <th>Top Abilities</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of usageRows(d); track row.raider_id) {
+                <tr>
+                  <td class="rr-nowrap">
+                    <a [routerLink]="['/raiders', row.raider_id]" [class]="'cls-' + classSlug(row.class_name)">{{ row.raider }}</a>
+                  </td>
+                  <td class="text-center"><app-role-icon [role]="row.role" /></td>
+                  <td>{{ row.class_name || '—' }}</td>
+                  <td class="text-center"><span class="rr-badge rr-badge--primary">{{ row.total }}</span></td>
+                  <td class="text-center">{{ row.per_fight ?? '—' }}</td>
+                  @if (d.filter === 'hp_pots') {
+                    <td class="text-center">{{ row.total_heal ?? '—' }}</td>
+                    <td class="text-center">{{ row.avg_heal ?? '—' }}</td>
+                  }
+                  <td class="rr-small">@for (ability of row.top_abilities; track $index) {<div class="rr-muted">{{ ability }}</div>}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="rr-hint">{{ d.rows.length }} raider{{ d.rows.length === 1 ? '' : 's' }} with usage.</p>
+      }
+    }
+  }
+</section>

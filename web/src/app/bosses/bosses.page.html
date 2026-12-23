@@ -1,0 +1,314 @@
+<section class="rr-bosses">
+  <header class="rr-page-header">
+    <div>
+      <h1 class="rr-page-title">Bosses</h1>
+      <p class="rr-page-subtitle">Progression per pull and what's wiping the raid</p>
+    </div>
+  </header>
+
+  @if (data(); as d) {
+    <app-filter-bar
+      [tiers]="d.all_tiers"
+      [selectedTierId]="d.selected_tier_id"
+      [nights]="d.raid_nights"
+      [selectedNight]="d.selected_night"
+      [bosses]="d.boss_names"
+      [selectedBoss]="d.selected_boss"
+      (tierChange)="onTierChange($event)"
+      (nightChange)="onNightChange($event)"
+      (bossChange)="onBossChange($event)"
+      (clear)="clearFilters()"
+    />
+  }
+
+  @if (error(); as err) {
+    <div class="rr-alert rr-alert--bad" role="alert">
+      {{ err.message }}
+      <button type="button" class="rr-btn" (click)="reload()">Try again</button>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="rr-loading" aria-live="polite">Loading…</div>
+  }
+
+  @if (data(); as d) {
+    @if (!d.sections.length) {
+      <div class="rr-empty">No pulls for these filters. Use <strong>Ingest</strong> in the sidebar to import a Warcraft Logs report.</div>
+    }
+
+    @for (section of d.sections; track section.boss) {
+      <section class="rr-boss">
+        <button
+          type="button"
+          class="rr-boss-head"
+          (click)="toggleBoss(section.boss)"
+          [attr.aria-expanded]="isBossOpen(section.boss)"
+        >
+          <span class="rr-caret">{{ isBossOpen(section.boss) ? '▾' : '▸' }}</span>
+          <h2>{{ section.boss }}</h2>
+          <span class="rr-boss-meta">
+            <span class="rr-chip">{{ section.pulls }} pulls</span>
+            @if (section.kills) {
+              <span class="rr-badge rr-badge--success">Killed@if (section.kills > 1) { ×{{ section.kills }}}</span>
+            } @else {
+              <span class="rr-chip">Best {{ pct(section.best) }}</span>
+              <span class="rr-chip">{{ section.furthest }}</span>
+            }
+          </span>
+        </button>
+
+        @if (isBossOpen(section.boss)) {
+          <div class="rr-boss-body">
+            <div class="rr-chart" data-ui="progression-chart">
+              <svg
+                [attr.viewBox]="'0 0 ' + section.chart.w + ' ' + section.chart.h"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label="Boss % remaining per pull — lower is better"
+              >
+                @for (band of section.chart.bands; track band.label) {
+                  <rect
+                    class="rr-chart-band"
+                    [class.rr-chart-band--int]="band.cls === 'int'"
+                    [attr.x]="section.chart.left"
+                    [attr.y]="band.y"
+                    [attr.width]="section.chart.right - section.chart.left"
+                    [attr.height]="band.h"
+                  >
+                    <title>{{ band.label }}: {{ band.name }}</title>
+                  </rect>
+                }
+                @for (grid of section.chart.grid; track grid.label) {
+                  @if (grid.line) {
+                    <line
+                      class="rr-chart-grid"
+                      [attr.x1]="section.chart.left"
+                      [attr.x2]="section.chart.right"
+                      [attr.y1]="grid.line_y"
+                      [attr.y2]="grid.line_y"
+                    />
+                  }
+                  <text class="rr-chart-axis" [attr.x]="section.chart.left - 6" [attr.y]="grid.y" text-anchor="end">
+                    {{ grid.label }}
+                  </text>
+                }
+                @for (band of section.chart.bands; track band.label; let i = $index) {
+                  @if (i > 0) {
+                    <line
+                      class="rr-chart-band-line"
+                      [attr.x1]="section.chart.left"
+                      [attr.x2]="section.chart.right"
+                      [attr.y1]="band.y"
+                      [attr.y2]="band.y"
+                    />
+                  }
+                  <text class="rr-chart-band-label" [attr.x]="section.chart.right - 6" [attr.y]="band.y + 14" text-anchor="end">
+                    {{ band.label }}
+                    <title>{{ band.name }}</title>
+                  </text>
+                }
+                @for (night of section.chart.nights; track night.label) {
+                  <line
+                    class="rr-chart-night"
+                    [attr.x1]="night.x"
+                    [attr.x2]="night.x"
+                    [attr.y1]="section.chart.top"
+                    [attr.y2]="section.chart.bottom"
+                  />
+                  <text class="rr-chart-axis" [attr.x]="night.x + 3" [attr.y]="section.chart.bottom + 18">
+                    {{ night.label }}
+                  </text>
+                }
+                <polyline class="rr-chart-best" [attr.points]="section.chart.best" />
+                @for (point of section.chart.points; track $index) {
+                  <circle
+                    class="rr-chart-point"
+                    [class.rr-chart-point--kill]="point.kill"
+                    [attr.cx]="point.x"
+                    [attr.cy]="point.y"
+                    [attr.r]="point.kill ? 6 : 4.2"
+                  >
+                    <title>{{ chartTitle(point) }}</title>
+                  </circle>
+                }
+              </svg>
+              <p class="rr-hint">
+                Boss % left at the end of each pull, in pull order — the lower the dot, the closer to a kill;
+                the line is the best so far. The shaded bands are the boss's phases, P1 at the top, with
+                intermissions in grey. @if (section.first_kill) { First kill: {{ section.first_kill }}. }
+                Hover a dot for details.
+              </p>
+            </div>
+
+            <div class="rr-grid">
+              <div class="rr-block">
+                <h3 class="rr-subtitle">Per raid night</h3>
+                <div class="rr-table-wrap">
+                  <table class="rr-table rr-table--small">
+                    <thead>
+                      <tr><th>Night</th><th class="text-center">Pulls</th><th class="text-center">Best</th><th class="text-center">Average</th><th>Furthest</th></tr>
+                    </thead>
+                    <tbody>
+                      @for (night of section.nights; track night.night) {
+                        <tr>
+                          <td class="rr-muted">{{ night.night }}</td>
+                          <td class="text-center">{{ night.pulls }}</td>
+                          <td class="text-center">
+                            @if (night.kills) { <span class="rr-badge rr-badge--success">Kill</span> }
+                            @else { {{ pct(night.best) }} }
+                          </td>
+                          <td class="text-center">{{ pct(night.avg) }}</td>
+                          <td class="rr-small">{{ night.furthest }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="rr-block">
+                <h3 class="rr-subtitle">Phases</h3>
+                <div class="rr-table-wrap">
+                  <table class="rr-table rr-table--small">
+                    <thead>
+                      <tr><th>Phase</th><th class="text-center">Wipes ended here</th><th class="text-center">Deaths</th></tr>
+                    </thead>
+                    <tbody>
+                      @for (row of phaseRows(section); track row.name) {
+                        <tr>
+                          <td class="rr-small">{{ row.name }}</td>
+                          <td class="text-center">{{ row.ended }}</td>
+                          <td class="text-center">{{ row.died }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="rr-block">
+                <h3 class="rr-subtitle">First death of each wipe — killed by</h3>
+                @if (section.first_deaths.length) {
+                  <div class="rr-table-wrap">
+                    <table class="rr-table rr-table--small">
+                      <thead><tr><th>Ability</th><th class="text-center">First deaths</th><th>Share of wipes</th></tr></thead>
+                      <tbody>
+                        @for (death of section.first_deaths; track death.ability) {
+                          <tr>
+                            <td>
+                              @if (death.ability_id) {
+                                <a class="rr-link" [href]="'https://www.wowhead.com/spell=' + death.ability_id" target="_blank" rel="noopener">{{ death.ability }}</a>
+                              } @else {
+                                {{ death.ability }}
+                              }
+                            </td>
+                            <td class="text-center">{{ death.count }}</td>
+                            <td>
+                              <div class="rr-bar"><span [style.width.%]="death.share * 100"></span></div>
+                              <span class="rr-muted rr-small">{{ percent(death.share) }}</span>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                } @else {
+                  <div class="rr-empty rr-empty--small">No deaths on wipes.</div>
+                }
+              </div>
+
+              @if (section.lost_pulls.length) {
+                <div class="rr-block">
+                  <h3 class="rr-subtitle">Lost before the wipe limit — {{ section.lost_triggers.join(', ') }}</h3>
+                  <div class="rr-table-wrap">
+                    <table class="rr-table rr-table--small">
+                      <thead><tr><th>Caused by</th><th class="text-center">Pulls lost</th></tr></thead>
+                      <tbody>
+                        @for (blame of section.lost_by; track blame.raider.id) {
+                          <tr>
+                            <td>
+                              <a [routerLink]="['/raiders', blame.raider.id]" [class]="'cls-' + classSlug(blame.raider.class_name)">
+                                {{ blame.raider.name }}
+                              </a>
+                              @if (blame.by_hand) { <span class="rr-muted rr-small">({{ blame.by_hand }} by hand)</span> }
+                            </td>
+                            <td class="text-center">{{ blame.count }}</td>
+                          </tr>
+                        }
+                        @for (entry of section.lost_no_player; track $index) {
+                          <tr>
+                            <td class="rr-muted">{{ causeText(entry[0]) }}</td>
+                            <td class="text-center">{{ entry[1] }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <details class="rr-details" open>
+                    <summary class="rr-muted">Every pull ({{ section.lost_pulls.length }})</summary>
+                    <div class="rr-table-wrap">
+                      <table class="rr-table rr-table--small">
+                        <thead><tr><th>Night</th><th class="text-center">Pull</th><th>Lost at</th><th>Caused by</th></tr></thead>
+                        <tbody>
+                          @for (lost of section.lost_pulls; track lost.fight_id) {
+                            <tr>
+                              <td class="rr-muted">{{ lost.night }}</td>
+                              <td class="text-center">{{ lost.pull }}</td>
+                              <td class="rr-mono">{{ lost.at }}</td>
+                              <td>
+                                @for (raider of lost.raiders; track raider.id) {
+                                  <span class="rr-player">
+                                    <a [routerLink]="['/raiders', raider.id]" [class]="'cls-' + classSlug(raider.class_name)">{{ raider.name }}</a>
+                                    @if (lost.by_hand[raider.id]) { <span class="rr-badge rr-badge--muted">by hand</span> }
+                                  </span>
+                                }
+                                <span class="rr-muted">
+                                  @if (lost.raiders.length) { — {{ lost.cause || 'cause unknown' }} }
+                                  @else { {{ causeLabel(lost.cause) }} }
+                                </span>
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                  <p class="rr-hint">The pull counts as lost from that moment: nothing after it is counted (deaths, mechanics, defensives).</p>
+                </div>
+              }
+
+              <div class="rr-block">
+                <h3 class="rr-subtitle">Who dies first</h3>
+                @if (section.first_dyers.length) {
+                  <div class="rr-table-wrap">
+                    <table class="rr-table rr-table--small">
+                      <thead><tr><th>Player</th><th class="text-center">Deaths</th><th class="text-center">Wipes in</th><th class="text-center">Rate</th></tr></thead>
+                      <tbody>
+                        @for (dyer of section.first_dyers; track dyer.raider.id) {
+                          <tr>
+                            <td>
+                              <a [routerLink]="['/raiders', dyer.raider.id]" [class]="'cls-' + classSlug(dyer.raider.class_name)">
+                                {{ dyer.raider.name }}
+                              </a>
+                            </td>
+                            <td class="text-center">{{ dyer.count }}</td>
+                            <td class="text-center rr-muted">{{ dyer.wipe_pulls }}</td>
+                            <td class="text-center">{{ percent(dyer.rate) }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                } @else {
+                  <div class="rr-empty rr-empty--small">No deaths on wipes.</div>
+                }
+              </div>
+            </div>
+          </div>
+        }
+      </section>
+    }
+  }
+</section>
