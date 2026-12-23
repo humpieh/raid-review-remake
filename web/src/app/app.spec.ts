@@ -299,6 +299,8 @@ const INGEST = {
   waiting_for_wcl: null,
 };
 
+const GUILD_RENAMES = { renames: [] };
+
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -311,21 +313,23 @@ describe('App', () => {
             const url = String(input);
             const body = url.includes('/raiders/1/improve')
               ? IMPROVE
-              : url.includes('/wcl/reports')
-                ? INGEST
-                : url.includes('/wcl/live') || url.includes('/wcl/auto-import')
-                  ? { enabled: false }
-                  : url.includes('/api/bosses')
-                    ? BOSSES
-                    : url.includes('/api/mechanics')
-                      ? MECHANICS
-                      : url.includes('/api/tools')
-                        ? TOOLS
-                        : url.includes('/api/raiders/')
-                          ? RAIDER
-                          : url.includes('/api/dashboard')
-                            ? DASHBOARD
-                            : CONTEXT;
+              : url.includes('/guilds/renames')
+                ? GUILD_RENAMES
+                : url.includes('/wcl/reports')
+                  ? INGEST
+                  : url.includes('/wcl/live') || url.includes('/wcl/auto-import')
+                    ? { enabled: false }
+                    : url.includes('/api/bosses')
+                      ? BOSSES
+                      : url.includes('/api/mechanics')
+                        ? MECHANICS
+                        : url.includes('/api/tools')
+                          ? TOOLS
+                          : url.includes('/api/raiders/')
+                            ? RAIDER
+                            : url.includes('/api/dashboard')
+                              ? DASHBOARD
+                              : CONTEXT;
             return new Response(JSON.stringify(body), {
               status: 200,
               headers: { 'Content-Type': 'application/json' },
@@ -431,6 +435,18 @@ describe('App', () => {
     expect(compiled.textContent).toContain('Raid - 2026-12-20');
     expect(compiled.textContent).toContain('Live mode');
     expect(compiled.textContent).toContain('Auto-import new logs');
+  });
+
+  it('renders the Guilds page with the tracked guild and rename form', async () => {
+    await TestBed.inject(Router).navigateByUrl('/guilds');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).toContain('Add a guild');
+    expect(compiled.textContent).toContain('Skitsamma');
+    expect(compiled.textContent).toContain('Character renames');
   });
 
   it('toggles dark mode from the sidebar and remembers it', async () => {

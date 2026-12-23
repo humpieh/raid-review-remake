@@ -256,6 +256,34 @@ export class ApiService {
     return this.post('/auth/wcl/logout', {});
   }
 
+  /** Add a guild from one of its Warcraft Logs reports. */
+  addGuild(url: string): Promise<{ guild: string; label: string; new: boolean; queued: number }> {
+    return this.post('/guilds/add', { url });
+  }
+
+  /** Rename the shown guild's label in the dropdown. */
+  setGuildLabel(label: string): Promise<{ label: string }> {
+    return this.post('/guilds/label', { label });
+  }
+
+  /** Delete a guild and its data. */
+  deleteGuild(guildId: string): Promise<{ ok: boolean }> {
+    return this.post(`/guilds/${encodeURIComponent(guildId)}/delete`, {});
+  }
+
+  /** The shown guild's character renames. */
+  guildRenames(): Promise<{ renames: { old_name: string; new_name: string }[] }> {
+    return this.get('/guilds/renames');
+  }
+
+  addGuildRename(oldName: string, newName: string): Promise<{ renames: { old_name: string; new_name: string }[] }> {
+    return this.post('/guilds/renames', { old_name: oldName, new_name: newName });
+  }
+
+  removeGuildRename(oldName: string): Promise<{ renames: { old_name: string; new_name: string }[] }> {
+    return this.post('/guilds/renames/remove', { old_name: oldName, new_name: '' });
+  }
+
   /** Send one of the server page's forms (it answers with a redirect, which the browser follows). */
   async submitForm(path: string, data: Record<string, string> = {}): Promise<void> {
     this.pending.update((count) => count + 1);

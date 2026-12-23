@@ -3,6 +3,7 @@ import { LiveLogComponent } from './combat-log/live-log.component';
 import { adminOnly } from './core/admin.guard';
 import { BossesPage } from './bosses/bosses.page';
 import { DashboardPage } from './dashboard/dashboard.page';
+import { GuildsPage } from './guilds/guilds.page';
 import { IngestPage } from './ingest/ingest.page';
 import { MechanicsPage } from './mechanics/mechanics.page';
 import { RaiderPage } from './raider/raider.page';
@@ -17,6 +18,7 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       { path: 'dashboard', component: DashboardPage, data: { title: 'Dashboard' } },
       { path: 'ingest', component: IngestPage, data: { title: 'Ingest' } },
+      { path: 'guilds', component: GuildsPage, data: { title: 'Guilds' } },
       { path: 'bosses', component: BossesPage, data: { title: 'Bosses' } },
       { path: 'mechanics', component: MechanicsPage, data: { title: 'Mechanics' } },
       { path: 'defensives', component: ToolsPage, data: { title: 'Defensives' } },
