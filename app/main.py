@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from urllib.parse import quote
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -98,8 +98,11 @@ async def needs_a_guild(request, call_next):
 # Officers (hosted): once the first one exists, the site is open to signed-in officers only
 # (app/routers/auth.py); until then the access key below guards it. A page sends a visitor to the sign-in
 # page, anything else answers 401. An officer who still has a temporary password changes it first.
-_OPEN_WITHOUT_SIGNING_IN = ("/static/", "/live/", "/api/system/", "/auth/login", "/favicon.ico")
+_OPEN_WITHOUT_SIGNING_IN = ("/static/", "/api/system/", "/auth/login", "/favicon.ico")
 _WITH_A_TEMPORARY_PASSWORD = ("/auth/password", "/auth/logout")
+# The installed combat-log watcher (the Angular app at /live/) and its report of an ended pull are for admins
+# only: it only works on the logging PC after a local folder setup.
+_WATCHER_REPORTS = ("/wcl/live/pull-ended",)
 
 
 @app.middleware("http")
@@ -122,6 +125,11 @@ async def needs_officer(request, call_next):
         if page:
             return RedirectResponse("/auth/password", status_code=302)
         return JSONResponse({"detail": "Change your password first."}, status_code=403)
+    is_watcher = path == "/live" or path.startswith("/live/") or path.startswith(_WATCHER_REPORTS)
+    if is_watcher and not found["officer"].get("is_admin"):
+        if page:
+            return RedirectResponse("/dashboard", status_code=302)
+        return JSONResponse({"detail": "Only an admin can use the combat-log watcher."}, status_code=403)
     response = await call_next(request)
     if found["renewed"]:      # back after a while: the cookie lasts SESSION_DAYS from now
         response.set_cookie(auth.COOKIE, token, max_age=store.SESSION_DAYS * 86400, httponly=True,
@@ -147,6 +155,11 @@ async def needs_access_key(request, call_next):
         response.set_cookie("rr_access", access_key, httponly=True, secure=True, samesite="lax")
         return response
     return PlainTextResponse("Raid Review isn't public yet.", status_code=403)
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(APP_DIR / "static" / "favicon.ico", media_type="image/x-icon")
 
 
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")

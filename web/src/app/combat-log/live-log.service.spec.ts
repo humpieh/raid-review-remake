@@ -1,12 +1,12 @@
 import { folderErrorText } from './live-log.service';
 
 describe('folderErrorText', () => {
-  it('explains the Program Files refusal and gives the link command', () => {
+  it('explains the Program Files refusal and points to the mirror script', () => {
     const message = folderErrorText(
       new Error("Can't open this folder because it contains system files."),
     );
     expect(message).toContain("won't open folders inside Program Files");
-    expect(message).toContain('New-Item -ItemType Junction');
+    expect(message).toContain('wow-log-mirror.ps1');
     expect(message).toContain('RaidReviewWoWLogs');
   });
 

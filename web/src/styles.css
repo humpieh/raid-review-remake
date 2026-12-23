@@ -1,7 +1,61 @@
-/* Global styles: the parchment look of the desktop app. */
-:root {
+/* Global styles: the parchment look of the desktop app (light) and a warm dark theme. */
+:root,
+[data-bs-theme='light'] {
   --rr-ink: #2f2a1c;
   --rr-ink-soft: #5c553f;
+  --rr-bg: linear-gradient(150deg, #ece4b8 0%, #ddd3a0 45%, #d0c596 100%);
+  --rr-sidebar-bg: rgba(255, 252, 240, 0.62);
+  --rr-mobilebar-bg: rgba(250, 244, 222, 0.94);
+  --rr-border: rgba(47, 42, 28, 0.18);
+  --rr-input-bg: #fffcf0;
+  --rr-input-border: rgba(47, 42, 28, 0.3);
+  --rr-card-bg: #fbf7e8;
+  --rr-hover: rgba(47, 42, 28, 0.08);
+  --rr-active: rgba(47, 42, 28, 0.14);
+  --rr-active-bg: #3f3a2a;
+  --rr-active-fg: #fffcf0;
+  --rr-active-muted: #e6dfc4;
+  --rr-accent: #6366f1;
+  --rr-accent-strong: #5b5fc7;
+  --rr-accent-hover: #4f52e0;
+  --rr-chip-bg: rgba(60, 50, 20, 0.1);
+  --rr-table-border: rgba(60, 50, 20, 0.1);
+  --rr-mythic-bg: #fff4d6;
+  --rr-code-bg: rgba(60, 50, 20, 0.08);
+  --rr-danger-bg: #fde8e8;
+  --rr-danger-border: #b85656;
+  --rr-danger-text: #7a1c1c;
+  --rr-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+  color-scheme: light;
+}
+
+[data-bs-theme='dark'] {
+  --rr-ink: #e8e2d4;
+  --rr-ink-soft: #b3aa95;
+  --rr-bg: linear-gradient(150deg, #211d18 0%, #27231c 50%, #1a1814 100%);
+  --rr-sidebar-bg: rgba(27, 24, 20, 0.9);
+  --rr-mobilebar-bg: rgba(24, 22, 18, 0.95);
+  --rr-border: rgba(255, 255, 255, 0.14);
+  --rr-input-bg: #2b2721;
+  --rr-input-border: rgba(255, 255, 255, 0.22);
+  --rr-card-bg: #25221d;
+  --rr-hover: rgba(255, 255, 255, 0.08);
+  --rr-active: rgba(255, 255, 255, 0.14);
+  --rr-active-bg: #5865f2;
+  --rr-active-fg: #fff;
+  --rr-active-muted: #dfe2ff;
+  --rr-accent: #7c86ff;
+  --rr-accent-strong: #8f98ff;
+  --rr-accent-hover: #6670e8;
+  --rr-chip-bg: rgba(255, 255, 255, 0.12);
+  --rr-table-border: rgba(255, 255, 255, 0.1);
+  --rr-mythic-bg: rgba(224, 176, 74, 0.16);
+  --rr-code-bg: rgba(255, 255, 255, 0.08);
+  --rr-danger-bg: rgba(240, 107, 111, 0.16);
+  --rr-danger-border: #b84d52;
+  --rr-danger-text: #ffb3b5;
+  --rr-card-shadow: none;
+  color-scheme: dark;
 }
 
 html,
@@ -19,5 +73,5 @@ body {
     'Helvetica Neue',
     sans-serif;
   color: var(--rr-ink);
-  background: linear-gradient(150deg, #ece4b8 0%, #ddd3a0 45%, #d0c596 100%) fixed;
+  background: var(--rr-bg) fixed;
 }

@@ -38,6 +38,12 @@ export interface TierOption {
   is_current: boolean;
 }
 
+/** The signed-in hosted officer (null on the desktop app). */
+export interface OfficerInfo {
+  username: string;
+  is_admin: boolean;
+}
+
 /** GET /api/context. */
 export interface AppContext {
   /** The guild shown; null when none is tracked or shown. */
@@ -45,4 +51,6 @@ export interface AppContext {
   guilds: GuildOption[];
   difficulty: DifficultyNav;
   tiers: TierOption[];
+  /** The signed-in officer, or null on the desktop app. */
+  officer: OfficerInfo | null;
 }

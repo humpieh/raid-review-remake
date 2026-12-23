@@ -16,7 +16,8 @@ helpers.
 - **Refusals.** No guild tracked yet: every path outside the welcome page's set answers `409`
   `{"detail": "No guild is tracked yet."}`. Hosted, once officers exist: no valid sign-in answers `401`
   (pages redirect to `/auth/login`), and a temporary password answers `403` until `/auth/password` is used.
-  Before officers exist the access-key gate answers `403` with a plain sentence.
+  Before officers exist the access-key gate answers `403` with a plain sentence. A signed-in officer who
+  is not an admin gets `403` for the combat-log watcher (`/live/`, `/wcl/live/pull-ended`).
 - **Filters.** `tier_id` (default: the current tier), `night` (`YYYY-MM-DD`, default all) and `boss` (exact
   boss name, default all) are query parameters on every page-data endpoint that takes filters. A tier that
   doesn't exist gives the "no tier" answer (`tier: null`, empty rows and filters), not an error.
@@ -45,7 +46,8 @@ What every page's sidebar and filter bar are built from. Tested in `tests/test_a
       {"id": 5, "name": "Mythic", "pulls": 38}
     ]
   },
-  "tiers": [{"id": 3, "name": "Manaforge Omega", "is_current": true}]
+  "tiers": [{"id": 3, "name": "Manaforge Omega", "is_current": true}],
+  "officer": {"username": "anna", "is_admin": true}
 }
 ```
 
@@ -54,6 +56,8 @@ What every page's sidebar and filter bar are built from. Tested in `tests/test_a
 - `difficulty.options[].pulls` counts the shown guild's pulls in its current tier for each tracked
   difficulty, whichever one the visitor is looking at; 0 when there is no tier or database.
 - `tiers` lists every tier, oldest first.
+- `officer` is the signed-in hosted officer, or `null` on the desktop app. Only an admin
+  (`is_admin: true`) may open the combat-log watcher at `/live/` or post to `/wcl/live/pull-ended`.
 - Page-data endpoints use their own filter-bar shapes: `dashboard` carries full tier rows
   (`id`, `name`, `wcl_zone_id`, `is_current`, `start_date`, `end_date` ISO or `null`), while `bosses`,
   `mechanics`, `raiders` and `tools` carry `all_tiers` as `{id, name, is_current}`; all include

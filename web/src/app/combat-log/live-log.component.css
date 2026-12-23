@@ -19,15 +19,16 @@
 
 .rr-spike__lead {
   margin: 0.25rem 0 0;
-  color: var(--rr-ink-soft, #5c553f);
+  color: var(--rr-ink-soft);
 }
 
 .rr-card {
-  background: #fbf7e8;
-  border: 1px solid rgba(60, 50, 20, 0.14);
+  background: var(--rr-card-bg);
+  border: 1px solid var(--rr-border);
   border-radius: 0.6rem;
   padding: 1rem 1.1rem;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+  box-shadow: var(--rr-card-shadow);
+  min-width: 0;
 }
 
 .rr-card h2 {
@@ -51,8 +52,8 @@
 
 .rr-btn {
   appearance: none;
-  border: 1px solid #5b5fc7;
-  background: #6366f1;
+  border: 1px solid var(--rr-accent-strong);
+  background: var(--rr-accent);
   color: #fff;
   font: inherit;
   font-weight: 600;
@@ -62,7 +63,7 @@
 }
 
 .rr-btn:hover:not(:disabled) {
-  background: #4f52e0;
+  background: var(--rr-accent-hover);
 }
 
 .rr-btn:disabled {
@@ -71,13 +72,13 @@
 }
 
 .rr-btn--stop {
-  background: #fff;
-  border-color: rgba(60, 50, 20, 0.3);
-  color: #3a3222;
+  background: var(--rr-input-bg);
+  border-color: var(--rr-input-border);
+  color: var(--rr-ink);
 }
 
 .rr-btn--stop:hover:not(:disabled) {
-  background: #f1ead0;
+  background: var(--rr-hover);
 }
 
 .rr-alert {
@@ -87,19 +88,29 @@
 }
 
 .rr-alert--bad {
-  background: #fde8e8;
-  color: #7a1c1c;
+  background: var(--rr-danger-bg);
+  border: 1px solid var(--rr-danger-border);
+  color: var(--rr-danger-text);
 }
 
 .rr-hint {
   margin: 0.75rem 0 0;
   font-size: 0.9rem;
-  color: var(--rr-ink-soft, #5c553f);
+  color: var(--rr-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+a {
+  color: var(--rr-accent);
+}
+
+a:hover {
+  color: var(--rr-accent-hover);
 }
 
 code {
   font-size: 0.9em;
-  background: rgba(60, 50, 20, 0.08);
+  background: var(--rr-code-bg);
   padding: 0.05rem 0.3rem;
   border-radius: 0.25rem;
   overflow-wrap: anywhere;
@@ -110,13 +121,14 @@ code {
   min-width: 1.6rem;
   padding: 0.05rem 0.45rem;
   border-radius: 999px;
-  background: rgba(60, 50, 20, 0.1);
+  background: var(--rr-chip-bg);
   font-size: 0.85rem;
   text-align: center;
 }
 
 .rr-table-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .rr-table {
@@ -129,7 +141,7 @@ code {
 .rr-table td {
   text-align: left;
   padding: 0.4rem 0.6rem;
-  border-bottom: 1px solid rgba(60, 50, 20, 0.1);
+  border-bottom: 1px solid var(--rr-table-border);
   white-space: nowrap;
 }
 
@@ -137,7 +149,7 @@ code {
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--rr-ink-soft, #5c553f);
+  color: var(--rr-ink-soft);
 }
 
 .rr-table td:nth-child(2) {
@@ -145,6 +157,24 @@ code {
 }
 
 .rr-mythic td {
-  background: #fff4d6;
+  background: var(--rr-mythic-bg);
   font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .rr-spike {
+    padding: 1rem 0 2.5rem;
+  }
+
+  .rr-spike__header h1 {
+    font-size: 1.5rem;
+  }
+
+  .rr-card {
+    padding: 0.85rem;
+  }
+
+  .rr-btn {
+    flex: 1 1 auto;
+  }
 }

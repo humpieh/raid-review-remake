@@ -1,0 +1,11 @@
+<meta name="color-scheme" content="light dark">
+<script>
+  // Apply the saved light/dark choice before the page paints, so there is no flash of the other theme.
+  (function () {
+    try {
+      var theme = localStorage.getItem('rr-theme');
+      if (theme !== 'dark' && theme !== 'light') theme = 'light';
+      document.documentElement.setAttribute('data-bs-theme', theme);
+    } catch (e) {}
+  })();
+</script>

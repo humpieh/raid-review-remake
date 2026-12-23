@@ -1,4 +1,4 @@
-"""Officer sign-in on the hosted site (app/routers/auth.py, app/main.py, app/services/officers.py).
+﻿"""Officer sign-in on the hosted site (app/routers/auth.py, app/main.py, app/services/officers.py).
 
 The storage functions are faked here, so these run everywhere without PostgreSQL; the real tables are exercised
 by tests/test_hosted_postgres.py when RAIDREVIEW_TEST_DATABASE_URL is set.
@@ -11,12 +11,12 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app import guilds, store
+from app import difficulty, guilds, store
 from app.main import app
 from app.services import officers
 
 HTTPS = "https://testserver"
-_TEMP = re.compile(r"temporary password:? ([a-z2-9]{16})")
+_TEMP = re.compile(r"temporary password:? ([A-Z][2-9][a-z2-9]{14})")
 _hashes: dict[str, str] = {}
 
 
@@ -152,7 +152,7 @@ def _client():
     return TestClient(app, base_url=HTTPS)
 
 
-def _officer(fake, username, password="raidleader1", *, is_admin=False, must_change=False, disabled=False):
+def _officer(fake, username, password="Raidleader1", *, is_admin=False, must_change=False, disabled=False):
     row = fake.add_officer(username, _hash(password), is_admin=is_admin)
     fake.update_officer(row["id"], must_change_password=must_change, disabled=disabled)
     return fake.officer_by_id(row["id"])
@@ -189,7 +189,7 @@ def test_the_access_key_guards_setup_until_the_first_officer_exists(hosted, monk
     assert cookie.startswith("rr_access=") and "HttpOnly" in cookie and "Secure" in cookie
     assert client.get("/auth/setup").status_code == 200          # the cookie now opens the site
 
-    made = client.post("/auth/setup", data={"username": "boss", "password": "raidleader1", "again": "raidleader1"},
+    made = client.post("/auth/setup", data={"username": "boss", "password": "Raidleader1", "again": "Raidleader1"},
                        follow_redirects=False)
     assert made.status_code == 303 and made.headers["location"] == "/officers"
     assert hosted.officer_by_name("boss")["is_admin"] is True
@@ -207,15 +207,15 @@ def test_the_first_admin_signs_up_and_lands_on_the_officers_page(hosted):
     assert client.get("/auth/login", follow_redirects=False).headers["location"] == "/auth/setup"
 
     for bad, words in (
-        ({"username": "boss", "password": "short", "again": "short"}, "A password has 10 to 200 characters."),
-        ({"username": "boss", "password": "raidleader1", "again": "raidleader2"}, "The two passwords differ."),
-        ({"username": "x", "password": "raidleader1", "again": "raidleader1"}, "A username has 3 to 32 characters:"),
+        ({"username": "boss", "password": "short", "again": "short"}, "A password has 6 to 200 characters."),
+        ({"username": "boss", "password": "Raidleader1", "again": "Raidleader2"}, "The two passwords differ."),
+        ({"username": "x", "password": "Raidleader1", "again": "Raidleader1"}, "A username has 3 to 32 characters:"),
     ):
         refused = client.post("/auth/setup", data=bad, follow_redirects=False)
         assert refused.status_code == 400 and words in refused.text
     assert not hosted.officer_rows
 
-    made = client.post("/auth/setup", data={"username": "Boss", "password": "raidleader1", "again": "raidleader1"},
+    made = client.post("/auth/setup", data={"username": "Boss", "password": "Raidleader1", "again": "Raidleader1"},
                        follow_redirects=False)
     assert made.status_code == 303 and made.headers["location"] == "/officers"
     cookie = made.headers["set-cookie"]
@@ -246,7 +246,7 @@ def test_signing_in_and_out(hosted):
     unknown = _sign_in(client, "nobody", "whatever-long")
     assert unknown.status_code == 401 and "Wrong username or password." in unknown.text
 
-    good = _sign_in(client, "alice", "raidleader1", next="/bosses")
+    good = _sign_in(client, "alice", "Raidleader1", next="/bosses")
     assert good.status_code == 303 and good.headers["location"] == "/bosses"
     assert good.headers["set-cookie"].startswith("rr_officer=")
     assert hosted.officer_by_name("alice")["failed_attempts"] == 0
@@ -259,7 +259,7 @@ def test_signing_in_and_out(hosted):
     # Only a page of this site is a next page.
     other = _client()
     for bad_next in ("//evil.example", "https://evil.example", "/auth/login"):
-        left = _sign_in(other, "alice", "raidleader1", next=bad_next)
+        left = _sign_in(other, "alice", "Raidleader1", next=bad_next)
         assert left.status_code == 303 and left.headers["location"] == "/dashboard"
 
     token_hash = officers.token_hash(client.cookies.get("rr_officer"))
@@ -279,10 +279,10 @@ def test_a_visitor_who_is_not_signed_in_is_sent_to_the_sign_in_page_or_401(hoste
     assert page.status_code == 302 and page.headers["location"] == "/auth/login?next=/dashboard"
     api = client.get("/api/context")
     assert api.status_code == 401 and api.json() == {"detail": "Sign in to Raid Review."}
-    # Static files and the live watcher stay open.
+    # Static files stay open; the watcher needs a sign-in like everything else.
     assert client.get("/static/theme.css").status_code == 200
     live = client.get("/live/", follow_redirects=False)
-    assert live.status_code in (200, 404)                    # never a redirect to the sign-in page
+    assert live.status_code == 401
     # A wrong cookie is no sign-in.
     client.cookies.set("rr_officer", "made-up-token")
     assert client.get("/api/context").status_code == 401
@@ -300,12 +300,12 @@ def test_five_wrong_passwords_lock_the_account_for_fifteen_minutes(hosted):
     assert locked_until is not None and locked_until > datetime.now(timezone.utc)
     assert hosted.officer_by_name("bob")["failed_attempts"] == 0
 
-    during = _sign_in(client, "bob", "raidleader1")          # the right password doesn't open a locked account
+    during = _sign_in(client, "bob", "Raidleader1")          # the right password doesn't open a locked account
     assert during.status_code == 401 and "Too many wrong passwords." in during.text
     assert not hosted.session_rows
 
     hosted.update_officer(1, locked_until=datetime.now(timezone.utc) - timedelta(seconds=1))
-    after = _sign_in(client, "bob", "raidleader1")
+    after = _sign_in(client, "bob", "Raidleader1")
     assert after.status_code == 303 and after.headers["location"] == "/dashboard"
     assert hosted.officer_by_name("bob")["locked_until"] is None
 
@@ -313,9 +313,9 @@ def test_five_wrong_passwords_lock_the_account_for_fifteen_minutes(hosted):
 # --- Temporary passwords and changing passwords ---------------------------------------------------------------
 
 def test_a_temporary_password_must_be_changed_before_anything_else(hosted):
-    _officer(hosted, "newbie", "temporarypw1", must_change=True)
+    _officer(hosted, "newbie", "Temporarypw1", must_change=True)
     client = _client()
-    got = _sign_in(client, "newbie", "temporarypw1")
+    got = _sign_in(client, "newbie", "Temporarypw1")
     assert got.status_code == 303 and got.headers["location"] == "/auth/password"
     assert client.get("/dashboard", headers=HTML, follow_redirects=False).headers["location"] == "/auth/password"
     api = client.get("/api/context")
@@ -324,37 +324,37 @@ def test_a_temporary_password_must_be_changed_before_anything_else(hosted):
     assert form.status_code == 200 and "temporary password" in form.text
 
     for data, words in (
-        ({"password": "newpassword1", "again": "newpassword2"}, "The two new passwords differ."),
-        ({"password": "short", "again": "short"}, "A password has 10 to 200 characters."),
+        ({"password": "Newpassword1", "again": "Newpassword2"}, "The two new passwords differ."),
+        ({"password": "short", "again": "short"}, "A password has 6 to 200 characters."),
     ):
         refused = client.post("/auth/password", data=data, follow_redirects=False)
         assert refused.status_code == 400 and words in refused.text
     assert hosted.officer_by_name("newbie")["must_change_password"] is True
 
-    saved = client.post("/auth/password", data={"current": "ignored", "password": "newpassword1",
-                                                "again": "newpassword1"}, follow_redirects=False)
+    saved = client.post("/auth/password", data={"current": "ignored", "password": "Newpassword1",
+                                                "again": "Newpassword1"}, follow_redirects=False)
     assert saved.status_code == 303 and saved.headers["location"] == "/dashboard"
     row = hosted.officer_by_name("newbie")
-    assert row["must_change_password"] is False and officers.check_password("newpassword1", row["password_hash"])
+    assert row["must_change_password"] is False and officers.check_password("Newpassword1", row["password_hash"])
 
     fresh = _client()
-    assert _sign_in(fresh, "newbie", "temporarypw1").status_code == 401
-    assert _sign_in(fresh, "newbie", "newpassword1").headers["location"] == "/dashboard"
+    assert _sign_in(fresh, "newbie", "Temporarypw1").status_code == 401
+    assert _sign_in(fresh, "newbie", "Newpassword1").headers["location"] == "/dashboard"
 
 
 def test_changing_a_password_later_needs_the_current_one(hosted):
     _officer(hosted, "carol")
     client = _client()
-    assert _sign_in(client, "carol", "raidleader1").status_code == 303
+    assert _sign_in(client, "carol", "Raidleader1").status_code == 303
     page = client.get("/auth/password")
     assert page.status_code == 200 and "Current password" in page.text and "Back to the dashboard" in page.text
-    wrong = client.post("/auth/password", data={"current": "not-it-at-all", "password": "anotherpass1",
-                                                "again": "anotherpass1"}, follow_redirects=False)
+    wrong = client.post("/auth/password", data={"current": "not-it-at-all", "password": "Anotherpass1",
+                                                "again": "Anotherpass1"}, follow_redirects=False)
     assert wrong.status_code == 400 and "The current password is wrong." in wrong.text
-    saved = client.post("/auth/password", data={"current": "raidleader1", "password": "anotherpass1",
-                                                "again": "anotherpass1"}, follow_redirects=False)
+    saved = client.post("/auth/password", data={"current": "Raidleader1", "password": "Anotherpass1",
+                                                "again": "Anotherpass1"}, follow_redirects=False)
     assert saved.status_code == 303 and saved.headers["location"] == "/dashboard"
-    assert officers.check_password("anotherpass1", hosted.officer_by_name("carol")["password_hash"])
+    assert officers.check_password("Anotherpass1", hosted.officer_by_name("carol")["password_hash"])
 
 
 # --- Admins manage the officers -------------------------------------------------------------------------------
@@ -362,7 +362,7 @@ def test_changing_a_password_later_needs_the_current_one(hosted):
 def test_admins_add_officers_who_then_sign_in_with_the_temporary_password(hosted):
     _officer(hosted, "alice", is_admin=True)
     admin = _client()
-    assert _sign_in(admin, "alice", "raidleader1").status_code == 303
+    assert _sign_in(admin, "alice", "Raidleader1").status_code == 303
 
     added = admin.post("/officers/add", data={"username": "Bob"}, follow_redirects=False)
     assert added.status_code == 303 and added.headers["location"] == "/officers"
@@ -385,11 +385,36 @@ def test_admins_add_officers_who_then_sign_in_with_the_temporary_password(hosted
     assert "Not added: A username has 3 to 32 characters" in bad.text
 
 
+def test_only_admins_can_open_the_combat_log_watcher(hosted, monkeypatch):
+    _officer(hosted, "alice", is_admin=True)
+    _officer(hosted, "bob")
+    admin = _client()
+    assert _sign_in(admin, "alice", "Raidleader1").status_code == 303
+    assert admin.get("/live/", follow_redirects=False).status_code in (200, 404)   # built files may be absent
+
+    officer = _client()
+    assert _sign_in(officer, "bob", "Raidleader1").status_code == 303
+    blocked = officer.get("/live/", follow_redirects=False)
+    assert blocked.status_code == 403
+    report = officer.post("/wcl/live/pull-ended", json={"difficulty": 5, "name": "Boss", "kill": False})
+    assert report.status_code == 403 and report.json() == {"detail": "Only an admin can use the combat-log watcher."}
+    page = officer.get("/live/", headers=HTML, follow_redirects=False)
+    assert page.status_code == 302 and page.headers["location"] == "/dashboard"
+
+    # The sidebar link is for admins only; the officers page is the admin-only page that extends base.html.
+    monkeypatch.setattr(store, "list_guilds", lambda: [{"id": "main", "name": "Test"}])
+    monkeypatch.setattr(difficulty, "nav",
+                        lambda db=None: {"current": 5, "name": "Mythic", "options": []})
+    guilds._cached, guilds._cached_at = [], 0.0
+    assert 'data-ui="watcher-link"' in admin.get("/officers").text
+    assert 'data-ui="watcher-link"' not in officer.get("/auth/password").text
+
+
 def test_only_admins_manage_officers(hosted):
     _officer(hosted, "alice", is_admin=True)
     charlie = _officer(hosted, "charlie")
     client = _client()
-    assert _sign_in(client, "charlie", "raidleader1").status_code == 303
+    assert _sign_in(client, "charlie", "Raidleader1").status_code == 303
     assert client.get("/officers").status_code == 403
     refused = client.post("/officers/add", data={"username": "dave"})
     assert refused.status_code == 403 and "Only an admin" in refused.text
@@ -401,9 +426,9 @@ def test_an_admin_resets_a_password_ends_sign_ins_enables_disables_and_shares_or
     alice = _officer(hosted, "alice", is_admin=True)
     bob = _officer(hosted, "bob")
     admin = _client()
-    assert _sign_in(admin, "alice", "raidleader1").status_code == 303
+    assert _sign_in(admin, "alice", "Raidleader1").status_code == 303
     bob_client = _client()
-    assert _sign_in(bob_client, "bob", "raidleader1").status_code == 303
+    assert _sign_in(bob_client, "bob", "Raidleader1").status_code == 303
     assert admin.get("/officers").text.count("End sign-ins") >= 1
 
     # A new temporary password ends their sign-ins and must be changed at the next sign-in.
@@ -412,7 +437,7 @@ def test_an_admin_resets_a_password_ends_sign_ins_enables_disables_and_shares_or
     (temporary,) = _TEMP.findall(reset.text)
     assert hosted.officer_by_name("bob")["must_change_password"] is True
     assert bob_client.get("/auth/password", headers=HTML, follow_redirects=False).status_code == 302
-    assert _sign_in(_client(), "bob", "raidleader1").status_code == 401
+    assert _sign_in(_client(), "bob", "Raidleader1").status_code == 401
     again = _client()
     first = _sign_in(again, "bob", temporary)
     assert first.status_code == 303 and first.headers["location"] == "/auth/password"
@@ -456,7 +481,7 @@ def test_an_admin_resets_a_password_ends_sign_ins_enables_disables_and_shares_or
 def test_a_sign_in_lasts_thirty_days_and_starts_over_on_return(hosted):
     _officer(hosted, "dave")
     client = _client()
-    assert _sign_in(client, "dave", "raidleader1").status_code == 303
+    assert _sign_in(client, "dave", "Raidleader1").status_code == 303
     (sess,) = hosted.session_rows.values()
     now = datetime.now(timezone.utc)
     assert timedelta(days=29, hours=23) < sess["expires_at"] - now <= timedelta(days=30)
@@ -476,12 +501,12 @@ def test_a_sign_in_lasts_thirty_days_and_starts_over_on_return(hosted):
 def test_an_expired_session_and_a_disabled_officer_are_signed_out(hosted):
     dave = _officer(hosted, "dave")
     client = _client()
-    assert _sign_in(client, "dave", "raidleader1").status_code == 303
+    assert _sign_in(client, "dave", "Raidleader1").status_code == 303
     (sess,) = hosted.session_rows.values()
     sess["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
     assert client.get("/api/context").status_code == 401
 
     client = _client()
-    assert _sign_in(client, "dave", "raidleader1").status_code == 303
+    assert _sign_in(client, "dave", "Raidleader1").status_code == 303
     hosted.update_officer(dave["id"], disabled=True)
     assert client.get("/api/context").status_code == 401

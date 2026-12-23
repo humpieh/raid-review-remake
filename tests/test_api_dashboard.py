@@ -145,7 +145,10 @@ def test_context_is_what_the_sidebar_and_filter_bar_are_built_from(client, raid)
 
     assert resp.status_code == 200 and resp.headers["content-type"].startswith("application/json")
     context = resp.json()
-    assert set(context) == {"guild", "guilds", "difficulty", "tiers"}
+    assert set(context) == {"guild", "guilds", "difficulty", "tiers", "officer"}
+    assert context["officer"] is None                        # the desktop app has no sign-in
+    assert context_data(None, {"username": "bob", "is_admin": False})["officer"] == {
+        "username": "bob", "is_admin": False}
     assert context["guild"] == {"id": "main", "label": "Testguild"}
     assert context["guilds"] == guild_nav()["guilds"] == [
         {"id": "main", "label": "Testguild", "server": "", "region": "", "live": False, "auto": False},
@@ -189,7 +192,7 @@ def test_context_without_a_guild_shown(registry):
         "guild": None, "guilds": [],
         "difficulty": {"current": difficulty.MYTHIC, "name": "Mythic", "options": [
             {"id": difficulty.HEROIC, "name": "Heroic", "pulls": 0}, {"id": difficulty.MYTHIC, "name": "Mythic", "pulls": 0}]},
-        "tiers": []}
+        "tiers": [], "officer": None}
 
 
 # --- GET /api/dashboard -------------------------------------------------------------------------------------------

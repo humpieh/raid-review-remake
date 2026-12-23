@@ -1,7 +1,40 @@
+<header class="rr-mobilebar">
+  <button
+    type="button"
+    class="rr-menu-btn"
+    aria-controls="rrSidebar"
+    [attr.aria-expanded]="menuOpen()"
+    aria-label="Open menu"
+    title="Menu"
+    (click)="toggleMenu()"
+  >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <line x1="4" y1="7" x2="20" y2="7" />
+      <line x1="4" y1="12" x2="20" y2="12" />
+      <line x1="4" y1="17" x2="20" y2="17" />
+    </svg>
+  </button>
+  <a class="rr-mobile-brand" routerLink="/dashboard" (click)="closeMenu()">
+    <img src="icons/icon-32x32.png" alt="" width="26" height="26" />
+    <span>Raid Review</span>
+  </a>
+</header>
+
+@if (menuOpen()) {
+  <div class="rr-sidebar-backdrop" (click)="closeMenu()"></div>
+}
+
 <div class="rr-shell">
-  <aside class="rr-sidebar">
+  <aside class="rr-sidebar" id="rrSidebar" [class.rr-sidebar--open]="menuOpen()">
+    <button type="button" class="rr-sidebar-close" aria-label="Close menu" title="Close menu" (click)="closeMenu()">
+      ×
+    </button>
+
     <div class="rr-brand">
-      <h1>Raid Review</h1>
+      <div class="rr-brand__name">
+        <img src="icons/icon-192x192.png" alt="" width="38" height="38" />
+        <h1>Raid Review</h1>
+      </div>
       @if (api.pending() > 0) {
         <span class="rr-loading" aria-label="Loading">Loading…</span>
       }
@@ -45,13 +78,25 @@
       </div>
 
       <nav class="rr-nav" aria-label="Pages">
-        <a routerLink="/dashboard" routerLinkActive="rr-nav__link--on">Dashboard</a>
-        <a routerLink="/bosses" routerLinkActive="rr-nav__link--on">Bosses</a>
-        <a routerLink="/mechanics" routerLinkActive="rr-nav__link--on">Mechanics</a>
-        <a routerLink="/defensives" routerLinkActive="rr-nav__link--on">Defensives</a>
-        <a routerLink="/watcher" routerLinkActive="rr-nav__link--on">Combat-log watcher</a>
+        <a routerLink="/dashboard" routerLinkActive="rr-nav__link--on" (click)="closeMenu()">Dashboard</a>
+        <a routerLink="/bosses" routerLinkActive="rr-nav__link--on" (click)="closeMenu()">Bosses</a>
+        <a routerLink="/mechanics" routerLinkActive="rr-nav__link--on" (click)="closeMenu()">Mechanics</a>
+        <a routerLink="/defensives" routerLinkActive="rr-nav__link--on" (click)="closeMenu()">Defensives</a>
+        @if (!ctx.officer || ctx.officer.is_admin) {
+          <a routerLink="/watcher" routerLinkActive="rr-nav__link--on" (click)="closeMenu()">Combat-log watcher</a>
+        }
       </nav>
     }
+
+    <button
+      type="button"
+      class="rr-theme-toggle"
+      [attr.aria-pressed]="theme.theme() === 'dark'"
+      [title]="theme.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
+      (click)="theme.toggle()"
+    >
+      {{ theme.theme() === 'dark' ? '☀ Light mode' : '☾ Dark mode' }}
+    </button>
   </aside>
 
   <main class="rr-content">

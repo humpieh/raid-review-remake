@@ -276,7 +276,9 @@
       </div>
       {% if p.rows.abilities|length > 12 %}
       <details class="small mt-1"><summary class="text-muted">All {{ p.rows.abilities|length }} abilities</summary>
-        <table class="table table-sm align-middle mb-0"><tbody>{{ metric_rows(p.rows.abilities[12:]) }}</tbody></table>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0"><tbody>{{ metric_rows(p.rows.abilities[12:]) }}</tbody></table>
+        </div>
       </details>
       {% endif %}
       <div class="rr-hint mt-1">Casts per minute have no right direction on their own — "different" means outside the top players' middle half.</div>
@@ -308,15 +310,17 @@
 
 <details class="mt-2 small" data-ui="improve-references">
   <summary class="text-muted">The {{ b.n_refs }} top players compared with</summary>
-  <table class="table table-sm align-middle mb-0">
-    <thead><tr><th>Player</th><th>Server</th><th class="text-center">Item level</th><th class="text-end">{{ 'HPS' if r.metric == 'hps' else 'DPS' }}</th><th>One signal (kept)</th><th>Log</th></tr></thead>
-    <tbody>
-    {% for x in r.references %}
-    <tr><td>{{ x.name }}</td><td class="text-muted">{{ x.server }} ({{ x.region }})</td><td class="text-center">{{ x.item_level }}</td>
-        <td class="text-end">{{ x.amount|short_num }}</td>
-        <td class="text-muted">{{ (x.flags or [])|join('; ') }}</td>
-        <td><a href="https://www.warcraftlogs.com/reports/{{ x.report }}#fight={{ x.fight }}" target="_blank" rel="noopener">↗</a></td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Player</th><th>Server</th><th class="text-center">Item level</th><th class="text-end">{{ 'HPS' if r.metric == 'hps' else 'DPS' }}</th><th>One signal (kept)</th><th>Log</th></tr></thead>
+      <tbody>
+      {% for x in r.references %}
+      <tr><td>{{ x.name }}</td><td class="text-muted">{{ x.server }} ({{ x.region }})</td><td class="text-center">{{ x.item_level }}</td>
+          <td class="text-end">{{ x.amount|short_num }}</td>
+          <td class="text-muted">{{ (x.flags or [])|join('; ') }}</td>
+          <td><a href="https://www.warcraftlogs.com/reports/{{ x.report }}#fight={{ x.fight }}" target="_blank" rel="noopener">↗</a></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </details>

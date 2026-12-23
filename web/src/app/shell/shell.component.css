@@ -3,6 +3,18 @@
   min-height: 100vh;
 }
 
+.rr-mobilebar {
+  display: none;
+}
+
+.rr-sidebar-backdrop {
+  display: none;
+}
+
+.rr-sidebar-close {
+  display: none;
+}
+
 .rr-sidebar {
   width: 15rem;
   flex: none;
@@ -10,15 +22,33 @@
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
-  background: rgba(255, 252, 240, 0.55);
-  border-right: 1px solid rgba(47, 42, 28, 0.18);
+  background: var(--rr-sidebar-bg);
+  border-right: 1px solid var(--rr-border);
+  backdrop-filter: blur(6px);
 }
 
 .rr-brand {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+.rr-brand__name {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.rr-brand img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  border-radius: 12px;
+  background: var(--rr-active);
+  padding: 3px;
+  flex-shrink: 0;
 }
 
 .rr-brand h1 {
@@ -44,8 +74,8 @@
   padding: 0.35rem 0.4rem;
   font: inherit;
   color: var(--rr-ink);
-  background: #fffcf0;
-  border: 1px solid rgba(47, 42, 28, 0.3);
+  background: var(--rr-input-bg);
+  border: 1px solid var(--rr-input-border);
   border-radius: 0.3rem;
 }
 
@@ -59,8 +89,8 @@
   padding: 0.35rem 0.4rem;
   font: inherit;
   color: var(--rr-ink);
-  background: #fffcf0;
-  border: 1px solid rgba(47, 42, 28, 0.3);
+  background: var(--rr-input-bg);
+  border: 1px solid var(--rr-input-border);
   border-radius: 0.3rem;
   cursor: pointer;
 }
@@ -70,12 +100,12 @@
 }
 
 .rr-switch__option--on {
-  background: #3f3a2a;
-  color: #fffcf0;
+  background: var(--rr-active-bg);
+  color: var(--rr-active-fg);
 }
 
 .rr-switch__option--on small {
-  color: #e6dfc4;
+  color: var(--rr-active-muted);
 }
 
 .rr-nav {
@@ -93,12 +123,28 @@
 }
 
 .rr-nav a:hover {
-  background: rgba(47, 42, 28, 0.08);
+  background: var(--rr-hover);
 }
 
 .rr-nav__link--on {
-  background: rgba(47, 42, 28, 0.14);
+  background: var(--rr-active);
   font-weight: 600;
+}
+
+.rr-theme-toggle {
+  margin-top: 0.25rem;
+  padding: 0.4rem 0.5rem;
+  font: inherit;
+  text-align: left;
+  color: var(--rr-ink);
+  background: transparent;
+  border: 1px solid var(--rr-border);
+  border-radius: 0.3rem;
+  cursor: pointer;
+}
+
+.rr-theme-toggle:hover {
+  background: var(--rr-hover);
 }
 
 .rr-content {
@@ -110,8 +156,9 @@
 .rr-alert--bad {
   padding: 0.5rem 0.6rem;
   font-size: 0.8rem;
-  background: #f7dede;
-  border: 1px solid #b85656;
+  background: var(--rr-danger-bg);
+  border: 1px solid var(--rr-danger-border);
+  color: var(--rr-danger-text);
   border-radius: 0.3rem;
 }
 
@@ -120,4 +167,111 @@
   padding: 0.25rem 0.55rem;
   font: inherit;
   cursor: pointer;
+}
+
+/* Phones and narrow tablets: the sidebar becomes a drawer behind the mobile top bar. */
+@media (max-width: 900px) {
+  .rr-mobilebar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 1040;
+    height: 52px;
+    padding: 0 12px;
+    background: var(--rr-mobilebar-bg);
+    border-bottom: 1px solid var(--rr-border);
+    backdrop-filter: blur(8px);
+  }
+
+  .rr-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    border: 1px solid var(--rr-border);
+    background: var(--rr-card-bg);
+    color: var(--rr-ink);
+    padding: 7px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .rr-menu-btn svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .rr-mobile-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--rr-ink);
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .rr-mobile-brand img {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+
+  .rr-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(84vw, 300px);
+    padding: 14px 10px 24px;
+    overflow-y: auto;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    box-shadow: 8px 0 28px rgba(0, 0, 0, 0.28);
+    z-index: 1050;
+  }
+
+  .rr-sidebar--open {
+    transform: translateX(0);
+  }
+
+  .rr-sidebar-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--rr-border);
+    background: var(--rr-card-bg);
+    color: var(--rr-ink);
+    border-radius: 8px;
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+    z-index: 1;
+  }
+
+  .rr-brand {
+    padding-right: 36px;
+  }
+
+  .rr-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1045;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  .rr-content {
+    padding: 1rem 0.75rem 2.5rem;
+    overflow-wrap: break-word;
+  }
 }

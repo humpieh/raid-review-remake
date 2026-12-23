@@ -13,9 +13,13 @@ from typing import Optional
 
 # scrypt's cost: 16 MB of memory and some 50 ms per password on this hardware.
 _N, _R, _P = 2 ** 14, 8, 1
-MIN_LENGTH, MAX_LENGTH = 10, 200
+MIN_LENGTH, MAX_LENGTH = 6, 200
 _USERNAME = re.compile(r"[a-z0-9][a-z0-9._-]{2,31}")
 _ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"     # no i, l, o, 0, 1: read aloud without mistakes
+_UPPER = "ABCDEFGHJKMNPQRSTUVWXYZ"                # no I, L, O: read aloud without mistakes
+_DIGITS = "23456789"
+_HAS_UPPER = re.compile(r"[A-Z]")
+_HAS_NUMBER_OR_SYMBOL = re.compile(r"[0-9]|[^A-Za-z0-9\s]")
 
 
 def _b64(raw: bytes) -> str:
@@ -34,9 +38,14 @@ _DUMMY_HASH = "$".join(("scrypt", str(_N), str(_R), str(_P), _b64(bytes(16)), _b
 
 
 def password_problem(password: str) -> Optional[str]:
-    """Why a password can't be used, or None when it can."""
+    """Why a password can't be used, or None when it can: 6 to 200 characters, with a capital letter and
+    a number or a symbol."""
     if not MIN_LENGTH <= len(password) <= MAX_LENGTH:
         return f"A password has {MIN_LENGTH} to {MAX_LENGTH} characters."
+    if not _HAS_UPPER.search(password):
+        return "A password needs at least one capital letter."
+    if not _HAS_NUMBER_OR_SYMBOL.search(password):
+        return "A password needs at least one number or symbol."
     return None
 
 
@@ -63,8 +72,11 @@ def check_password(password: str, stored: Optional[str]) -> bool:
 
 
 def temporary_password(length: int = 16) -> str:
-    """A password made up here for an officer to sign in with once, then change."""
-    return "".join(secrets.choice(_ALPHABET) for _ in range(length))
+    """A password made up here for an officer to sign in with once, then change. Meets the password rule:
+    a capital letter, a number, and the rest easy to read aloud."""
+    length = max(2, length)
+    return (secrets.choice(_UPPER) + secrets.choice(_DIGITS)
+            + "".join(secrets.choice(_ALPHABET) for _ in range(length - 2)))
 
 
 def username_problem(username: str) -> Optional[str]:

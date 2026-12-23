@@ -131,7 +131,7 @@ def test_officers_and_their_sign_ins_are_stored(hosted):
         db.execute(delete(store.officers_table).where(store.officers_table.c.username == name))
         db.commit()
     try:
-        row = store.add_officer(name, officers.hash_password("raidleader1"), is_admin=True)
+        row = store.add_officer(name, officers.hash_password("Raidleader1"), is_admin=True)
         store.update_officer(row["id"], must_change_password=False)
         assert store.officer_by_name(name)["is_admin"] is True
         assert store.admin_count() >= 1

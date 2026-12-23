@@ -53,13 +53,12 @@ function text(error: unknown): string {
 export function folderErrorText(error: unknown): string {
   const message = text(error);
   if (/contains system files/i.test(message)) {
-    // Chrome and Edge refuse folders under Program Files, where WoW's Logs folder usually is. A link (junction)
-    // to it inside Documents can be picked instead and reads through to the same files.
+    // Chrome and Edge refuse folders under Program Files (and resolve junctions back into it), where WoW's
+    // Logs folder usually is. The mirror script copies new log lines into Documents, which can be picked.
     return (
       "Chrome and Edge won't open folders inside Program Files (they call them system files). " +
-      'Make a link to the Logs folder in Documents and choose that link instead: in PowerShell, ' +
-      'New-Item -ItemType Junction -Path "$env:USERPROFILE\\Documents\\RaidReviewWoWLogs" ' +
-      '-Target "C:\\Program Files (x86)\\World of Warcraft\\_retail_\\Logs"'
+      'Download and run wow-log-mirror.ps1 from this page before raiding, then choose ' +
+      'Documents\\RaidReviewWoWLogs here instead.'
     );
   }
   return message;

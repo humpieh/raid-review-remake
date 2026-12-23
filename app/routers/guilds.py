@@ -41,11 +41,11 @@ def guild_nav() -> dict:
                         "live": g.id in live, "auto": g.auto_import} for g in guilds.all_guilds()]}
 
 
-def context_data(db: Optional[Session]) -> dict:
+def context_data(db: Optional[Session], officer: Optional[dict] = None) -> dict:
     """What every page's sidebar and filter bar are built from (base.html, _ui.html's filter_bar), as plain
     data: GET /api/context returns it (docs/api/context.md). db is the visitor's session (get_db), with which the
     difficulty switch counts the pulls of the guild and tier they look at; without one (no guild is shown) there
-    is nothing to count or to list."""
+    is nothing to count or to list. officer is the signed-in hosted officer (or None on the desktop app)."""
     nav = guild_nav()
     # The filter bar's Tier dropdown on every page: every tier, by id.
     tiers = ([{"id": t.id, "name": t.name, "is_current": bool(t.is_current)} for t in db.query(Tier).order_by(Tier.id)]
@@ -55,6 +55,8 @@ def context_data(db: Optional[Session]) -> dict:
         "guilds": nav["guilds"],
         "difficulty": difficulty.nav(db),
         "tiers": tiers,
+        "officer": ({"username": officer["username"], "is_admin": bool(officer.get("is_admin"))}
+                    if officer else None),
     }
 
 
@@ -62,7 +64,7 @@ def context_data(db: Optional[Session]) -> dict:
 def context_json(request: Request, db: Session = Depends(get_db)):
     """GET /api/context: the data of every page's sidebar and filter bar as JSON, for the Angular app's shell,
     from the visitor's own session (get_db). docs/api/context.md."""
-    return JSONResponse(context_data(db))
+    return JSONResponse(context_data(db, getattr(request.state, "officer", None)))
 
 
 @router.get("/welcome", response_class=HTMLResponse)
