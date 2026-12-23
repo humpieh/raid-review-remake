@@ -99,6 +99,21 @@
     >
       {{ theme.theme() === 'dark' ? '☀ Light mode' : '☾ Dark mode' }}
     </button>
+
+    @if (context.context()?.officer; as officer) {
+      <div class="rr-account">
+        <div class="rr-account-name">{{ officer.username }}</div>
+        <div class="rr-account-links">
+          @if (officer.is_admin) {
+            <a href="/officers">Officers</a>
+          }
+          <a href="/auth/password">Password</a>
+          <form method="post" action="/auth/logout">
+            <button type="submit">Sign out</button>
+          </form>
+        </div>
+      </div>
+    }
   </aside>
 
   <main class="rr-content">

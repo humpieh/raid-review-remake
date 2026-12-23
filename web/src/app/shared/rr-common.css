@@ -113,6 +113,43 @@
   font-weight: 700;
 }
 
+.rr-account {
+  margin-top: auto;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rr-border);
+  font-size: 0.78rem;
+  color: var(--rr-ink-soft);
+}
+
+.rr-account-name {
+  color: var(--rr-ink);
+  font-weight: 600;
+}
+
+.rr-account-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.2rem;
+}
+
+.rr-account-links a,
+.rr-account-links button {
+  padding: 0;
+  font: inherit;
+  color: var(--rr-ink-soft);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.rr-account-links a:hover,
+.rr-account-links button:hover {
+  color: var(--rr-ink);
+  text-decoration: underline;
+}
+
 .rr-loading {
   padding: 0.35rem 0;
   color: var(--rr-ink-soft);
