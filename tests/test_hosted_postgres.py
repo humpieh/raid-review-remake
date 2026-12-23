@@ -120,6 +120,39 @@ def test_the_sign_in_token_and_data_files_are_stored(hosted, monkeypatch):
     assert store.read_file("zz-test.json") is None
 
 
+def test_officers_and_their_sign_ins_are_stored(hosted):
+    """The hosted officer accounts and their sign-ins, including the counts the officers page lists."""
+    from app.services import officers
+    name = "zz-test-officer"
+    with store.session() as db:
+        db.execute(delete(store.officer_sessions_table).where(
+            store.officer_sessions_table.c.officer_id.in_(
+                select(store.officers_table.c.id).where(store.officers_table.c.username == name))))
+        db.execute(delete(store.officers_table).where(store.officers_table.c.username == name))
+        db.commit()
+    try:
+        row = store.add_officer(name, officers.hash_password("raidleader1"), is_admin=True)
+        store.update_officer(row["id"], must_change_password=False)
+        assert store.officer_by_name(name)["is_admin"] is True
+        assert store.admin_count() >= 1
+        token_hash = officers.token_hash("zz-test-token")
+        store.open_session(token_hash, row["id"], "test")
+        found = store.find_session(token_hash)
+        assert found["officer"]["username"] == name and found["renewed"] is False
+        mine = next(o for o in store.officers() if o["id"] == row["id"])
+        assert mine["username"] == name and mine["sessions"] == 1 and mine["created_at"] is not None
+        assert store.end_sessions(row["id"]) == 1
+        assert store.find_session(token_hash) is None
+        assert next(o for o in store.officers() if o["id"] == row["id"])["sessions"] == 0
+    finally:
+        with store.session() as db:
+            db.execute(delete(store.officer_sessions_table).where(
+                store.officer_sessions_table.c.officer_id.in_(
+                    select(store.officers_table.c.id).where(store.officers_table.c.username == name))))
+            db.execute(delete(store.officers_table).where(store.officers_table.c.username == name))
+            db.commit()
+
+
 def test_the_advisory_lock_holds_across_connections_and_ends_with_its_block(hosted):
     key = store.lock_key("zz-test-lock")
 

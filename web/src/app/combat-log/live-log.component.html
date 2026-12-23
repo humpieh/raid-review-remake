@@ -61,6 +61,9 @@
       <p class="rr-hint">
         The usual folder is
         <code>C:\Program Files (x86)\World of Warcraft\_retail_\Logs</code>.
+        Chrome and Edge refuse to open folders inside Program Files (they call them system files). Make a link
+        to it in Documents and choose that link instead:
+        <code>New-Item -ItemType Junction -Path "$env:USERPROFILE\Documents\RaidReviewWoWLogs" -Target "C:\Program Files (x86)\World of Warcraft\_retail_\Logs"</code>.
         It is checked every 2 seconds for pull ends (<code>ENCOUNTER_END</code>). Mythic pulls are highlighted.
         The first file is read from its end, so only pulls that end after watching starts are listed.
       </p>

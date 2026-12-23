@@ -49,6 +49,22 @@ function text(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** What to tell the officer when the folder picker fails, in their terms. */
+export function folderErrorText(error: unknown): string {
+  const message = text(error);
+  if (/contains system files/i.test(message)) {
+    // Chrome and Edge refuse folders under Program Files, where WoW's Logs folder usually is. A link (junction)
+    // to it inside Documents can be picked instead and reads through to the same files.
+    return (
+      "Chrome and Edge won't open folders inside Program Files (they call them system files). " +
+      'Make a link to the Logs folder in Documents and choose that link instead: in PowerShell, ' +
+      'New-Item -ItemType Junction -Path "$env:USERPROFILE\\Documents\\RaidReviewWoWLogs" ' +
+      '-Target "C:\\Program Files (x86)\\World of Warcraft\\_retail_\\Logs"'
+    );
+  }
+  return message;
+}
+
 function clock(ms: number): string {
   return new Date(ms).toLocaleTimeString('en-GB');
 }
@@ -100,7 +116,7 @@ export class LiveLogService {
       this.start();
     } catch (error) {
       if (!isCancelled(error)) {
-        this.lastError.set(text(error));
+        this.lastError.set(folderErrorText(error));
       }
     }
   }

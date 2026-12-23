@@ -469,8 +469,9 @@ def officers() -> list[dict]:
     o, s = officers_table, officer_sessions_table
     with session() as db:
         rows = db.execute(select(o).order_by(o.c.id)).mappings().all()
-        counts = dict(db.execute(select(s.c.officer_id, func.count()).where(
-            s.c.expires_at > datetime.now(timezone.utc))).group_by(s.c.officer_id)).all()
+        now = datetime.now(timezone.utc)
+        counts = dict(db.execute(
+            select(s.c.officer_id, func.count()).where(s.c.expires_at > now).group_by(s.c.officer_id)).all())
     return [{**dict(row), "sessions": counts.get(row["id"], 0)} for row in rows]
 
 
