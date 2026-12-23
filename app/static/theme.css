@@ -105,8 +105,7 @@ body {
   display: flex; flex-direction: column;
   padding: 14px 10px 64px;   /* bottom room for the page-reference widget */
   z-index: 1030;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  /* No overflow clipping on desktop: the Ingest dropdown opens to the right of the sidebar. */
 }
 /* Mobile top bar: hidden on desktop, shown when the sidebar becomes a drawer. */
 .rr-mobilebar { display: none; }
@@ -578,6 +577,7 @@ a[class*="cls-"]:hover { text-decoration: underline; }
   .rr-mobile-brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rr-sidebar {
     width: min(84vw, 300px); padding: 14px 10px 24px;
+    overflow-y: auto; overscroll-behavior: contain;
     transform: translateX(-105%); transition: transform 0.2s ease;
     box-shadow: 8px 0 28px rgba(0, 0, 0, 0.28); z-index: 1050;
   }
