@@ -173,7 +173,8 @@ async def setup(request: Request):
     if store.officers_exist():
         return RedirectResponse("/auth/login", status_code=302)
     form = await request.form()
-    username, password, again = (str(form.get(k, "")).strip() for k in ("username", "password", "again"))
+    username = str(form.get("username", "")).strip()
+    password, again = str(form.get("password", "")), str(form.get("again", ""))
     error = (officers.username_problem(username) or officers.password_problem(password)
              or (None if password == again else "The two passwords differ."))
     if error:

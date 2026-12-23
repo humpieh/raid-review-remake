@@ -159,7 +159,11 @@ body {
 .rr-guild { margin: 0 0 6px; }
 /* Difficulty switch under the guild picker (app/templates/base.html): Heroic | Mythic, with pull counts. */
 .rr-difficulty { margin: 2px 0 10px; }
-.rr-difficulty .btn { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
+.rr-difficulty .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  /* Nudge the text a pixel up: lowercase letters sit low in the line box, so it reads as centred. */
+  padding-top: calc(.25rem - 1px); padding-bottom: calc(.25rem + 1px);
+}
 .rr-difficulty-count { font-size: .72rem; opacity: .7; }
 .rr-guild-toggle {
   display: flex; align-items: center; gap: 6px; width: 100%;

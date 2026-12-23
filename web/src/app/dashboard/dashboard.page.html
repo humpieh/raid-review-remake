@@ -1,0 +1,184 @@
+<section class="rr-dashboard">
+  <header class="rr-page-header">
+    <div>
+      <h1 class="rr-page-title">Dashboard</h1>
+      <p class="rr-page-subtitle">Deaths, defensives and potions per raider</p>
+    </div>
+  </header>
+
+  @if (data(); as d) {
+    <div class="rr-filters">
+      <label class="rr-filter">
+        <span class="rr-filter-label">Tier</span>
+        <select class="rr-select" [value]="d.selected_tier_id ?? ''" (change)="onTierChange(selectValue($event))">
+          @for (tier of d.all_tiers; track tier.id) {
+            <option [value]="tier.id">{{ tier.name }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="rr-filter">
+        <span class="rr-filter-label">Raid night</span>
+        <select class="rr-select" [value]="d.selected_night" (change)="onNightChange(selectValue($event))">
+          <option value="">All nights</option>
+          @for (night of d.raid_nights; track night) {
+            <option [value]="night">{{ night }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="rr-filter">
+        <span class="rr-filter-label">Boss</span>
+        <select class="rr-select" [value]="d.selected_boss" (change)="onBossChange(selectValue($event))">
+          <option value="">All bosses</option>
+          @for (boss of d.boss_names; track boss) {
+            <option [value]="boss">{{ boss }}</option>
+          }
+        </select>
+      </label>
+
+      @if (filtersChanged(d)) {
+        <button type="button" class="rr-btn rr-btn--ghost" (click)="clearFilters()">Clear filters</button>
+      }
+    </div>
+  }
+
+  @if (error(); as err) {
+    <div class="rr-alert rr-alert--bad" role="alert">
+      {{ err.message }}
+      <button type="button" class="rr-btn" (click)="reload()">Try again</button>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="rr-loading" aria-live="polite">Loading…</div>
+  }
+
+  @if (data(); as d) {
+    @if (!d.raiders.length) {
+      <div class="rr-empty">No raiders yet. Use <strong>Ingest</strong> in the sidebar to import a Warcraft Logs report.</div>
+    } @else {
+      <div class="rr-stats">
+        <div class="rr-stat">
+          <div class="rr-stat-label">Raid nights</div>
+          <div class="rr-stat-value">{{ summary().nights }}</div>
+        </div>
+        <div class="rr-stat">
+          <div class="rr-stat-label">Pulls</div>
+          <div class="rr-stat-value">{{ summary().pulls }}</div>
+        </div>
+        <div class="rr-stat rr-stat--good">
+          <div class="rr-stat-label">Bosses killed</div>
+          <div class="rr-stat-value">{{ summary().killed }}</div>
+        </div>
+        <div class="rr-stat rr-stat--bad">
+          <div class="rr-stat-label">Deaths per pull</div>
+          <div class="rr-stat-value">{{ summary().raid_death_rate }}</div>
+          <div class="rr-stat-sub">raid average, wipes only</div>
+        </div>
+      </div>
+
+      <div class="rr-table-wrap">
+        <table class="rr-table">
+          <thead>
+            <tr>
+              <th><button type="button" class="rr-sort" (click)="toggleSort('name')">Name <span>{{ sortIcon('name') }}</span></button></th>
+              <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('role')">Role <span>{{ sortIcon('role') }}</span></button></th>
+              <th><button type="button" class="rr-sort" (click)="toggleSort('class')">Class / Spec <span>{{ sortIcon('class') }}</span></button></th>
+              <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('pulls')">Pulls <span>{{ sortIcon('pulls') }}</span></button></th>
+              <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('deaths')">Deaths <span>{{ sortIcon('deaths') }}</span></button></th>
+              <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('deathRate')">Deaths / pull <span>{{ sortIcon('deathRate') }}</span></button></th>
+              <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('defs')">Def. CDs <span>{{ sortIcon('defs') }}</span></button></th>
+              <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('pots')">HP Pots <span>{{ sortIcon('pots') }}</span></button></th>
+              <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('avoidable')">Avoidable dmg <span>{{ sortIcon('avoidable') }}</span></button></th>
+              <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('wipesCaused')">Wipes caused <span>{{ sortIcon('wipesCaused') }}</span></button></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.id) {
+              <tr>
+                <td>
+                  <a [routerLink]="['/raiders', row.id]" [class]="'cls-' + classSlug(row.class_name)">{{ row.name }}</a>
+                </td>
+                <td class="text-center"><app-role-icon [role]="row.role" /></td>
+                <td>
+                  {{ row.class_name || '—' }}
+                  @if (row.spec_name) {
+                    <span class="rr-muted"> / {{ row.spec_name }}</span>
+                  }
+                </td>
+                <td class="text-center">{{ count('pulls', row.id) || '—' }}</td>
+                <td class="text-center">{{ count('deaths', row.id) || 0 }}</td>
+                <td class="text-center">
+                  @if (rate('death_rate', row.id); as deathRate) {
+                    <span [class]="'rr-badge ' + deathColor(row.id)">{{ deathRate.toFixed(2) }}</span>
+                  } @else {
+                    <span class="rr-muted">—</span>
+                  }
+                </td>
+                <td class="text-center">
+                  @if (count('defs', row.id)) {
+                    {{ count('defs', row.id) }}
+                    <span class="rr-sub">{{ rateText('def_rate', row.id) }} / pull</span>
+                  } @else {
+                    <span class="rr-muted">—</span>
+                  }
+                </td>
+                <td class="text-center">
+                  @if (count('pots', row.id)) {
+                    {{ count('pots', row.id) }}
+                    <span class="rr-sub">{{ rateText('pot_rate', row.id) }} / pull</span>
+                  } @else {
+                    <span class="rr-muted">—</span>
+                  }
+                </td>
+                <td class="text-center">
+                  @if (count('avoidable', row.id)) {
+                    {{ shortNum(count('avoidable', row.id)) }}
+                    <span class="rr-sub">{{ shortNum(rate('avoidable_rate', row.id) ?? 0) }} / pull</span>
+                  } @else {
+                    <span class="rr-muted">—</span>
+                  }
+                </td>
+                <td class="text-center">{{ count('wipes_caused', row.id) || '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <p class="rr-hint">
+        Rates are per pull the raider was in (deaths: per wipe pull, since deaths on kills don't count). Avoidable
+        damage is the Mechanics page's count, summed over the bosses shown. Deaths/pull colour ranks the raid:
+        top 20% red, next 30% yellow, rest green; grey means under {{ d.min_pulls }} wipe pulls. Raiders who
+        weren't in any pull of the selected tier, night or boss aren't listed. Click a header to sort.
+      </p>
+
+      @if (d.hidden_raiders.length) {
+        <div class="rr-hidden">
+          <button type="button" class="rr-btn rr-btn--ghost" (click)="showHidden.set(!showHidden())">
+            Hidden raiders ({{ d.hidden_raiders.length }})
+          </button>
+          @if (showHidden()) {
+            <div class="rr-table-wrap">
+              <table class="rr-table rr-table--muted">
+                <thead>
+                  <tr><th>Name</th><th>Role</th><th>Class / Spec</th></tr>
+                </thead>
+                <tbody>
+                  @for (row of d.hidden_raiders; track row.id) {
+                    <tr>
+                      <td><a [routerLink]="['/raiders', row.id]" [class]="'cls-' + classSlug(row.class_name)">{{ row.name }}</a></td>
+                      <td class="text-center"><app-role-icon [role]="row.role" /></td>
+                      <td>{{ row.class_name || '—' }}@if (row.spec_name) {<span class="rr-muted"> / {{ row.spec_name }}</span>}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      }
+    }
+  }
+</section>

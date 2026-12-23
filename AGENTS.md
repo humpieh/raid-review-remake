@@ -55,7 +55,7 @@ queue. Point them at the `raidreview_test` database in the Neon project (the pro
 database name replaced). The live database holds the guild's real data: never run tests or throwaway
 scripts against it.
 
-The Angular watcher in `web/` has its own tests and build:
+The Angular app in `web/` has its own tests and build:
 
 ```powershell
 cd web; ng test --watch=false; ng build      # build output: web/dist/raid-review-web/browser

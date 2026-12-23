@@ -394,12 +394,10 @@ def test_only_admins_can_open_the_combat_log_watcher(hosted, monkeypatch):
 
     officer = _client()
     assert _sign_in(officer, "bob", "Raidleader1").status_code == 303
-    blocked = officer.get("/live/", follow_redirects=False)
+    assert officer.get("/live/", follow_redirects=False).status_code in (200, 404)   # the Angular app loads
+    blocked = officer.post("/wcl/live/pull-ended", json={"difficulty": 5, "name": "Boss", "kill": False})
     assert blocked.status_code == 403
-    report = officer.post("/wcl/live/pull-ended", json={"difficulty": 5, "name": "Boss", "kill": False})
-    assert report.status_code == 403 and report.json() == {"detail": "Only an admin can use the combat-log watcher."}
-    page = officer.get("/live/", headers=HTML, follow_redirects=False)
-    assert page.status_code == 302 and page.headers["location"] == "/dashboard"
+    assert blocked.json() == {"detail": "Only an admin can use the combat-log watcher."}
 
     # The sidebar link is for admins only; the officers page is the admin-only page that extends base.html.
     monkeypatch.setattr(store, "list_guilds", lambda: [{"id": "main", "name": "Test"}])

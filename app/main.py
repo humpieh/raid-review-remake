@@ -100,8 +100,8 @@ async def needs_a_guild(request, call_next):
 # page, anything else answers 401. An officer who still has a temporary password changes it first.
 _OPEN_WITHOUT_SIGNING_IN = ("/static/", "/api/system/", "/auth/login", "/favicon.ico")
 _WITH_A_TEMPORARY_PASSWORD = ("/auth/password", "/auth/logout")
-# The installed combat-log watcher (the Angular app at /live/) and its report of an ended pull are for admins
-# only: it only works on the logging PC after a local folder setup.
+# The combat-log watcher's report of an ended pull is for admins only: the Angular app at /live/ is for every
+# signed-in officer, and its /watcher page redirects anyone who is not an admin.
 _WATCHER_REPORTS = ("/wcl/live/pull-ended",)
 
 
@@ -125,8 +125,9 @@ async def needs_officer(request, call_next):
         if page:
             return RedirectResponse("/auth/password", status_code=302)
         return JSONResponse({"detail": "Change your password first."}, status_code=403)
-    is_watcher = path == "/live" or path.startswith("/live/") or path.startswith(_WATCHER_REPORTS)
-    if is_watcher and not found["officer"].get("is_admin"):
+    # The watcher's report of an ended pull is for admins only (the Angular app at /live/ is for every
+    # signed-in officer; its /watcher page redirects anyone who is not an admin).
+    if path.startswith(_WATCHER_REPORTS) and not found["officer"].get("is_admin"):
         if page:
             return RedirectResponse("/dashboard", status_code=302)
         return JSONResponse({"detail": "Only an admin can use the combat-log watcher."}, status_code=403)

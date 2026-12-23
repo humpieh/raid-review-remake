@@ -16,6 +16,20 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 /** A page's answer from the site, until the shape of that answer is known and named. */
 export type PageData = Record<string, Json>;
 
+/** Query parameters of a page's request; empty and null values are left out. */
+export type PageParams = Record<string, string | number | boolean | null | undefined>;
+
+function withQuery(path: string, params: PageParams): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') {
+      query.set(key, String(value));
+    }
+  }
+  const text = query.toString();
+  return text ? `${path}?${text}` : path;
+}
+
 /** What went wrong, in the terms a page shows it. */
 export type ApiErrorKind =
   /** HTTP 403 from the access-key gate: the site isn't open to this browser. */
@@ -152,26 +166,26 @@ export class ApiService {
     return this.post<DifficultyAnswer>('/view/difficulty', { difficulty });
   }
 
-  // The pages' data. Their shapes aren't known yet: a page names its own answer's type when it is.
-  dashboard<T extends PageData = PageData>(): Promise<T> {
-    return this.get<T>('/api/dashboard');
+  /** The pages' data. Their shapes aren't known yet: a page names its own answer's type when it is. */
+  dashboard<T = PageData>(params: PageParams = {}): Promise<T> {
+    return this.get<T>(withQuery('/api/dashboard', params));
   }
 
-  bosses<T extends PageData = PageData>(): Promise<T> {
-    return this.get<T>('/api/bosses');
+  bosses<T = PageData>(params: PageParams = {}): Promise<T> {
+    return this.get<T>(withQuery('/api/bosses', params));
   }
 
   /** The Defensives page's data (the site calls it "tools"). */
-  tools<T extends PageData = PageData>(): Promise<T> {
-    return this.get<T>('/api/tools');
+  tools<T = PageData>(params: PageParams = {}): Promise<T> {
+    return this.get<T>(withQuery('/api/tools', params));
   }
 
-  mechanics<T extends PageData = PageData>(): Promise<T> {
-    return this.get<T>('/api/mechanics');
+  mechanics<T = PageData>(params: PageParams = {}): Promise<T> {
+    return this.get<T>(withQuery('/api/mechanics', params));
   }
 
   /** One raider's page. */
-  raider<T extends PageData = PageData>(id: string | number): Promise<T> {
+  raider<T = PageData>(id: string | number): Promise<T> {
     return this.get<T>(`/api/raiders/${encodeURIComponent(String(id))}`);
   }
 

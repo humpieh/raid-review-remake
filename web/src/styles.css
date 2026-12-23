@@ -25,6 +25,8 @@
   --rr-danger-bg: #fde8e8;
   --rr-danger-border: #b85656;
   --rr-danger-text: #7a1c1c;
+  --rr-success: #1f8a4c;
+  --rr-danger: #d1383d;
   --rr-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset;
   color-scheme: light;
 }
@@ -54,9 +56,40 @@
   --rr-danger-bg: rgba(240, 107, 111, 0.16);
   --rr-danger-border: #b84d52;
   --rr-danger-text: #ffb3b5;
+  --rr-success: #4cc27b;
+  --rr-danger: #f06b6f;
   --rr-card-shadow: none;
   color-scheme: dark;
 }
+
+/* WoW class colours (the server pages' .cls-* classes). */
+.cls-death-knight { color: #c41e3a; }
+.cls-demon-hunter { color: #a330c9; }
+.cls-druid { color: #e06700; }
+.cls-evoker { color: #23705f; }
+.cls-hunter { color: #5f8a24; }
+.cls-mage { color: #1488ad; }
+.cls-monk { color: #00915a; }
+.cls-paladin { color: #d1508c; }
+.cls-priest { color: #5c5c66; }
+.cls-rogue { color: #9a8600; }
+.cls-shaman { color: #0062c4; }
+.cls-warlock { color: #6466d8; }
+.cls-warrior { color: #9c6d3f; }
+
+[data-bs-theme='dark'] .cls-death-knight { color: #c41e3a; }
+[data-bs-theme='dark'] .cls-demon-hunter { color: #a330c9; }
+[data-bs-theme='dark'] .cls-druid { color: #ff7c0a; }
+[data-bs-theme='dark'] .cls-evoker { color: #33937f; }
+[data-bs-theme='dark'] .cls-hunter { color: #aad372; }
+[data-bs-theme='dark'] .cls-mage { color: #3fc7eb; }
+[data-bs-theme='dark'] .cls-monk { color: #00ff98; }
+[data-bs-theme='dark'] .cls-paladin { color: #f48cba; }
+[data-bs-theme='dark'] .cls-priest { color: #f0f0f0; }
+[data-bs-theme='dark'] .cls-rogue { color: #fff468; }
+[data-bs-theme='dark'] .cls-shaman { color: #0070dd; }
+[data-bs-theme='dark'] .cls-warlock { color: #8788ee; }
+[data-bs-theme='dark'] .cls-warrior { color: #c69b6d; }
 
 html,
 body {
