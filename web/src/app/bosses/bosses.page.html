@@ -250,7 +250,7 @@
                     <summary class="rr-muted">Every pull ({{ section.lost_pulls.length }})</summary>
                     <div class="rr-table-wrap">
                       <table class="rr-table rr-table--small">
-                        <thead><tr><th>Night</th><th class="text-center">Pull</th><th>Lost at</th><th>Caused by</th></tr></thead>
+                        <thead><tr><th>Night</th><th class="text-center">Pull</th><th>Lost at</th><th>Caused by</th><th></th></tr></thead>
                         <tbody>
                           @for (lost of section.lost_pulls; track lost.fight_id) {
                             <tr>
@@ -261,7 +261,10 @@
                                 @for (raider of lost.raiders; track raider.id) {
                                   <span class="rr-player">
                                     <a [routerLink]="['/raiders', raider.id]" [class]="'cls-' + classSlug(raider.class_name)">{{ raider.name }}</a>
-                                    @if (lost.by_hand[raider.id]) { <span class="rr-badge rr-badge--muted">by hand</span> }
+                                    @if (lost.by_hand[raider.id]) {
+                                      <span class="rr-badge rr-badge--muted" [title]="'Blamed by hand: ' + lost.by_hand[raider.id]">by hand</span>
+                                      <button type="button" class="rr-link-button" title="Remove this blame" (click)="removeBlame(lost, raider.id)">×</button>
+                                    }
                                   </span>
                                 }
                                 <span class="rr-muted">
@@ -269,7 +272,71 @@
                                   @else { {{ causeLabel(lost.cause) }} }
                                 </span>
                               </td>
+                              <td class="text-right">
+                                <button type="button" class="rr-link-button" (click)="toggleBlame(lost)">
+                                  {{ blameFight() === lost.fight_id ? 'Close' : '+ Blame' }}
+                                </button>
+                              </td>
                             </tr>
+                            @if (blameFight() === lost.fight_id) {
+                              <tr class="rr-blame-row">
+                                <td colspan="5">
+                                  @if (blameLoading()) {
+                                    <span class="rr-muted">Loading players…</span>
+                                  } @else {
+                                    @if (blameError(); as blameError) {
+                                      <div class="rr-alert rr-alert--bad">{{ blameError }}</div>
+                                    }
+                                    @if (carriers().length) {
+                                      <div class="rr-blame-group">
+                                        <span class="rr-muted">Carrying an egg:</span>
+                                        @for (player of carriers(); track player.id) {
+                                          <label class="rr-check">
+                                            <input
+                                              type="checkbox"
+                                              [checked]="isBlameSelected(player.id) || player.blamed"
+                                              [disabled]="player.blamed"
+                                              (change)="toggleBlamePlayer(player.id)"
+                                            />
+                                            {{ player.name }}
+                                          </label>
+                                        }
+                                      </div>
+                                    }
+                                    @if (others().length) {
+                                      <details class="rr-details" [open]="!carriers().length">
+                                        <summary class="rr-muted">{{ carriers().length ? 'Everyone else' : 'Players in this pull' }}</summary>
+                                        @for (player of others(); track player.id) {
+                                          <label class="rr-check">
+                                            <input
+                                              type="checkbox"
+                                              [checked]="isBlameSelected(player.id) || player.blamed"
+                                              [disabled]="player.blamed"
+                                              (change)="toggleBlamePlayer(player.id)"
+                                            />
+                                            {{ player.name }}
+                                          </label>
+                                        }
+                                      </details>
+                                    }
+                                    <div class="rr-blame-actions">
+                                      <input
+                                        class="rr-input"
+                                        type="text"
+                                        maxlength="200"
+                                        placeholder="Note (optional), e.g. Wild Charge into Mojo"
+                                        [value]="blameNote()"
+                                        (input)="blameNote.set(inputValue($event))"
+                                      />
+                                      <button type="button" class="rr-btn" [disabled]="blameSaving()" (click)="saveBlame(lost)">
+                                        {{ blameSaving() ? 'Saving…' : 'Blame' }}
+                                      </button>
+                                      <button type="button" class="rr-btn rr-btn--ghost" (click)="closeBlame()">Cancel</button>
+                                    </div>
+                                  }
+                                </td>
+                              </tr>
+                            }
                           }
                         </tbody>
                       </table>

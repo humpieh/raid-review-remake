@@ -57,6 +57,14 @@ export interface LostPull {
   cause: string | null;
 }
 
+export interface BlameCandidate {
+  id: number;
+  name: string;
+  class_name: string | null;
+  carrier: boolean;
+  blamed: boolean;
+}
+
 export interface BossNight {
   night: string;
   pulls: number;

@@ -154,6 +154,57 @@
   white-space: nowrap;
 }
 
+.rr-link-button {
+  padding: 0;
+  font: inherit;
+  color: var(--rr-accent);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.rr-link-button:hover {
+  text-decoration: underline;
+}
+
+.rr-blame-row > td {
+  padding: 0.5rem 0.75rem;
+  background: var(--rr-input-bg);
+}
+
+.rr-blame-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.rr-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.rr-blame-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.rr-input {
+  flex: 1 1 16rem;
+  padding: 0.3rem 0.45rem;
+  font: inherit;
+  color: var(--rr-ink);
+  background: var(--rr-card-bg);
+  border: 1px solid var(--rr-input-border);
+  border-radius: 0.35rem;
+}
+
 @media (max-width: 900px) {
   .rr-grid {
     grid-template-columns: 1fr;

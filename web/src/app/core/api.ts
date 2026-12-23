@@ -189,6 +189,21 @@ export class ApiService {
     return this.get<T>(withQuery(`/api/raiders/${encodeURIComponent(String(id))}`, params));
   }
 
+  /** The players of a lost pull, for blaming one by hand (docs/api/bosses.md). */
+  blameCandidates(fightId: number): Promise<{ players: { id: number; name: string; class_name: string | null; carrier: boolean; blamed: boolean }[] }> {
+    return this.get(`/bosses/blame/candidates?fight_id=${encodeURIComponent(String(fightId))}`);
+  }
+
+  /** Blame players for a lost pull by hand. */
+  addBlame(fightId: number, raiderIds: number[], note: string): Promise<{ ok: boolean }> {
+    return this.post('/bosses/blame', { fight_id: fightId, raider_ids: raiderIds, note });
+  }
+
+  /** Remove a blame added by hand. */
+  removeBlame(fightId: number, raiderIds: number[]): Promise<{ ok: boolean }> {
+    return this.post('/bosses/blame/remove', { fight_id: fightId, raider_ids: raiderIds });
+  }
+
   private async send<T>(path: string, init: RequestInit): Promise<T> {
     this.pending.update((count) => count + 1);
     try {

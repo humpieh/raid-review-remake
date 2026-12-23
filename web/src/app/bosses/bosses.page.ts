@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { ApiError, ApiService, toApiError } from '../core/api';
 import { FilterBarComponent } from '../shared/filter-bar.component';
-import type { BossesData, BossSection, ChartPoint } from './bosses.model';
+import type { BlameCandidate, BossesData, BossSection, ChartPoint, LostPull } from './bosses.model';
 
 /**
  * The Bosses page: progression per pull and what wipes the raid, from GET /api/bosses. A boss card is
@@ -26,6 +26,13 @@ export class BossesPage implements OnInit {
   protected readonly loading = signal(false);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly openBosses = signal<Set<string>>(new Set());
+  protected readonly blameFight = signal<number | null>(null);
+  protected readonly blameCandidates = signal<BlameCandidate[]>([]);
+  protected readonly blameLoading = signal(false);
+  protected readonly blameSaving = signal(false);
+  protected readonly blameNote = signal('');
+  protected readonly blameSelected = signal<Set<number>>(new Set());
+  protected readonly blameError = signal<string | null>(null);
 
   ngOnInit(): void {
     this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => void this.load(params));
@@ -87,6 +94,88 @@ export class BossesPage implements OnInit {
 
   protected isBossOpen(boss: string): boolean {
     return this.openBosses().has(boss);
+  }
+
+  protected async toggleBlame(pull: LostPull): Promise<void> {
+    if (this.blameFight() === pull.fight_id) {
+      this.blameFight.set(null);
+      return;
+    }
+    this.blameFight.set(pull.fight_id);
+    this.blameCandidates.set([]);
+    this.blameSelected.set(new Set());
+    this.blameNote.set('');
+    this.blameError.set(null);
+    this.blameLoading.set(true);
+    try {
+      const answer = await this.api.blameCandidates(pull.fight_id);
+      this.blameCandidates.set(answer.players);
+      this.blameSelected.set(new Set(answer.players.filter((player) => player.blamed).map((player) => player.id)));
+    } catch (error) {
+      this.blameError.set(toApiError(error).message);
+    } finally {
+      this.blameLoading.set(false);
+    }
+  }
+
+  protected toggleBlamePlayer(id: number): void {
+    this.blameSelected.update((selected) => {
+      const next = new Set(selected);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  protected isBlameSelected(id: number): boolean {
+    return this.blameSelected().has(id);
+  }
+
+  protected carriers(): BlameCandidate[] {
+    return this.blameCandidates().filter((player) => player.carrier);
+  }
+
+  protected others(): BlameCandidate[] {
+    return this.blameCandidates().filter((player) => !player.carrier);
+  }
+
+  protected inputValue(event: Event): string {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  protected async saveBlame(pull: LostPull): Promise<void> {
+    const ids = [...this.blameSelected()].filter((id) => !this.blameCandidates().find((player) => player.id === id)?.blamed);
+    if (!ids.length) {
+      this.blameError.set('Pick at least one player who is not blamed yet.');
+      return;
+    }
+    this.blameSaving.set(true);
+    this.blameError.set(null);
+    try {
+      await this.api.addBlame(pull.fight_id, ids, this.blameNote());
+      this.blameFight.set(null);
+      await this.load(this.route.snapshot.queryParams);
+    } catch (error) {
+      this.blameError.set(toApiError(error).message);
+    } finally {
+      this.blameSaving.set(false);
+    }
+  }
+
+  protected async removeBlame(pull: LostPull, raiderId: number): Promise<void> {
+    try {
+      await this.api.removeBlame(pull.fight_id, [raiderId]);
+      await this.load(this.route.snapshot.queryParams);
+    } catch (error) {
+      this.blameError.set(toApiError(error).message);
+    }
+  }
+
+  protected closeBlame(): void {
+    this.blameFight.set(null);
   }
 
   protected pct(value: number | null): string {
