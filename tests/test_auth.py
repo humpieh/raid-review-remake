@@ -175,6 +175,12 @@ def test_the_desktop_app_has_no_sign_in(registry):
         assert got.status_code == 302 and got.headers["location"] == "/dashboard"
 
 
+def test_the_cookie_consent_dialog_is_offered_on_the_welcome_page(registry):
+    registry.unlink()
+    page = _client().get("/welcome")
+    assert page.status_code == 200 and "cookie-consent.js" in page.text
+
+
 # --- Before the first officer: the access key and the first admin ---------------------------------------------
 
 def test_the_access_key_guards_setup_until_the_first_officer_exists(hosted, monkeypatch):

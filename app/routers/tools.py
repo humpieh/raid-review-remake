@@ -3,7 +3,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
-from sqlalchemy import func, case
+from sqlalchemy import String, case, cast, func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -24,7 +24,7 @@ def _utility_rows(db: Session, tier_id: int, night: Optional[str], boss: Optiona
          .join(Fight, UtilityEvent.fight_id == Fight.id).join(Report, Fight.report_id == Report.id)
          .filter(Report.tier_id == tier_id))
     if night:
-        q = q.filter(func.date(Report.report_date) == night)
+        q = q.filter(cast(func.date(Report.report_date), String) == night)
     if boss:
         q = q.filter(Fight.boss_name == boss)
     counts: dict[int, Counter] = defaultdict(Counter)
@@ -83,7 +83,7 @@ def tools_context(db: Session, filter: str = "defensives", tier_id: Optional[int
             .filter(Report.tier_id == current_tier.id)
         )
         if night:
-            boss_q = boss_q.filter(func.date(Report.report_date) == night)
+            boss_q = boss_q.filter(cast(func.date(Report.report_date), String) == night)
         boss_names = sorted((r[0] for r in boss_q.distinct().all()), key=boss_order_key)
 
         # "utility" (interrupts & dispels) has its own rows, built below.
@@ -95,7 +95,7 @@ def tools_context(db: Session, filter: str = "defensives", tier_id: Optional[int
             counted_casts(limit),
         ]
         if night:
-            base_filter.append(func.date(Report.report_date) == night)
+            base_filter.append(cast(func.date(Report.report_date), String) == night)
         if boss:
             base_filter.append(Fight.boss_name == boss)
 
@@ -144,7 +144,7 @@ def tools_context(db: Session, filter: str = "defensives", tier_id: Optional[int
             .filter(Report.tier_id == current_tier.id)
         )
         if night:
-            played_q = played_q.filter(func.date(Report.report_date) == night)
+            played_q = played_q.filter(cast(func.date(Report.report_date), String) == night)
         if boss:
             played_q = played_q.filter(Fight.boss_name == boss)
         pulls_played = dict(played_q.group_by(FightPlayer.raider_id).all())

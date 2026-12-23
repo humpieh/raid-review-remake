@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
-from sqlalchemy import func
+from sqlalchemy import String, cast, func
 from sqlalchemy.orm import Session
 
 from app import difficulty
@@ -108,7 +108,7 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
     q = (db.query(Fight, Report.report_date).join(Report)
          .filter(Report.tier_id == tier_id, Fight.boss_name == boss))
     if night:
-        q = q.filter(func.date(Report.report_date) == night)
+        q = q.filter(cast(func.date(Report.report_date), String) == night)
     rows = q.order_by(Report.report_date, Fight.start_time_ms).all()
     fights = [f for f, _ in rows]
     if not fights:
@@ -248,7 +248,7 @@ def bosses_context(db: Session, tier_id: Optional[int] = None, night: Optional[s
         if difficulty.shown(db):
             bq = bq.filter(Fight.difficulty == difficulty.shown(db))
         if night:
-            bq = bq.filter(func.date(Report.report_date) == night)
+            bq = bq.filter(cast(func.date(Report.report_date), String) == night)
         boss_names = sorted((b for b, _, _ in bq.group_by(Fight.boss_name).all()), key=boss_order_key)
     selected_boss = boss if boss in boss_names else ""
     sections = [boss_report(db, tier.id, b, night, limit) for b in ([selected_boss] if selected_boss else boss_names)]

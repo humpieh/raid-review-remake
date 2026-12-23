@@ -2,7 +2,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from sqlalchemy import case, func
+from sqlalchemy import String, case, cast, func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -29,7 +29,7 @@ def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[
     def scoped(q):
         q = q.filter(Report.tier_id == tier.id)
         if night:
-            q = q.filter(func.date(Report.report_date) == night)
+            q = q.filter(cast(func.date(Report.report_date), String) == night)
         if boss:
             q = q.filter(Fight.boss_name == boss)
         return q
@@ -155,7 +155,7 @@ def dashboard_context(db: Session, tier_id: Optional[int], night: Optional[str],
             .filter(Report.tier_id == tier.id)
         )
         if night:
-            boss_q = boss_q.filter(func.date(Report.report_date) == night)
+            boss_q = boss_q.filter(cast(func.date(Report.report_date), String) == night)
         boss_names = sorted((r[0] for r in boss_q.distinct().all()), key=boss_order_key)
         stats = _roster_stats(db, tier, night, boss, limit)
 
@@ -238,7 +238,7 @@ def dashboard_stats(
 
     boss_q = db.query(Fight.boss_name).join(Report).filter(Report.tier_id == tier.id)
     if night:
-        boss_q = boss_q.filter(func.date(Report.report_date) == night)
+        boss_q = boss_q.filter(cast(func.date(Report.report_date), String) == night)
     boss_names = sorted((r[0] for r in boss_q.distinct().all()), key=boss_order_key)
 
     stats = _roster_stats(db, tier, night, boss, limit)

@@ -3,7 +3,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
-from sqlalchemy import func
+from sqlalchemy import String, cast, func
 from sqlalchemy.orm import Session
 
 from app import difficulty
@@ -67,7 +67,7 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
     pull's limit-th death (the wipe limit) are ignored — the pull is lost by then."""
     fight_q = db.query(Fight.id).join(Report).filter(Report.tier_id == tier_id, Fight.boss_name == boss)
     if night:
-        fight_q = fight_q.filter(func.date(Report.report_date) == night)
+        fight_q = fight_q.filter(cast(func.date(Report.report_date), String) == night)
     fight_ids = [fid for (fid,) in fight_q.all()]
     if not fight_ids:
         return []
@@ -202,7 +202,7 @@ def mechanics_context(db: Session, tier_id: Optional[int] = None, night: Optiona
         if difficulty.shown(db):
             first_pull = first_pull.filter(Fight.difficulty == difficulty.shown(db))
         if night:
-            first_pull = first_pull.filter(func.date(Report.report_date) == night)
+            first_pull = first_pull.filter(cast(func.date(Report.report_date), String) == night)
         first_pull = (first_pull.group_by(Fight.boss_name)
                       .order_by(func.min(Report.report_date), func.min(Fight.start_time_ms)).all())
         # Only bosses with mechanics defined in app/mechanics.py.
