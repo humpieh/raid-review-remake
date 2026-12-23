@@ -279,6 +279,26 @@ const IMPROVE = {
   html: '<div class="rr-card">Improve result</div>',
 };
 
+const INGEST = {
+  signed_in: true,
+  user: 'humpieh',
+  guild: 'Skitsamma',
+  guild_missing: null,
+  reports: [
+    {
+      code: 'abc',
+      title: 'Raid - 2026-12-20',
+      start_time: Date.UTC(2026, 11, 20, 18, 34),
+      zone: 'The Venomous Abyss',
+      owner: 'Jopsi',
+      guild: 'Skitsamma',
+      imported: true,
+      job: null,
+    },
+  ],
+  waiting_for_wcl: null,
+};
+
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -291,17 +311,21 @@ describe('App', () => {
             const url = String(input);
             const body = url.includes('/raiders/1/improve')
               ? IMPROVE
-              : url.includes('/api/bosses')
-                ? BOSSES
-                : url.includes('/api/mechanics')
-                  ? MECHANICS
-                  : url.includes('/api/tools')
-                    ? TOOLS
-                    : url.includes('/api/raiders/')
-                      ? RAIDER
-                      : url.includes('/api/dashboard')
-                        ? DASHBOARD
-                        : CONTEXT;
+              : url.includes('/wcl/reports')
+                ? INGEST
+                : url.includes('/wcl/live') || url.includes('/wcl/auto-import')
+                  ? { enabled: false }
+                  : url.includes('/api/bosses')
+                    ? BOSSES
+                    : url.includes('/api/mechanics')
+                      ? MECHANICS
+                      : url.includes('/api/tools')
+                        ? TOOLS
+                        : url.includes('/api/raiders/')
+                          ? RAIDER
+                          : url.includes('/api/dashboard')
+                            ? DASHBOARD
+                            : CONTEXT;
             return new Response(JSON.stringify(body), {
               status: 200,
               headers: { 'Content-Type': 'application/json' },
@@ -395,6 +419,18 @@ describe('App', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Improve result');
+  });
+
+  it('renders the Ingest page with its reports and switches', async () => {
+    await TestBed.inject(Router).navigateByUrl('/ingest');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).toContain('Raid - 2026-12-20');
+    expect(compiled.textContent).toContain('Live mode');
+    expect(compiled.textContent).toContain('Auto-import new logs');
   });
 
   it('toggles dark mode from the sidebar and remembers it', async () => {

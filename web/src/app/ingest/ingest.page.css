@@ -1,0 +1,57 @@
+:host {
+  display: block;
+}
+
+.rr-signin h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.1rem;
+}
+
+.rr-ingest-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.rr-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.rr-ingest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.rr-ingest-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.rr-log-title {
+  font-weight: 600;
+}
+
+.rr-danger {
+  color: var(--rr-danger);
+}
+
+@media (max-width: 600px) {
+  .rr-ingest-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .rr-table {
+    min-width: 34rem;
+  }
+}

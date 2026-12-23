@@ -214,6 +214,48 @@ export class ApiService {
     return this.post<T>(`/raiders/${encodeURIComponent(String(raiderId))}/improve`, { boss });
   }
 
+  /** The shown guild's Warcraft Logs reports and their import state (app/routers/wcl.py). */
+  wclReports<T>(refresh = false): Promise<T> {
+    return this.get<T>(`/wcl/reports${refresh ? '?refresh=true' : ''}`);
+  }
+
+  /** Queue reports for import: `{code, title, force?, update?}` each. */
+  importLogs(logs: { code: string; title: string; force?: boolean; update?: boolean }[]): Promise<{ jobs: unknown[] }> {
+    return this.post('/wcl/import', { logs });
+  }
+
+  /** Let this request work on the import queue for a while (the page asks again while it is active). */
+  runImportQueue<T>(): Promise<T> {
+    return this.post<T>('/wcl/import/run', {});
+  }
+
+  /** Turn finished imports into the page's flash message and clear them. */
+  finishImports(): Promise<{ done: number; failed: number; reload: boolean }> {
+    return this.post('/wcl/import/finish', {});
+  }
+
+  /** Live mode's state for the shown guild. */
+  liveStatus<T>(): Promise<T> {
+    return this.get<T>('/wcl/live');
+  }
+
+  setLive<T>(enabled: boolean): Promise<T> {
+    return this.post<T>('/wcl/live', { enabled });
+  }
+
+  /** Auto-import's state for the shown guild. */
+  autoImportStatus<T>(): Promise<T> {
+    return this.get<T>('/wcl/auto-import');
+  }
+
+  setAutoImport<T>(enabled: boolean): Promise<T> {
+    return this.post<T>('/wcl/auto-import', { enabled });
+  }
+
+  signOutWarcraftLogs(): Promise<{ ok: boolean }> {
+    return this.post('/auth/wcl/logout', {});
+  }
+
   /** Send one of the server page's forms (it answers with a redirect, which the browser follows). */
   async submitForm(path: string, data: Record<string, string> = {}): Promise<void> {
     this.pending.update((count) => count + 1);
