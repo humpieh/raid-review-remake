@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Params, Router, RouterLink } from '@angular/router';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { combineLatest } from 'rxjs';
 import { ApiError, ApiService, toApiError } from '../core/api';
 import { RoleIconComponent } from '../shared/role-icon.component';
-import type { BossSummary, DeathTimelineEntry, ParseRow, RaiderPageData } from './raider.model';
+import type { BossSummary, DeathTimelineEntry, ImproveState, ParseRow, RaiderPageData } from './raider.model';
 
 type Tab = 'overview' | 'parses' | 'timeline' | 'mechanics' | 'tools' | 'improve';
 
@@ -23,7 +24,9 @@ export class RaiderPage implements OnInit {
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly sanitizer = inject(DomSanitizer);
   private readonly destroyRef = inject(DestroyRef);
+  private improveTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly data = signal<RaiderPageData | null>(null);
   protected readonly loading = signal(false);
@@ -32,6 +35,14 @@ export class RaiderPage implements OnInit {
   protected readonly openMechanics = signal<Set<string>>(new Set());
   protected readonly openCasts = signal<Set<number>>(new Set());
   protected readonly raiderId = signal('');
+  protected readonly improveBoss = signal('');
+  protected readonly improveState = signal<ImproveState | null>(null);
+  protected readonly improveLoading = signal(false);
+  protected readonly improveSaving = signal(false);
+  protected readonly improveError = signal<string | null>(null);
+  protected readonly trustedHtml = computed<SafeHtml>(() =>
+    this.sanitizer.bypassSecurityTrustHtml(this.improveState()?.html ?? ''),
+  );
 
   protected readonly tabs: { key: Tab; label: string }[] = [
     { key: 'overview', label: 'Overview' },
@@ -43,20 +54,29 @@ export class RaiderPage implements OnInit {
   ];
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => this.clearImproveTimer());
     combineLatest([this.route.paramMap, this.route.queryParams])
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(([params, query]) => void this.load(params, query));
   }
 
-  protected async load(params: Params, query: Params): Promise<void> {
-    const id = String(params['id'] ?? '');
+  protected async load(params: ParamMap, query: Params): Promise<void> {
+    const id = params.get('id') ?? '';
     this.raiderId.set(id);
     const tab = param(query, 'tab');
     this.tab.set(isTab(tab) ? tab : 'overview');
     this.loading.set(true);
     this.error.set(null);
     try {
-      this.data.set(await this.api.raider<RaiderPageData>(id, { tier_id: param(query, 'tier_id') }));
+      const data = await this.api.raider<RaiderPageData>(id, { tier_id: param(query, 'tier_id') });
+      this.data.set(data);
+      if (this.tab() === 'improve' && !this.improveBoss()) {
+        const first = data.boss_summary[0]?.boss_name;
+        if (first) {
+          this.improveBoss.set(first);
+          void this.loadImprove();
+        }
+      }
     } catch (error) {
       this.error.set(toApiError(error));
     } finally {
@@ -71,9 +91,101 @@ export class RaiderPage implements OnInit {
   }
 
   protected onTierChange(value: string): void {
+    this.improveBoss.set('');
+    this.improveState.set(null);
+    this.clearImproveTimer();
     void this.router.navigate(['/raiders', this.raiderId()], {
       queryParams: { tier_id: value || null },
     });
+  }
+
+  protected selectImproveBoss(boss: string): void {
+    this.improveBoss.set(boss);
+    this.improveState.set(null);
+    this.improveError.set(null);
+    if (boss) {
+      void this.loadImprove();
+    } else {
+      this.clearImproveTimer();
+    }
+  }
+
+  protected async loadImprove(): Promise<void> {
+    const boss = this.improveBoss();
+    if (!boss) {
+      return;
+    }
+    this.clearImproveTimer();
+    this.improveLoading.set(true);
+    this.improveError.set(null);
+    try {
+      const state = await this.api.improveState<ImproveState>(this.raiderId(), boss);
+      this.improveState.set(state);
+      if (state.status === 'queued' && state.start) {
+        await this.runImprove();
+      } else if (state.status === 'queued' || state.status === 'running') {
+        this.scheduleImprove();
+      }
+    } catch (error) {
+      this.improveError.set(toApiError(error).message);
+    } finally {
+      this.improveLoading.set(false);
+    }
+  }
+
+  protected async runImprove(): Promise<void> {
+    const boss = this.improveBoss();
+    if (!boss) {
+      return;
+    }
+    this.clearImproveTimer();
+    this.improveSaving.set(true);
+    this.improveError.set(null);
+    try {
+      const state = await this.api.startImprove<ImproveState>(this.raiderId(), boss);
+      this.improveState.set(state);
+      if (state.status === 'queued' || state.status === 'running') {
+        this.scheduleImprove();
+      }
+    } catch (error) {
+      this.improveError.set(toApiError(error).message);
+    } finally {
+      this.improveSaving.set(false);
+    }
+  }
+
+  protected improveButtonLabel(): string {
+    const status = this.improveState()?.status;
+    if (this.improveSaving()) {
+      return 'Analysing…';
+    }
+    return status === 'done' || status === 'failed' ? 'Update' : 'Analyse';
+  }
+
+  protected improveStatusText(): string {
+    const state = this.improveState();
+    if (!state) {
+      return '';
+    }
+    if (state.status === 'queued') {
+      return state.message || 'Queued…';
+    }
+    if (state.status === 'running') {
+      return state.message || 'Analysing…';
+    }
+    return '';
+  }
+
+  private scheduleImprove(): void {
+    this.clearImproveTimer();
+    this.improveTimer = setTimeout(() => void this.loadImprove(), 5000);
+  }
+
+  private clearImproveTimer(): void {
+    if (this.improveTimer) {
+      clearTimeout(this.improveTimer);
+      this.improveTimer = null;
+    }
   }
 
   protected reload(): void {

@@ -271,6 +271,14 @@ const RAIDER = {
   selected_tier_id: 1,
 };
 
+const IMPROVE = {
+  status: 'done',
+  message: null,
+  updated_at: '2026-12-23T23:00:00+00:00',
+  new_pulls: 0,
+  html: '<div class="rr-card">Improve result</div>',
+};
+
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -281,17 +289,19 @@ describe('App', () => {
           provide: API_FETCH,
           useValue: async (input: RequestInfo | URL) => {
             const url = String(input);
-            const body = url.includes('/api/bosses')
-              ? BOSSES
-              : url.includes('/api/mechanics')
-                ? MECHANICS
-                : url.includes('/api/tools')
-                  ? TOOLS
-                  : url.includes('/api/raiders/')
-                    ? RAIDER
-                    : url.includes('/api/dashboard')
-                      ? DASHBOARD
-                      : CONTEXT;
+            const body = url.includes('/raiders/1/improve')
+              ? IMPROVE
+              : url.includes('/api/bosses')
+                ? BOSSES
+                : url.includes('/api/mechanics')
+                  ? MECHANICS
+                  : url.includes('/api/tools')
+                    ? TOOLS
+                    : url.includes('/api/raiders/')
+                      ? RAIDER
+                      : url.includes('/api/dashboard')
+                        ? DASHBOARD
+                        : CONTEXT;
             return new Response(JSON.stringify(body), {
               status: 200,
               headers: { 'Content-Type': 'application/json' },
@@ -374,6 +384,17 @@ describe('App', () => {
     expect(compiled.textContent).toContain('Protection');
     expect(compiled.textContent).toContain('Death Timeline');
     expect(compiled.textContent).toContain("Ula'tek");
+  });
+
+  it('loads the Improve tab for the first boss and shows its result', async () => {
+    await TestBed.inject(Router).navigateByUrl('/raiders/1?tab=improve');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Improve result');
   });
 
   it('toggles dark mode from the sidebar and remembers it', async () => {

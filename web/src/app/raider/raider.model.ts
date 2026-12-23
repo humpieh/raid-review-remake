@@ -136,3 +136,14 @@ export interface RaiderPageData {
   all_tiers: FilterTier[];
   selected_tier_id: number | null;
 }
+
+/** The Improve tab's state from GET/POST /raiders/{id}/improve (app/routers/improve.py). */
+export interface ImproveState {
+  status: 'none' | 'queued' | 'running' | 'failed' | 'done';
+  message?: string | null;
+  updated_at?: string;
+  start?: boolean;
+  new_pulls?: number | null;
+  /** The server-rendered result, as the server page shows it. */
+  html?: string;
+}

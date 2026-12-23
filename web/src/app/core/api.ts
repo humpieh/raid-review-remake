@@ -204,6 +204,16 @@ export class ApiService {
     return this.post('/bosses/blame/remove', { fight_id: fightId, raider_ids: raiderIds });
   }
 
+  /** The Improve tab's state for one raider and boss (the server renders the result). */
+  improveState<T>(raiderId: string | number, boss: string): Promise<T> {
+    return this.get<T>(`/raiders/${encodeURIComponent(String(raiderId))}/improve?boss=${encodeURIComponent(boss)}`);
+  }
+
+  /** Start or update an Improve analysis; hosted, the analysis runs in this request. */
+  startImprove<T>(raiderId: string | number, boss: string): Promise<T> {
+    return this.post<T>(`/raiders/${encodeURIComponent(String(raiderId))}/improve`, { boss });
+  }
+
   private async send<T>(path: string, init: RequestInit): Promise<T> {
     this.pending.update((count) => count + 1);
     try {

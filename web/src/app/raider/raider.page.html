@@ -327,7 +327,55 @@
       }
 
       @case ('improve') {
-        <div class="rr-empty">Improve is built in a later phase. The server-rendered raider page has it today.</div>
+        @if (!d.boss_summary.length) {
+          <div class="rr-empty">No pulls for {{ d.raider.name }} this tier.</div>
+        } @else {
+          <div class="rr-improve-controls">
+            <label class="rr-filter">
+              <span class="rr-filter-label">Boss</span>
+              <select class="rr-select" [value]="improveBoss()" (change)="selectImproveBoss(selectValue($event))">
+                <option value="">Pick a boss…</option>
+                @for (boss of d.boss_summary; track boss.boss_name) {
+                  <option [value]="boss.boss_name">{{ boss.boss_name }}</option>
+                }
+              </select>
+            </label>
+            @if (improveBoss()) {
+              <button
+                type="button"
+                class="rr-btn"
+                [disabled]="improveLoading() || improveSaving()"
+                (click)="runImprove()"
+              >
+                {{ improveButtonLabel() }}
+              </button>
+              @if (improveStatusText()) {
+                <span class="rr-hint">{{ improveStatusText() }}</span>
+              }
+            }
+          </div>
+
+          @if (improveError(); as improveError) {
+            <div class="rr-alert rr-alert--bad" role="alert">{{ improveError }}</div>
+          }
+
+          @if (improveLoading()) {
+            <div class="rr-loading" aria-live="polite">Loading analysis…</div>
+          }
+
+          @if (improveState(); as state) {
+            @if (state.status === 'failed') {
+              <div class="rr-alert rr-alert--bad" role="alert">{{ state.message || 'The analysis failed.' }}</div>
+            } @else if (state.status === 'done') {
+              @if (state.new_pulls) {
+                <div class="rr-hint">{{ state.new_pulls }} new pull{{ state.new_pulls === 1 ? '' : 's' }} since the analysis.</div>
+              }
+              <div class="rr-improve" [innerHTML]="trustedHtml()"></div>
+            } @else if (state.status === 'none') {
+              <div class="rr-empty">Pick a boss to compare {{ d.raider.name }} with the top players of their spec. The first time takes a minute.</div>
+            }
+          }
+        }
       }
     }
   }
