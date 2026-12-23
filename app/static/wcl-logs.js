@@ -22,6 +22,17 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // Times the European way, whatever the browser's settings (owner, 2026-12-23): a 24-hour clock, the day
+  // before the month. "18:30", never "06:30 PM".
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const timeOfDay = (date) => `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+  const dayAndTime = (ms) => {
+    const d = new Date(ms);
+    return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${timeOfDay(d)}`;
+  };
+
   function setMessage(html) {
     body.innerHTML = `<div class="px-3 py-3 small">${html}</div>`;
     footer.hidden = true;
@@ -58,8 +69,7 @@
     }
     if (!data.reports.length) { setMessage('<span class="text-muted">No logs found.</span>'); return; }
     body.innerHTML = '<div class="list-group list-group-flush">' + data.reports.map((r) => {
-      const date = new Date(r.start_time).toLocaleString(undefined,
-        { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const date = dayAndTime(r.start_time);
       // With a guild filter the guild name is redundant — show who uploaded it instead.
       const meta = [r.zone, data.guild ? r.owner : (r.guild || r.owner)].filter(Boolean).map(esc).join(' · ');
       const inQueue = r.job && (r.job.status === 'queued' || r.job.status === 'running');
@@ -91,7 +101,7 @@
 
   // Warcraft Logs limits how much is asked of it in an hour. When it says to wait, that time is when the
   // imports go on; the page shows it and asks again then, instead of every second meanwhile.
-  function clock(iso) { return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+  function clock(iso) { return timeOfDay(new Date(iso)); }
   function waitingText(iso) { return `Waiting for Warcraft Logs (allows requests again at ${esc(clock(iso))})`; }
 
   function renderWaiting(iso) {
@@ -199,7 +209,7 @@
     autoSwitch.checked = !!s.enabled;
     let text = 'Checks every 10 minutes; a log is imported once it has ended 30 minutes ago.';
     if (s.enabled && s.last_check) {
-      text = `Last checked ${new Date(s.last_check).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` +
+      text = `Last checked ${timeOfDay(new Date(s.last_check))}` +
              (s.last_queued && s.last_queued.length ? ` — queued ${s.last_queued.length} log(s).` : ' — nothing new.');
     }
     if (s.last_error) text = `Last check failed: ${s.last_error}`;
@@ -222,7 +232,7 @@
   const liveBadge = document.getElementById('wclLiveBadge');
   const liveBar = document.getElementById('wclLiveBar');
   let liveOn = false;
-  const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const hhmm = (iso) => timeOfDay(new Date(iso));
   function renderLive(s) {
     liveOn = !!s.enabled;
     liveSwitch.checked = liveOn;
