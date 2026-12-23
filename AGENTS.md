@@ -30,7 +30,8 @@ Production: `https://raid-review-ten.vercel.app`. Never use the `raid-review-ski
 - **There are no long-lived threads when hosted.** Imports run inside requests: `HostedImportQueue`
   (`app/services/import_queue.py`) keeps jobs in `app_jobs`, and `run_for()` works on them for whoever
   asks: a page's poll (`POST /wcl/import/run`) or the minute trigger. Live mode and auto-import are moved
-  on the same way (`check_due`). Improve analyses still assume a thread and are not hosted-ready.
+  on the same way (`check_due`). An Improve analysis runs inside the request that asks for it
+  (`ImproveQueue.run_if_free`), one at a time on all servers; its progress is its heartbeat.
 - **The minute trigger** (`/api/system/tick`, cron-job.org, Thu and Sun 18:00–23:59 Stockholm time) needs
   `Authorization: Bearer <CRON_SECRET>`. `/api/system/db-check` reports storage and migrations.
 - **Warcraft Logs rate-limits by the hour** (measured once: about 17 full logs used an hour of the
@@ -64,9 +65,13 @@ cd web; ng test --watch=false; ng build      # build output: web/dist/raid-revie
 
 ```powershell
 cd web; ng build; cd ..                       # the built watcher is not in git and the site serves it at /live/
-vercel deploy --prod --yes --dry              # lists what would be uploaded: check it first
-vercel deploy --prod --yes
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy-hosted.ps1
 ```
+
+`scripts\deploy-hosted.ps1` does the whole thing: it stops if an import or an analysis is running, checks
+that the upload holds nothing but what belongs there, deploys, deletes leftover bytecode and checks the
+live health. To deploy by hand instead: `vercel deploy --prod --yes --dry` (lists the upload), then
+`vercel deploy --prod --yes`.
 
 - **Do not deploy while an import is running.** A running job holds a 360 s lease; cutting it stalls the
   queue for that long. Check `app_jobs` for queued or running rows first.

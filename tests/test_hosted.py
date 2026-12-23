@@ -17,6 +17,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app import database, guilds, store
+from app.database import get_db
 from app.main import app
 from app.routers import system, wcl as wcl_router
 from app.services import wcl, wcl_auth
@@ -435,6 +436,85 @@ def test_the_installed_app_reports_a_pull_that_just_ended(fake_store, monkeypatc
         not_raid = client.post("/wcl/live/pull-ended", json={"difficulty": 8, "name": "Boss"}).json()
         assert not_raid["ok"] is False and len(ended) == 1     # a Mythic dungeon pull: not a raid's
     finally:
+        guilds.forget_guild(token)
+
+
+def _improve_queue(db):
+    """An analysis queue on the test database whose analysis only records what it was asked. Its sessions are
+    its own, as in the app (it closes them), on the test's database."""
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Raider
+    from app.services.improve import ImproveQueue
+    raider = Raider(name="Analysed")
+    db.add(raider)
+    db.commit()
+    ran = []
+    own = sessionmaker(bind=db.get_bind())
+    queue = ImproveQueue(session_factory=lambda guild: own(),
+                         analyse=lambda session, raider_id, boss, progress: ran.append(boss) or {"boss": boss})
+    return raider, ran, queue
+
+
+def test_an_improve_analysis_runs_in_the_request_that_asks_for_it(fake_store, db):
+    """Hosted: nothing runs in the background, so asking for an analysis runs it in that request. One
+    analysis runs at a time on all servers; one cut off with its request failed, and another goes ahead."""
+    from datetime import datetime, timedelta
+    from app.models import ImproveAnalysis
+    from app.services.improve import LEASE_S
+    raider, ran, queue = _improve_queue(db)
+
+    row = queue.enqueue(db, raider.id, "Boss")
+    assert row.status == "queued" and queue._worker is None            # queued, and no thread starts
+    assert queue.run_if_free("alpha", raider.id, "Boss") is True
+    db.expire_all()                                                     # it ran on a session of its own
+    assert ran == ["Boss"] and row.status == "done" and row.result == '{"boss": "Boss"}'
+
+    other = ImproveAnalysis(raider_id=raider.id, boss_name="Other", status="running", message="Halfway",
+                            updated_at=datetime.utcnow())
+    db.add(other)
+    queue.enqueue(db, raider.id, "Second")
+    assert queue.run_if_free("alpha", raider.id, "Second") is False     # another analysis is running somewhere
+    assert ran == ["Boss"] and other.status == "running"
+    other.updated_at = datetime.utcnow() - timedelta(seconds=LEASE_S + 1)   # its progress went silent: cut off
+    db.commit()
+    assert queue.run_if_free("alpha", raider.id, "Second") is True
+    assert ran == ["Boss", "Second"] and other.status == "failed" and "Try again" in other.message
+
+
+def test_the_improve_tab_runs_an_analysis_through_the_page(fake_store, db, monkeypatch):
+    """Hosted: starting one is the request that runs it; a queued one that nothing blocks is started by the
+    page when the tab asks for its state (the tab's script then starts it)."""
+    from datetime import datetime, timedelta
+    from app.models import ImproveAnalysis
+    from app.routers import improve as improve_router
+    from app.services.improve import LEASE_S
+    raider, ran, queue = _improve_queue(db)
+    guilds.add("Alpha")
+    token = guilds.use_guild("alpha")
+    monkeypatch.setattr(improve_router, "improve_queue", queue)
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        tab = f"/raiders/{raider.id}/improve?boss=Boss"
+        client = TestClient(app)
+        assert client.get(tab).json() == {"status": "none"}
+        started = client.post(f"/raiders/{raider.id}/improve", json={"boss": "Boss"}).json()
+        assert started["status"] == "done" and "html" in started and ran == ["Boss"]
+
+        other = ImproveAnalysis(raider_id=raider.id, boss_name="Other", status="running", message="Halfway",
+                                updated_at=datetime.utcnow())
+        db.add(other)
+        db.commit()
+        queue.enqueue(db, raider.id, "Second")
+        waiting = client.get(f"/raiders/{raider.id}/improve?boss=Second").json()
+        assert waiting["status"] == "queued" and "start" not in waiting      # another analysis is running
+        other.updated_at = datetime.utcnow() - timedelta(seconds=LEASE_S + 1)
+        db.commit()
+        state = client.get(f"/raiders/{raider.id}/improve?boss=Second").json()
+        assert state["status"] == "queued" and state["start"] is True        # the page asks to start it
+        assert client.get(f"/raiders/{raider.id}/improve?boss=Other").json()["status"] == "failed"
+        assert ran == ["Boss"]                                                # a state request never runs one
+    finally:
+        app.dependency_overrides.pop(get_db, None)
         guilds.forget_guild(token)
 
 

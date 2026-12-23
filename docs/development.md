@@ -65,6 +65,13 @@ Tracked per boss in `app/mechanics.py` (`BOSS_MECHANICS`): each mechanic is one 
 
 **The log watcher** (`web/`, Angular): built with `ng build` in `web/` for `/live/` (the built files aren't kept in git, so build before a deploy) and served by the site at `/live/`, behind the access key like every page. Installed as an app on the logging officer's PC, it watches WoW's combat log; when a Heroic or Mythic pull ends it tells the site (`POST /wcl/live/pull-ended`) and asks the queue to run at the moments the site names (`retry_in`), until an answer says the pull is in (`importedPulls`). Its tests: `ng test` in `web/`.
 
+**Improve analyses, hosted** (2026-12-23): no thread there, so an analysis runs inside the request that asks
+for it (`ImproveQueue.run_if_free`, one at a time on all servers under a lock of the database), and the
+request takes as long as the analysis. Its progress messages are its heartbeat: one silent for
+`LEASE_S` (420 s) was cut off with its request, is marked failed with "Try again", and the retry resumes on
+what the analysis had fetched (the WCL cache). While another analysis runs, the tab is told when to start
+the waiting one (`start` in the state it reads). An analysis doesn't wait for imports there.
+
 Mechanic kinds: `damage` (hits, from mechanic_events), `debuff` (applications, from mechanic_events), `death` (deaths whose killing blow was the ability — from the deaths table, so first 2 per pull, wipe-wipe excluded). Roles are judged per pull (`fight_players.role`), so e.g. tank exclusions follow whoever tanked that pull.
 
 IDs were identified from our own logs (phase timing + targets):

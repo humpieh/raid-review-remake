@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import guilds
+from app import guilds, store
 from app.database import get_db
 from statistics import median
 
@@ -32,10 +32,14 @@ def _kill_parse(db: Session, raider_id: int, boss: str) -> dict:
 
 def _state(request: Request, db: Session, raider_id: int, boss: str) -> dict:
     """What the tab shows for this raider + boss — read from the database only (no WCL calls)."""
+    if store.hosted():
+        improve_queue.fail_cut_off(db)
     row = db.query(ImproveAnalysis).filter_by(raider_id=raider_id, boss_name=boss).first()
     if not row:
         return {"status": "none"}
     out = {"status": row.status, "message": row.message, "updated_at": row.updated_at.isoformat(timespec="minutes")}
+    if store.hosted() and row.status == "queued" and improve_queue.free_to_start(db):
+        out["start"] = True      # nothing runs an analysis by itself when hosted: the page asks for it
     if row.result:
         new_pulls = (db.query(func.count(FightPlayer.id)).join(Fight, Fight.id == FightPlayer.fight_id)
                      .filter(FightPlayer.raider_id == raider_id, Fight.boss_name == boss,
@@ -64,6 +68,10 @@ class StartRequest(BaseModel):
 
 @router.post("/raiders/{raider_id}/improve")
 def improve_start(raider_id: int, body: StartRequest, request: Request, db: Session = Depends(get_db)):
-    """Start (or Update) the analysis of this raider on this boss, in the background."""
-    improve_queue.enqueue(db, raider_id, body.boss, guilds.current_id())
+    """Start (or Update) the analysis of this raider on this boss, in the background. Hosted, where nothing
+    runs in the background, the analysis runs in this request (app/services/improve.py, run_if_free)."""
+    row = improve_queue.enqueue(db, raider_id, body.boss, guilds.current_id())
+    if store.hosted() and row.status == "queued":
+        improve_queue.run_if_free(guilds.current_id(), raider_id, body.boss)
+        db.expire_all()          # it ran on a session of its own: read what it wrote
     return _state(request, db, raider_id, body.boss)

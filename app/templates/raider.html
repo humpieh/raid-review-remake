@@ -702,10 +702,12 @@ function openMechanic(key) {
     var boss = select.value;
     if (!boss) return;
     fetch(url + '?boss=' + encodeURIComponent(boss)).then(function(r) { return r.json(); }).then(function(st) {
-      if (st.status === 'none') start(); else show(st);
+      // st.start: hosted, a queued analysis that nothing else is blocking — this page's request runs it.
+      if (st.status === 'none' || st.start) start(); else show(st);
     });
   }
   function start() {
+    status.textContent = 'Starting…';   // hosted, the request runs the whole analysis: it takes a while
     fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({boss: select.value})})
       .then(function(r) { return r.json(); }).then(show);
   }

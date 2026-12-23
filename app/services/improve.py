@@ -19,7 +19,7 @@ from statistics import median
 from typing import Callable, Optional
 
 from app.config import settings
-from app import guilds
+from app import guilds, store
 from app.difficulty import MYTHIC
 from app.database import session_for
 from app.improve import DROP_AT_FLAGS, bracket_for, clean_play_flags, compare_build
@@ -49,6 +49,11 @@ MIN_REFS = 8                    # fewer recent parses than this in the bracket: 
 IN_FLIGHT = 4
 REF_READERS = 4                 # top players' kills checked / read at once (their requests share the IN_FLIGHT slots)
 IMPORT_WAIT_S = 5
+# Hosted (app/store.py): an analysis runs inside the request that asked for it, and a request may only run
+# so long. Its progress is its heartbeat: one silent on it for longer than this was cut off with its
+# request. Longer than the slowest stretch without a progress message (one Warcraft Logs query that times
+# out twice: three 120 s attempts).
+LEASE_S = 420
 POINTS_NEW_GROUP = 400          # WCL points a run may cost when the spec's reference group is fetched first (measured ~230–365)
 POINTS_RUN = 100                # ... and when it exists (measured ~25–100: their latest 30 pulls)
 RATE_LIMIT_QUERY = "{ rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn } }"
@@ -437,7 +442,12 @@ def _rotation(db, wcl, raider, boss, fight, report, ref_row, stored, progress, h
 def interrupted_improve_analyses(db) -> int:
     """At startup: analyses still "queued"/"running" were cut off when the app closed (their thread is
     gone), so the tab would wait forever. Mark them failed with a message; what they had fetched is in
-    the WCL cache, so Try again resumes cheaply."""
+    the WCL cache, so Try again resumes cheaply.
+
+    Hosted, another server's analysis may be running quite well: there only one silent on its progress
+    for LEASE_S is cut off (ImproveQueue.fail_cut_off), and a queued one waits for a page to run it."""
+    if store.hosted():
+        return ImproveQueue.fail_cut_off(db)
     n = (db.query(ImproveAnalysis).filter(ImproveAnalysis.status.in_(("queued", "running")))
          .update({"status": "failed", "message": "Interrupted — the app was closed while this ran.",
                   "updated_at": datetime.utcnow()}, synchronize_session=False))
@@ -468,6 +478,8 @@ class ImproveQueue:
             db.add(row)
         row.status, row.message, row.updated_at = "queued", "Waiting to start", datetime.utcnow()
         db.commit()
+        if store.hosted():
+            return row       # nothing runs in the background there: the request that asked runs it (run_if_free)
         with self._lock:
             self._pending.append((guild or guilds.current_id(), raider_id, boss))
             if not self._worker or not self._worker.is_alive():
@@ -477,6 +489,8 @@ class ImproveQueue:
         return row
 
     def _busy(self) -> bool:
+        if store.hosted():
+            return False      # no waiting inside a request: an import on another server doesn't block this
         if self._import_busy:
             return self._import_busy()
         from app.services.import_queue import import_queue
@@ -490,6 +504,46 @@ class ImproveQueue:
                     self._worker = None
                     return
             self.run_one(*job)
+
+    # --- Hosted: an analysis runs inside the request that asks for it (app/routers/improve.py) ---
+
+    CUT_OFF = ("Interrupted — the server stopped while this ran. "
+               "Try again: what it had fetched is still cached.")
+
+    @classmethod
+    def fail_cut_off(cls, db) -> int:
+        """Analyses silent on their progress for LEASE_S were cut off with their request: they failed,
+        and trying again resumes on what they had fetched. Returns how many."""
+        cut = db.query(ImproveAnalysis).filter(
+            ImproveAnalysis.status == "running",
+            ImproveAnalysis.updated_at < datetime.utcnow() - timedelta(seconds=LEASE_S)).all()
+        for row in cut:
+            row.status, row.message, row.updated_at = "failed", cls.CUT_OFF, datetime.utcnow()
+        db.commit()
+        return len(cut)
+
+    @staticmethod
+    def free_to_start(db) -> bool:
+        """Is no analysis running on any server of the guild? One at a time: they are heavy, and each costs
+        Warcraft Logs points."""
+        return not db.query(ImproveAnalysis.id).filter(
+            ImproveAnalysis.status == "running",
+            ImproveAnalysis.updated_at >= datetime.utcnow() - timedelta(seconds=LEASE_S)).first()
+
+    def run_if_free(self, guild: str, raider_id: int, boss: str) -> bool:
+        """Run this raider's queued analysis on this boss now, here; False without running anything when
+        another analysis is running on some server. The row is taken under a lock of the database, so two
+        servers never run one each at once."""
+        db = self._session_factory(guild)
+        with store.advisory_lock("improve"):
+            self.fail_cut_off(db)
+            row = db.query(ImproveAnalysis).filter_by(raider_id=raider_id, boss_name=boss).first()
+            if not row or row.status != "queued" or not self.free_to_start(db):
+                return False
+            row.status, row.message, row.updated_at = "running", "Starting", datetime.utcnow()
+            db.commit()
+        self.run_one(guild, raider_id, boss)
+        return True
 
     def run_one(self, guild: str, raider_id: int, boss: str) -> None:
         db = self._session_factory(guild)
