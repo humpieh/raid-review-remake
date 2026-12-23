@@ -14,6 +14,14 @@
 !uv.lock
 !vercel.json
 
+# The Angular app as built (`ng build` in web/; the built files aren't kept in git): the combat-log watcher
+# of live mode, served by the site at /live.
+!web
+!web/dist
+!web/dist/raid-review-web
+!web/dist/raid-review-web/browser
+!web/dist/raid-review-web/browser/**
+
 # Bytecode and editor backups inside the application.
 **/__pycache__/
 **/*.pyc

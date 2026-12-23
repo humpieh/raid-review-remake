@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import difficulty, guilds, store
-from app.config import APP_DIR
+from app.config import APP_DIR, PROJECT_DIR
 from app.db_setup import is_current, prepare_guild
 from app.routers import bosses, dashboard, guilds as guilds_router, improve, mechanics, raiders, system, tools, view, wcl
 from app.services import updates
@@ -109,6 +109,13 @@ async def needs_access_key(request, call_next):
 
 
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
+
+# The Angular app (web/, built with `ng build`): today the combat-log watcher of live mode, which tells this
+# site the second a raid pull ends (app/services/live_import.py). Built files aren't kept in git, so it is
+# served when a build is there.
+_angular = PROJECT_DIR / "web" / "dist" / "raid-review-web" / "browser"
+if _angular.is_dir():
+    app.mount("/live", StaticFiles(directory=_angular, html=True), name="live")
 
 app.include_router(dashboard.router)
 app.include_router(raiders.router)

@@ -6,6 +6,10 @@
 /** Difficulty id of a Mythic raid (WoW's own value). */
 export const MYTHIC_RAID = 16;
 
+/** The raid difficulties Raid Review imports pulls of, Heroic and Mythic (the Python app's
+ * app/difficulty.py): the watcher reports the end of those pulls and of no others. */
+export const TRACKED_RAID_DIFFICULTIES: readonly number[] = [14, 16];
+
 /** Raid difficulties, by the id WoW writes after the boss name. Shown by name only, never as a number. */
 export const RAID_DIFFICULTY_NAMES: Readonly<Record<number, string>> = {
   14: 'Heroic',

@@ -246,9 +246,11 @@ def test_the_page_waiting_for_imports_has_its_request_do_the_work(fake_store, mo
         assert client.get("/wcl/import/status").json() == {"active": True, "jobs": _JOBS, "waitingForWcl": None}
         assert calls == []                                               # the status never works
         answer = client.post("/wcl/import/run").json()
-        assert calls == [wcl_router.RUN_SECONDS] and answer == {"active": True, "jobs": _JOBS, "waitingForWcl": None}
+        assert calls == [wcl_router.RUN_SECONDS] and answer == {
+            "active": True, "jobs": _JOBS, "waitingForWcl": None, "importedPulls": 0}
         _JOBS[0]["status"] = "done"
-        assert client.post("/wcl/import/run").json() == {"active": False, "jobs": _JOBS, "waitingForWcl": None}
+        assert client.post("/wcl/import/run").json() == {
+            "active": False, "jobs": _JOBS, "waitingForWcl": None, "importedPulls": 0}
     finally:
         guilds.forget_guild(token)
 
@@ -428,7 +430,8 @@ def test_the_installed_app_reports_a_pull_that_just_ended(fake_store, monkeypatc
     try:
         client = TestClient(app)
         answer = client.post("/wcl/live/pull-ended", json={"difficulty": 16, "name": "Boss", "kill": False}).json()
-        assert answer == {"ok": True, "live": ["alpha"]} and ended == [{"name": "Boss", "kill": False}]
+        assert answer["ok"] is True and answer["live"] == ["alpha"] and ended == [{"name": "Boss", "kill": False}]
+        assert answer["retry_in"] == sorted(answer["retry_in"]) and 0 < answer["retry_in"][0]   # when to ask the queue
         not_raid = client.post("/wcl/live/pull-ended", json={"difficulty": 8, "name": "Boss"}).json()
         assert not_raid["ok"] is False and len(ended) == 1     # a Mythic dungeon pull: not a raid's
     finally:

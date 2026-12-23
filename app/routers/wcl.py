@@ -187,7 +187,9 @@ def wcl_live_pull_ended(body: PullEndedRequest):
     from app.services.live_import import live_imports
     if body.difficulty not in RAID_PULL_DIFFICULTIES:
         return {"ok": False, "live": [], "detail": "Not a Heroic or Mythic raid pull."}
-    return {"ok": True, "live": live_imports.pull_ended({"name": body.name, "kill": body.kill})}
+    from app.services.live_import import RETRY_AFTER_S
+    return {"ok": True, "live": live_imports.pull_ended({"name": body.name, "kill": body.kill}),
+            "retry_in": list(RETRY_AFTER_S)}   # seconds after the pull: when to ask the queue to run
 
 
 @router.get("/wcl/import/status")
@@ -208,9 +210,13 @@ def wcl_import_run():
     if store.hosted():
         from app.services.live_import import live_imports
         live_imports.check_due()     # a page open in the raid moves live mode on too, on any night; first,
+    before = {(j["guild"], j["code"]): j["status"] for j in import_queue.jobs()}
     jobs = import_queue.run_for(RUN_SECONDS)     # so tonight's update joins this request's work
+    # The pulls this request's work brought in: the installed app's log watcher stops asking once it has one.
+    pulls = sum(j["new_pulls"] for j in jobs
+                if j["status"] == "done" and before.get((j["guild"], j["code"])) != "done")
     return {"active": any(j["status"] in ("queued", "running") for j in jobs), "jobs": jobs,
-            "waitingForWcl": _waiting_for_wcl()}
+            "waitingForWcl": _waiting_for_wcl(), "importedPulls": pulls}
 
 
 @router.post("/wcl/import/finish")

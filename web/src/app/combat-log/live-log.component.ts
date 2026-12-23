@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { LiveLogService } from './live-log.service';
+import { RaidSyncService } from './raid-sync.service';
 
 @Component({
   selector: 'app-live-log',
@@ -9,6 +10,7 @@ import { LiveLogService } from './live-log.service';
 })
 export class LiveLogComponent {
   protected readonly live = inject(LiveLogService);
+  protected readonly sync = inject(RaidSyncService);
 
   protected duration(fightMs: number): string {
     const seconds = Math.round(fightMs / 1000);

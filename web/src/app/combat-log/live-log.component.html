@@ -27,6 +27,12 @@
         }
       </p>
 
+      @if (sync.status(); as syncStatus) {
+        <p class="rr-status">
+          <strong>Raid Review:</strong> {{ syncStatus }}
+        </p>
+      }
+
       <div class="rr-actions">
         <button type="button" class="rr-btn" (click)="live.pickFolder()">
           {{ live.folderName() ? 'Choose another folder' : 'Choose WoW Logs folder' }}

@@ -63,6 +63,8 @@ Tracked per boss in `app/mechanics.py` (`BOSS_MECHANICS`): each mechanic is one 
 
 **Live mode, hosted** (2026-12-23): no thread there, so each guild's switch and timing live in the storage (`app_settings`, key `live:<guild>`), and whoever's turn it is moves them on (`LiveImports.check_due`): the minute trigger on raid nights, or any open page's poll on any night. The installed app's combat-log watcher reports a pull that just ended (`POST /wcl/live/pull-ended`), and every guild in live mode looks for it on Warcraft Logs seconds later, instead of at the next minute.
 
+**The log watcher** (`web/`, Angular): built with `ng build` in `web/` for `/live/` (the built files aren't kept in git, so build before a deploy) and served by the site at `/live/`, behind the access key like every page. Installed as an app on the logging officer's PC, it watches WoW's combat log; when a Heroic or Mythic pull ends it tells the site (`POST /wcl/live/pull-ended`) and asks the queue to run at the moments the site names (`retry_in`), until an answer says the pull is in (`importedPulls`). Its tests: `ng test` in `web/`.
+
 Mechanic kinds: `damage` (hits, from mechanic_events), `debuff` (applications, from mechanic_events), `death` (deaths whose killing blow was the ability — from the deaths table, so first 2 per pull, wipe-wipe excluded). Roles are judged per pull (`fight_players.role`), so e.g. tank exclusions follow whoever tanked that pull.
 
 IDs were identified from our own logs (phase timing + targets):

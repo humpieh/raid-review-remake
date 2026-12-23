@@ -1,6 +1,7 @@
-import { Injectable, afterNextRender, signal } from '@angular/core';
+import { Injectable, afterNextRender, inject, signal } from '@angular/core';
 import { raidDifficultyName } from './combat-log-parser';
 import { loadWowLogsDir, saveWowLogsDir } from './handles';
+import { RaidSyncService } from './raid-sync.service';
 import type { WorkerMessageIn, WorkerMessageOut } from './combat-log.worker';
 
 /** A pull end the watcher read, ready to show. */
@@ -74,6 +75,7 @@ export class LiveLogService {
 
   private dir: FileSystemDirectoryHandle | null = null;
   private worker: Worker | null = null;
+  private readonly sync = inject(RaidSyncService);
 
   constructor() {
     afterNextRender(() => void this.restore());
@@ -185,5 +187,9 @@ export class LiveLogService {
       file: message.file,
     };
     this.events.update((list) => [event, ...list].slice(0, KEPT_EVENTS));
+    if (!message.backlog) {
+      // a pull that just ended: Raid Review looks for it seconds later (it ignores the other difficulties)
+      void this.sync.pullEnded({ difficulty: encounter.difficulty, name: encounter.name, kill: encounter.kill });
+    }
   }
 }
