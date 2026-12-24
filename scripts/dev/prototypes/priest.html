@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raid Review: Priest names in the light theme</title>
+<style>
+  /*
+   * A prototype for the owner (24 December 2026), not part of the site. The exact class colour of a Priest is white
+   * (RAID_CLASS_COLORS), which cannot be read on the light page on its own. Each panel shows one way of writing a
+   * Priest's name, in the places a name appears, among names in the other classes' exact colours. The values are the
+   * site's own (web/src/styles.css, light theme, with the edges of 24 December).
+   */
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 32px 48px; background: #f3ece0; color: #2a230a;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 16px; line-height: 1.5;
+  }
+  h1, h2, h3 { font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.01em; }
+  h1 { font-size: 1.7rem; margin: 0; }
+  .lead { max-width: 66rem; color: #5e5437; margin: 6px 0 22px; }
+  .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+  .panel { border-radius: 12px; overflow: hidden; border: 1px solid rgba(77, 64, 0, 0.13); background: #fffaf3; }
+  .panel > header { padding: 10px 16px; border-bottom: 1px solid rgba(77, 64, 0, 0.13); }
+  .panel > header h3 { margin: 0; font-size: 1rem; }
+  .panel > header p { margin: 2px 0 0; font-size: 0.85rem; color: #5e5437; }
+  .scene { padding: 16px; background: linear-gradient(38.99deg, #e7dbd0 12.92%, #dfd0b2 32.92%, #e0d6a3 52.11%); color: #3f3510; }
+  .card { background: rgba(255, 250, 242, 0.72); border: 1px solid #7d735c; border-radius: 10px; padding: 14px 16px; }
+  .card + .card { margin-top: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; font-variant-numeric: tabular-nums; }
+  th { text-align: left; white-space: nowrap; padding: 8.8px 13.6px; background: rgba(77, 64, 0, 0.06); color: #5e5437; font-size: 11.2px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  td { padding: 8.8px 13.6px; border-bottom: 1px solid #7d735c; }
+  tr:last-child td { border-bottom: 0; }
+  /* A name, as the app writes it: the class colour, weight 600, and the class-colour dot before it. */
+  .name { font-weight: 600; white-space: nowrap; }
+  .name::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 7px; vertical-align: 1px; }
+  .cls-warrior { color: #c69b6d; } .cls-druid { color: #ff7c0a; } .cls-mage { color: #3fc7eb; } .cls-rogue { color: #fff468; }
+  /* The Priest, six ways. */
+  .p-now { color: #5c5c66; }
+  .p-outline-ink { color: #fff; text-shadow: 1px 0 0 #3f3510, -1px 0 0 #3f3510, 0 1px 0 #3f3510, 0 -1px 0 #3f3510, 1px 1px 0 #3f3510, -1px -1px 0 #3f3510, 1px -1px 0 #3f3510, -1px 1px 0 #3f3510; }
+  .p-outline-brown { color: #fff; text-shadow: 1px 0 0 #7d735c, -1px 0 0 #7d735c, 0 1px 0 #7d735c, 0 -1px 0 #7d735c, 1px 1px 0 #7d735c, -1px -1px 0 #7d735c, 1px -1px 0 #7d735c, -1px 1px 0 #7d735c; }
+  .p-shadow { color: #fff; text-shadow: 0 1px 2px rgba(63, 53, 16, 0.95), 0 0 4px rgba(63, 53, 16, 0.65); }
+  .p-tag { color: #fff; background: #3f3510; border-radius: 5px; padding: 1px 6px 1px 5px; }
+  .p-inkdot { color: #3f3510; }
+  .p-inkdot::before { background: #fff; box-shadow: 0 0 0 1.5px #3f3510; width: 9px; height: 9px; }
+  /* The raider page's header: the name large, with the role beside it. */
+  .hero { display: flex; align-items: center; gap: 16px; padding: 18px 20px; border-radius: 14px; background: rgba(255, 250, 242, 0.72); border: 1px solid #7d735c; border-left: 5px solid currentColor; }
+  .hero .big { font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 33.6px; font-weight: 700; line-height: 1.2; }
+  .role { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #1f7a45; background: rgba(31, 122, 69, 0.13); border-radius: 999px; padding: 0.3em 0.7em; }
+  .hero .big.p-tag { font-size: 28px; padding: 0 10px 2px; }
+  .hero .big.p-outline-ink, .hero .big.p-outline-brown { text-shadow: 2px 0 0 #3f3510, -2px 0 0 #3f3510, 0 2px 0 #3f3510, 0 -2px 0 #3f3510, 2px 2px 0 #3f3510, -2px -2px 0 #3f3510, 2px -2px 0 #3f3510, -2px 2px 0 #3f3510, 1px 0 0 #3f3510, -1px 0 0 #3f3510, 0 1px 0 #3f3510, 0 -1px 0 #3f3510; }
+  .hero .big.p-outline-brown { text-shadow: 2px 0 0 #7d735c, -2px 0 0 #7d735c, 0 2px 0 #7d735c, 0 -2px 0 #7d735c, 2px 2px 0 #7d735c, -2px -2px 0 #7d735c, 2px -2px 0 #7d735c, -2px 2px 0 #7d735c, 1px 0 0 #7d735c, -1px 0 0 #7d735c, 0 1px 0 #7d735c, 0 -1px 0 #7d735c; }
+  .hero .big.p-shadow { text-shadow: 0 2px 3px rgba(63, 53, 16, 0.95), 0 0 6px rgba(63, 53, 16, 0.7); }
+  .hero .big.p-inkdot::before { width: 12px; height: 12px; box-shadow: 0 0 0 2px #3f3510; }
+  .hero .bar { color: #fff; }
+</style>
+</head>
+<body>
+<h1>Priest names in the light theme: as it is now, and five other ways</h1>
+<p class="lead">
+  The game's exact class colour for a Priest is white. Every other class is shown in its exact colour. White on its own
+  cannot be read on the light page (about 1.1:1), so the Priest needs one of the ways below. Each panel shows a Priest
+  called Lumen in a table and in the raider page's header. Nothing here is live; pick one and it goes in.
+</p>
+
+<div class="panels" id="panels"></div>
+
+<template id="piece">
+  <div class="card">
+    <table>
+      <thead><tr><th>Name</th><th>Pulls</th><th>Deaths</th></tr></thead>
+      <tbody>
+        <tr><td><span class="name cls-warrior">Anna</span></td><td>776</td><td>54</td></tr>
+        <tr><td><span class="name cls-druid">Oakheart</span></td><td>702</td><td>61</td></tr>
+        <tr><td><span class="name cls-priest">Lumen</span></td><td>688</td><td>38</td></tr>
+        <tr><td><span class="name cls-mage">Bob</span></td><td>640</td><td>47</td></tr>
+        <tr><td><span class="name cls-rogue">Vex</span></td><td>610</td><td>66</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="hero bar"><span class="big cls-priest">Lumen</span><span class="role">Healer</span></div>
+</template>
+
+<script>
+  const ways = [
+    ['p-now', 'Now: grey', 'Not the class colour; grey as it has always been in the light theme. Reads plainly.'],
+    ['p-outline-ink', 'White, dark outline', 'The exact colour, in white, with a 1px outline in the text colour. Reads plainly; the busiest of them.'],
+    ['p-outline-brown', 'White, brown outline', 'The exact colour, with a 1px outline in the edge colour (#7d735c). Softer than the dark outline.'],
+    ['p-shadow', 'White, soft shadow', 'The exact colour, with a soft dark shadow behind the letters. The lightest touch; least plain when small.'],
+    ['p-tag', 'White on a dark tag', 'The exact colour on a small dark tag behind the name. Plainly read; the Priest stands out from the others.'],
+    ['p-inkdot', 'Text colour, white dot', 'The name in the text colour, the class told by a white dot with a thin dark ring. Calm; the name itself is not white.'],
+  ];
+  for (const [cls, title, text] of ways) {
+    const section = document.createElement('section');
+    section.className = 'panel';
+    section.innerHTML = `<header><h3>${title}</h3><p>${text}</p></header>`;
+    const scene = document.createElement('div');
+    scene.className = 'scene';
+    scene.append(document.getElementById('piece').content.cloneNode(true));
+    for (const el of scene.querySelectorAll('.cls-priest')) el.classList.add(cls);
+    section.append(scene);
+    document.getElementById('panels').append(section);
+  }
+</script>
+</body>
+</html>
