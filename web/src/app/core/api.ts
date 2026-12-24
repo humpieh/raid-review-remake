@@ -19,6 +19,26 @@ export type PageData = Record<string, Json>;
 /** Query parameters of a page's request; empty and null values are left out. */
 export type PageParams = Record<string, string | number | boolean | null | undefined>;
 
+/** One officer as the admin list shows them. */
+export interface OfficerRow {
+  id: number;
+  username: string;
+  is_admin: boolean;
+  disabled: boolean;
+  must_change_password: boolean;
+  sessions: number;
+  signed_in_at: string | null;
+  created_at: string | null;
+}
+
+/** An officer action's answer: the new list and the message to show. */
+export interface OfficerAnswer {
+  ok: boolean;
+  temporary?: string;
+  officers: OfficerRow[];
+  message: string;
+}
+
 function withQuery(path: string, params: PageParams): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -282,6 +302,31 @@ export class ApiService {
 
   removeGuildRename(oldName: string): Promise<{ renames: { old_name: string; new_name: string }[] }> {
     return this.post('/guilds/renames/remove', { old_name: oldName, new_name: '' });
+  }
+
+  /** The officers list and actions for admins (app/routers/auth.py). */
+  officers(): Promise<{ me: { id: number; username: string }; officers: OfficerRow[] }> {
+    return this.get('/api/officers');
+  }
+
+  addOfficer(username: string): Promise<OfficerAnswer> {
+    return this.post('/api/officers/add', { username });
+  }
+
+  newOfficerPassword(officerId: number): Promise<OfficerAnswer> {
+    return this.post(`/api/officers/${officerId}/password`, {});
+  }
+
+  toggleOfficerAdmin(officerId: number): Promise<OfficerAnswer> {
+    return this.post(`/api/officers/${officerId}/admin`, {});
+  }
+
+  toggleOfficerDisabled(officerId: number): Promise<OfficerAnswer> {
+    return this.post(`/api/officers/${officerId}/disabled`, {});
+  }
+
+  endOfficerSessions(officerId: number): Promise<OfficerAnswer> {
+    return this.post(`/api/officers/${officerId}/sessions`, {});
   }
 
   /** Send one of the server page's forms (it answers with a redirect, which the browser follows). */

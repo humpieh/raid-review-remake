@@ -6,6 +6,7 @@ import { DashboardPage } from './dashboard/dashboard.page';
 import { GuildsPage } from './guilds/guilds.page';
 import { IngestPage } from './ingest/ingest.page';
 import { MechanicsPage } from './mechanics/mechanics.page';
+import { OfficersPage } from './officers/officers.page';
 import { RaiderPage } from './raider/raider.page';
 import { ShellComponent } from './shell/shell.component';
 import { ToolsPage } from './tools/tools.page';
@@ -22,6 +23,7 @@ export const routes: Routes = [
       { path: 'bosses', component: BossesPage, data: { title: 'Bosses' } },
       { path: 'mechanics', component: MechanicsPage, data: { title: 'Mechanics' } },
       { path: 'defensives', component: ToolsPage, data: { title: 'Defensives' } },
+      { path: 'officers', component: OfficersPage, canActivate: [adminOnly], data: { title: 'Officers' } },
       { path: 'raiders/:id', component: RaiderPage },
       { path: 'watcher', component: LiveLogComponent, canActivate: [adminOnly], data: { title: 'Watcher' } },
       { path: '**', redirectTo: 'dashboard' },

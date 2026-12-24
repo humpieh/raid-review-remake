@@ -83,7 +83,7 @@ async def no_stale_static(request, call_next):
 
 # Paths that work before any guild is tracked (the welcome page and what it needs).
 _NO_GUILD_OK = ("/static/", "/welcome", "/guilds/add", "/auth/", "/settings/wcl-client", "/view/difficulty",
-                 "/officers", "/live/", "/api/system/")
+                 "/officers", "/api/officers", "/live/", "/api/system/")
 
 
 @app.middleware("http")

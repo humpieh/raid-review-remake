@@ -13,6 +13,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
 
 from app import store
 from app.dependencies import pop_flash
@@ -274,3 +275,96 @@ async def end_sessions(request: Request, officer_id: int):
     if not officer:
         raise HTTPException(status_code=404, detail="Unknown officer.")
     return _to_officers(request, f"{store.end_sessions(officer_id)} sign-in(s) of {officer['username']} were ended.")
+
+
+# --- The Angular app's officer management (same rules, JSON instead of redirects) ---------------------------------
+
+def _officer_json(row: dict) -> dict:
+    """What the officer list shows; never the password hash or the lockout bookkeeping."""
+    return {"id": row["id"], "username": row["username"], "is_admin": bool(row["is_admin"]),
+            "disabled": bool(row["disabled"]), "must_change_password": bool(row["must_change_password"]),
+            "sessions": row.get("sessions", 0), "signed_in_at": row.get("signed_in_at"),
+            "created_at": row.get("created_at")}
+
+
+def _officers_json() -> list[dict]:
+    return [_officer_json(row) for row in store.officers()]
+
+
+@router.get("/api/officers")
+def officers_json(request: Request):
+    me = _admin(request)
+    return {"me": {"id": me["id"], "username": me["username"]}, "officers": _officers_json()}
+
+
+class OfficerNameRequest(BaseModel):
+    username: str
+
+
+@router.post("/api/officers/add")
+async def add_officer_json(request: Request, body: OfficerNameRequest):
+    _admin(request)
+    username = body.username.strip().lower()
+    problem = officers.username_problem(username) or (None if not store.officer_by_name(username)
+                                                      else "There is an officer with that username already.")
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
+    temporary = officers.temporary_password()
+    store.add_officer(username, officers.hash_password(temporary))
+    return {"ok": True, "temporary": temporary, "officers": _officers_json(),
+            "message": f"{username} can sign in with the temporary password {temporary}. "
+                       "They must change it at their first sign-in."}
+
+
+@router.post("/api/officers/{officer_id}/password")
+def new_temporary_password_json(request: Request, officer_id: int):
+    _admin(request)
+    officer = store.officer_by_id(officer_id)
+    if not officer:
+        raise HTTPException(status_code=404, detail="Unknown officer.")
+    temporary = officers.temporary_password()
+    store.update_officer(officer_id, password_hash=officers.hash_password(temporary), must_change_password=True,
+                         failed_attempts=0, locked_until=None)
+    store.end_sessions(officer_id)
+    return {"ok": True, "temporary": temporary, "officers": _officers_json(),
+            "message": f"{officer['username']} has a new temporary password: {temporary}. "
+                       "Their sign-ins were ended; they must change it at their next sign-in."}
+
+
+@router.post("/api/officers/{officer_id}/admin")
+def toggle_admin_json(request: Request, officer_id: int):
+    _admin(request)
+    officer = store.officer_by_id(officer_id)
+    if not officer:
+        raise HTTPException(status_code=404, detail="Unknown officer.")
+    if officer["is_admin"] and store.admin_count() <= 1:
+        raise HTTPException(status_code=400, detail="Not changed: someone has to be the admin.")
+    store.update_officer(officer_id, is_admin=not officer["is_admin"])
+    return {"ok": True, "officers": _officers_json(),
+            "message": f"{officer['username']} is {'now an admin' if not officer['is_admin'] else 'no longer an admin'}."}
+
+
+@router.post("/api/officers/{officer_id}/disabled")
+def toggle_disabled_json(request: Request, officer_id: int):
+    me = _admin(request)
+    officer = store.officer_by_id(officer_id)
+    if not officer:
+        raise HTTPException(status_code=404, detail="Unknown officer.")
+    if not officer["disabled"] and (officer["id"] == me["id"] or (officer["is_admin"] and store.admin_count() <= 1)):
+        raise HTTPException(status_code=400, detail="Not changed: you can't disable yourself, and an admin has to stay.")
+    store.update_officer(officer_id, disabled=not officer["disabled"])
+    if not officer["disabled"]:
+        store.end_sessions(officer_id)
+    return {"ok": True, "officers": _officers_json(),
+            "message": f"{officer['username']} {'can sign in again' if officer['disabled'] else 'was disabled; their sign-ins were ended'}."}
+
+
+@router.post("/api/officers/{officer_id}/sessions")
+def end_sessions_json(request: Request, officer_id: int):
+    _admin(request)
+    officer = store.officer_by_id(officer_id)
+    if not officer:
+        raise HTTPException(status_code=404, detail="Unknown officer.")
+    ended = store.end_sessions(officer_id)
+    return {"ok": True, "officers": _officers_json(),
+            "message": f"{ended} sign-in(s) of {officer['username']} were ended."}

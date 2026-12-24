@@ -1,0 +1,82 @@
+<section class="rr-officers">
+  <header class="rr-page-header">
+    <div>
+      <h1 class="rr-page-title">Officers</h1>
+      <p class="rr-page-subtitle">Who may sign in to this site</p>
+    </div>
+  </header>
+
+  @if (error(); as err) {
+    <div class="rr-alert rr-alert--bad" role="alert">{{ err.message }}</div>
+  }
+  @if (notice(); as note) {
+    <div class="rr-alert rr-alert--ok" role="status">{{ note }}</div>
+  }
+
+  <div class="rr-card">
+    <h2 class="rr-subtitle">Add an officer</h2>
+    <p class="rr-hint">A temporary password is shown once after adding them. It is not kept anywhere.</p>
+    <div class="rr-add-form">
+      <input
+        class="rr-input"
+        type="text"
+        placeholder="e.g. anna"
+        autocomplete="off"
+        [value]="username()"
+        (input)="username.set(inputValue($event))"
+      />
+      <button type="button" class="rr-btn" [disabled]="adding() || !username().trim()" (click)="addOfficer()">
+        {{ adding() ? 'Adding…' : 'Add officer' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="rr-card">
+    <div class="rr-table-wrap">
+      <table class="rr-table">
+        <thead>
+          <tr>
+            <th>Officer</th>
+            <th>Status</th>
+            <th class="text-center">Sign-ins</th>
+            <th>Last sign-in</th>
+            <th>Added</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (officer of officers(); track officer.id) {
+            <tr>
+              <td>
+                <strong>{{ officer.username }}</strong>
+                @if (me()?.id === officer.id) { <span class="rr-badge rr-badge--muted">you</span> }
+              </td>
+              <td>
+                @if (officer.is_admin) { <span class="rr-badge rr-badge--primary">Admin</span> }
+                @if (officer.disabled) { <span class="rr-badge rr-badge--danger">Disabled</span> }
+                @if (officer.must_change_password) { <span class="rr-badge rr-badge--warning">Temporary password</span> }
+              </td>
+              <td class="text-center">{{ officer.sessions }}</td>
+              <td class="rr-muted rr-small">{{ dateText(officer.signed_in_at) }}</td>
+              <td class="rr-muted rr-small">{{ dateText(officer.created_at) }}</td>
+              <td class="text-right rr-actions">
+                <button type="button" class="rr-link-button" [disabled]="busy() === officer.id" (click)="newPassword(officer)">New temporary password</button>
+                <button type="button" class="rr-link-button" [disabled]="busy() === officer.id" (click)="toggleAdmin(officer)">
+                  {{ officer.is_admin ? 'Remove admin' : 'Make admin' }}
+                </button>
+                @if (me()?.id !== officer.id) {
+                  <button type="button" class="rr-link-button" [disabled]="busy() === officer.id" (click)="toggleDisabled(officer)">
+                    {{ officer.disabled ? 'Enable' : 'Disable' }}
+                  </button>
+                }
+                @if (officer.sessions) {
+                  <button type="button" class="rr-link-button" [disabled]="busy() === officer.id" (click)="endSessions(officer)">End sign-ins</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>

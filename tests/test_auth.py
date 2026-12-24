@@ -426,6 +426,41 @@ def test_only_admins_manage_officers(hosted):
     assert "officers" not in client.get("/auth/password").text   # no admin link in the sidebar
 
 
+def test_admins_manage_officers_through_the_json_api(hosted):
+    _officer(hosted, "alice", is_admin=True)
+    admin = _client()
+    assert _sign_in(admin, "alice", "Raidleader1").status_code == 303
+
+    listed = admin.get("/api/officers")
+    assert listed.status_code == 200
+    assert listed.json()["me"] == {"id": 1, "username": "alice"}
+    assert [o["username"] for o in listed.json()["officers"]] == ["alice"]
+    assert "password_hash" not in listed.json()["officers"][0]      # never sent to the browser
+
+    added = admin.post("/api/officers/add", json={"username": "Bob"})
+    assert added.status_code == 200
+    temporary = added.json()["temporary"]
+    assert re.fullmatch(r"[A-Z][2-9][a-z2-9]{14}", temporary)
+    bob = hosted.officer_by_name("bob")
+    assert officers.check_password(temporary, bob["password_hash"])
+
+    reset = admin.post(f"/api/officers/{bob['id']}/password")
+    assert reset.status_code == 200 and reset.json()["temporary"] != temporary
+    assert hosted.officer_by_name("bob")["must_change_password"] is True
+
+    made_admin = admin.post(f"/api/officers/{bob['id']}/admin")
+    assert made_admin.status_code == 200 and hosted.officer_by_name("bob")["is_admin"] is True
+    disabled = admin.post(f"/api/officers/{bob['id']}/disabled")
+    assert disabled.status_code == 200 and hosted.officer_by_name("bob")["disabled"] is True
+
+    _officer(hosted, "charlie")
+    outsider = _client()
+    assert _sign_in(outsider, "charlie", "Raidleader1").status_code == 303
+    assert outsider.get("/api/officers").status_code == 403
+    assert outsider.post("/api/officers/add", json={"username": "dave"}).status_code == 403
+    assert hosted.officer_by_name("dave") is None
+
+
 def test_an_admin_resets_a_password_ends_sign_ins_enables_disables_and_shares_or_keeps_admin(hosted):
     alice = _officer(hosted, "alice", is_admin=True)
     bob = _officer(hosted, "bob")

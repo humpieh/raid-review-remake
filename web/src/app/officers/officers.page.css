@@ -1,0 +1,56 @@
+:host {
+  display: block;
+}
+
+.rr-card {
+  margin-bottom: 1rem;
+}
+
+.rr-add-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.65rem;
+}
+
+.rr-input {
+  flex: 1 1 14rem;
+  padding: 0.35rem 0.45rem;
+  font: inherit;
+  color: var(--rr-ink);
+  background: var(--rr-input-bg);
+  border: 1px solid var(--rr-input-border);
+  border-radius: 0.35rem;
+}
+
+.rr-actions {
+  white-space: nowrap;
+}
+
+.rr-link-button {
+  padding: 0 0.15rem;
+  font: inherit;
+  color: var(--rr-accent);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.rr-link-button:hover {
+  text-decoration: underline;
+}
+
+.rr-link-button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+@media (max-width: 600px) {
+  .rr-table {
+    min-width: 44rem;
+  }
+
+  .rr-add-form .rr-input {
+    flex-basis: 100%;
+  }
+}
