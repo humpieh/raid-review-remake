@@ -305,9 +305,14 @@ const SIGNED_OUT = { signed_in: false };
 
 const GUILD_RENAMES = { renames: [] };
 
+/** How many times a test's page has asked the API for the Dashboard's data. */
+let dashboardLoads = 0;
+
 describe('App', () => {
   beforeEach(async () => {
     signedOut = false;
+    dashboardLoads = 0;
+    document.cookie = 'rr_deaths=; path=/; Max-Age=0';
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
@@ -316,6 +321,7 @@ describe('App', () => {
           provide: API_FETCH,
           useValue: async (input: RequestInfo | URL) => {
             const url = String(input);
+            if (url.includes('/api/dashboard')) dashboardLoads += 1;
             const body = url.includes('/raiders/1/improve')
               ? IMPROVE
               : url.includes('/guilds/renames')
@@ -379,6 +385,31 @@ describe('App', () => {
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     expect(router.url).toBe('/dashboard');
+  });
+
+  it('keeps the wipe limit picked in the filter bar in the cookie the server reads', async () => {
+    await TestBed.inject(Router).navigateByUrl('/dashboard');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const page = () => fixture.nativeElement as HTMLElement;
+    const pick = () => page().querySelector('.rr-filter-narrow select') as HTMLSelectElement;
+    // Nothing picked: the agreed rule shows, and the label does not call attention to it.
+    expect(pick().value).toBe('2');
+    expect(page().querySelector('.rr-filter-narrow')?.classList).not.toContain('rr-filter-changed');
+    const loadsBefore = dashboardLoads;
+    pick().value = '3';
+    pick().dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    // The pick is kept where the server reads it on every request, and the page asks for its data again.
+    expect(document.cookie).toContain('rr_deaths=3');
+    expect(dashboardLoads).toBe(loadsBefore + 1);
+    expect(pick().value).toBe('3');
+    expect(page().querySelector('.rr-filter-narrow')?.classList).toContain('rr-filter-changed');
+    document.cookie = 'rr_deaths=; path=/; Max-Age=0';
   });
 
   it('renders the Bosses page from its API answer', async () => {

@@ -4,6 +4,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 22px;
 }
@@ -24,83 +25,137 @@
   color: var(--rr-ink-soft);
 }
 
+/* Stat tiles, as the server-rendered pages' (theme.css: .rr-stats, .rr-stat): a coloured bar on the left says
+ * good, warn or bad, and the value is in the strong text colour, in the title font. */
 .rr-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-  gap: 0.65rem;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
 }
 
 .rr-stat {
-  padding: 0.7rem 0.85rem;
+  position: relative;
+  overflow: hidden;
+  padding: 12px 16px;
   background: var(--rr-card-bg);
   border: 1px solid var(--rr-border);
-  border-radius: 0.6rem;
+  border-radius: 10px;
   box-shadow: var(--rr-card-shadow);
+}
+
+.rr-stat::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--rr-accent);
+  opacity: 0.55;
 }
 
 .rr-stat-label {
   color: var(--rr-ink-soft);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
 .rr-stat-value {
-  margin-top: 0.15rem;
-  color: var(--rr-ink);
-  font-size: 1.45rem;
+  margin-top: 2px;
+  color: var(--rr-ink-strong);
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  font-size: 1.7rem;
   font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
 }
 
 .rr-stat-sub {
   color: var(--rr-ink-soft);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
 }
 
-/* A tile's good / warn / bad value is written in the ink shade of its hue, which reads on the card. */
-.rr-stat--good .rr-stat-value {
-  color: var(--rr-success-ink);
+.rr-stat--good::before {
+  background: var(--rr-success);
 }
 
-.rr-stat--warn .rr-stat-value {
-  color: var(--rr-warning-ink);
+.rr-stat--warn::before {
+  background: var(--rr-warning);
 }
 
-.rr-stat--bad .rr-stat-value {
-  color: var(--rr-danger-ink);
+.rr-stat--bad::before {
+  background: var(--rr-danger);
 }
 
+/* The filter bar, as the server-rendered pages' (theme.css: .rr-filter, .form-select): a label over a 200px
+ * select shaped like Bootstrap's form-select, caret included. Its text is 0.9rem, a touch over their 14px. */
 .rr-filter {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.8rem;
+  gap: 4px;
+  font-size: 0.9rem;
   color: var(--rr-ink-soft);
 }
 
 .rr-filter-label {
   font-size: 0.68rem;
   font-weight: 700;
+  line-height: 1.5;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 .rr-select {
-  min-width: 9rem;
-  padding: 0.35rem 0.45rem;
-  font: inherit;
+  box-sizing: border-box;
+  width: 200px;
+  padding: 0.25rem 2.25rem 0.25rem 0.5rem;
+  font-family: inherit;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--rr-ink);
+  background: var(--rr-input-bg) url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") no-repeat right 0.75rem center / 16px 12px;
+  border: 1px solid var(--rr-input-border);
+  border-radius: 6px;
+  appearance: none;
+}
+
+[data-bs-theme='dark'] .rr-select {
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23e8e2d4' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+}
+
+/* Text fields, as their form-control: 16px text, 6px by 12px padding, a 6px corner. */
+.rr-input {
+  box-sizing: border-box;
+  padding: 0.375rem 0.75rem;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
   color: var(--rr-ink);
   background: var(--rr-input-bg);
   border: 1px solid var(--rr-input-border);
-  border-radius: 0.35rem;
+  border-radius: 6px;
+}
+
+.rr-input:focus,
+.rr-select:focus {
+  border-color: var(--rr-accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(88, 101, 242, 0.2);
+}
+
+@media (max-width: 600px) {
+  .rr-filter .rr-select {
+    width: 100%;
+  }
 }
 
 .rr-card {
-  padding: 0.9rem 1rem;
+  padding: 1rem;
   background: var(--rr-card-bg);
   border: 1px solid var(--rr-border);
-  border-radius: 0.6rem;
+  border-radius: 10px;
   box-shadow: var(--rr-card-shadow);
 }
 
@@ -114,8 +169,11 @@
 
 .rr-card-head h2 {
   margin: 0;
+  color: var(--rr-ink-strong);
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   font-size: 1.05rem;
   font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .rr-loading {
@@ -124,16 +182,24 @@
   font-size: 0.85rem;
 }
 
+/* Messages, as the server-rendered pages' alerts: a tint of the hue, a border of the same, and the ink shade. */
 .rr-alert {
   margin: 0.75rem 0;
-  padding: 0.6rem 0.75rem;
-  border-radius: 0.45rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+
+.rr-alert--ok {
+  color: var(--rr-success-ink);
+  background: var(--rr-success-bg);
+  border-color: var(--rr-success-border);
 }
 
 .rr-alert--bad {
   color: var(--rr-danger-text);
   background: var(--rr-danger-bg);
-  border: 1px solid var(--rr-danger-border);
+  border-color: var(--rr-danger-border);
 }
 
 /* Buttons, as the server-rendered pages' small ones (theme.css: .btn-sm): 31px tall, 14px medium-weight text. */
@@ -201,11 +267,14 @@
 }
 
 .rr-chip {
-  padding: 0.12rem 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
   color: var(--rr-ink);
-  background: var(--rr-chip-bg);
+  background: var(--rr-btn-bg);
   border-radius: 999px;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -213,10 +282,11 @@
 .rr-badge {
   display: inline-block;
   min-width: 2.3em;
-  padding: 0.18em 0.55em;
+  padding: 0.3em 0.7em;
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 700;
+  line-height: 1;
   text-align: center;
 }
 
@@ -248,14 +318,21 @@
   background: rgba(76, 194, 123, 0.18);
 }
 
+/* The quiet one is their bg-secondary: the text colour on a 10% tint. The primary one is a tint of the accent
+ * with the link blue written in it, as there. */
 .rr-badge--muted {
-  color: var(--rr-ink-soft);
-  background: var(--rr-chip-bg);
+  color: var(--rr-ink);
+  background: var(--rr-active);
 }
 
 .rr-badge--primary {
-  color: #fff;
-  background: var(--rr-accent-fill);
+  color: var(--rr-link);
+  background: rgba(88, 101, 242, 0.15);
+}
+
+[data-bs-theme='dark'] .rr-badge--primary {
+  color: #c3c9ff;
+  background: rgba(124, 134, 255, 0.15);
 }
 
 .text-right {
@@ -316,37 +393,49 @@
   .rr-improve .col-lg-6 { width: 100%; }
 }
 
+/* Tables sit in a card, as the server-rendered pages' do (theme.css: .table-responsive): the same surface, border
+ * and corner, a band behind the header, cells padded 0.55rem by 0.85rem and centred on their row. Their small
+ * tables differ only by name (the class stays as a handle for the pages), so .rr-table--small sets nothing. */
 .rr-table-wrap {
   overflow-x: auto;
-  background: var(--rr-input-bg);
+  background: var(--rr-card-bg);
   border: 1px solid var(--rr-border);
-  border-radius: 0.5rem;
+  border-radius: 10px;
+  box-shadow: var(--rr-card-shadow);
+}
+
+.rr-card > .rr-table-wrap {
+  box-shadow: none;
 }
 
 .rr-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.88rem;
-}
-
-.rr-table--small {
-  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .rr-table th,
 .rr-table td {
-  padding: 0.5rem 0.6rem;
+  padding: 0.55rem 0.85rem;
   text-align: left;
   border-bottom: 1px solid var(--rr-table-border);
-  vertical-align: top;
+  vertical-align: middle;
 }
 
 .rr-table th {
   color: var(--rr-ink-soft);
+  background: var(--rr-chip-bg);
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* The tables those pages give table-hover light the row under the mouse. */
+.rr-table--hover tbody tr:hover > td {
+  background: var(--rr-hover);
 }
 
 .rr-table tbody tr:last-child td {
@@ -360,6 +449,25 @@
 
 .rr-table a:hover {
   text-decoration: underline;
+}
+
+/* A raider's name in a table (theme.css: .rr-player with its .rr-dot): the class colour, semibold, and a 7px dot
+ * of that colour before the name. */
+.rr-table a[class*='cls-'] {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.rr-table a[class*='cls-']::before {
+  content: '';
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.85;
 }
 
 .rr-link {
@@ -394,8 +502,10 @@
 
 .rr-sub {
   display: block;
+  margin-top: 1px;
   color: var(--rr-ink-soft);
   font-size: 0.72rem;
+  line-height: 1.1;
 }
 
 .rr-hint {
@@ -405,12 +515,12 @@
 }
 
 .rr-empty {
-  padding: 1.4rem;
+  padding: 22px;
   color: var(--rr-ink-soft);
   text-align: center;
   background: var(--rr-card-bg);
   border: 1px dashed var(--rr-border);
-  border-radius: 0.6rem;
+  border-radius: 10px;
 }
 
 .rr-empty--small {
@@ -420,9 +530,9 @@
 
 .rr-bar {
   display: inline-block;
-  width: 8rem;
+  width: 70%;
   height: 8px;
-  margin-right: 0.4rem;
+  margin-right: 6px;
   overflow: hidden;
   vertical-align: middle;
   background: var(--rr-chip-bg);

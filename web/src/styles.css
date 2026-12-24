@@ -37,12 +37,15 @@
   --rr-table-border: rgba(77, 64, 0, 0.13);
   --rr-mythic-bg: #fff4d6;
   --rr-code-bg: rgba(77, 64, 0, 0.06);
-  --rr-danger-bg: #fde8e8;
-  --rr-danger-border: #b85656;
-  --rr-danger-text: #7a1c1c;
+  --rr-success-bg: rgba(31, 138, 76, 0.12);          /* messages */
+  --rr-success-border: rgba(31, 138, 76, 0.3);
+  --rr-danger-bg: rgba(209, 56, 61, 0.1);
+  --rr-danger-border: rgba(209, 56, 61, 0.3);
+  --rr-danger-text: #8f2226;
   --rr-success: #1f8a4c;
+  --rr-warning: #a86f00;
   --rr-danger: #d1383d;
-  --rr-success-ink: #146234;                           /* success, warning and danger written as text: 5:1 on their tints */
+  --rr-success-ink: #12592f;                           /* success, warning and danger written as text: 5:1 on their tints */
   --rr-warning-ink: #7a5200;
   --rr-danger-ink: #a3262c;
   --rr-card-shadow: 0 1px 2px rgba(77, 64, 0, 0.06);
@@ -76,10 +79,13 @@
   --rr-table-border: rgba(255, 255, 255, 0.13);
   --rr-mythic-bg: rgba(224, 176, 74, 0.16);
   --rr-code-bg: rgba(255, 255, 255, 0.08);
-  --rr-danger-bg: rgba(240, 107, 111, 0.16);
-  --rr-danger-border: #b84d52;
+  --rr-success-bg: rgba(76, 194, 123, 0.14);
+  --rr-success-border: rgba(76, 194, 123, 0.3);
+  --rr-danger-bg: rgba(240, 107, 111, 0.14);
+  --rr-danger-border: rgba(240, 107, 111, 0.34);
   --rr-danger-text: #ffb3b5;
   --rr-success: #4cc27b;
+  --rr-warning: #e0b04a;
   --rr-danger: #f06b6f;
   --rr-success-ink: #8fe0ae;
   --rr-warning-ink: #f0c66a;

@@ -4,6 +4,21 @@
       <h1 class="rr-page-title">Defensives</h1>
       <p class="rr-page-subtitle">Defensive cooldowns and health potions per raider</p>
     </div>
+    @if (data(); as d) {
+      <app-filter-bar
+        [tiers]="d.all_tiers"
+        [selectedTierId]="d.selected_tier_id"
+        [nights]="d.raid_nights"
+        [selectedNight]="d.selected_night"
+        [bosses]="d.boss_names"
+        [selectedBoss]="d.selected_boss"
+        (tierChange)="onTierChange($event)"
+        (nightChange)="onNightChange($event)"
+        (bossChange)="onBossChange($event)"
+        (clear)="clearFilters()"
+        (deathLimitChange)="reload()"
+      />
+    }
   </header>
 
   @if (data(); as d) {
@@ -33,19 +48,6 @@
         Interrupts &amp; dispels
       </button>
     </div>
-
-    <app-filter-bar
-      [tiers]="d.all_tiers"
-      [selectedTierId]="d.selected_tier_id"
-      [nights]="d.raid_nights"
-      [selectedNight]="d.selected_night"
-      [bosses]="d.boss_names"
-      [selectedBoss]="d.selected_boss"
-      (tierChange)="onTierChange($event)"
-      (nightChange)="onNightChange($event)"
-      (bossChange)="onBossChange($event)"
-      (clear)="clearFilters()"
-    />
   }
 
   @if (error(); as err) {
@@ -65,7 +67,7 @@
         <div class="rr-empty">No interrupts or dispels recorded for these filters.</div>
       } @else {
         <div class="rr-table-wrap">
-          <table class="rr-table">
+          <table class="rr-table rr-table--hover">
             <thead>
               <tr><th>Raider</th><th class="text-center">Pulls</th><th class="text-center">Interrupts</th><th class="text-center">Dispels</th><th>Most interrupted</th><th>Most dispelled</th></tr>
             </thead>
@@ -104,7 +106,7 @@
         <div class="rr-empty">No {{ d.filter === 'hp_pots' ? 'HP pot' : 'defensive cooldown' }} usage recorded for these filters.</div>
       } @else {
         <div class="rr-table-wrap">
-          <table class="rr-table">
+          <table class="rr-table rr-table--hover">
             <thead>
               <tr>
                 <th>Raider</th>

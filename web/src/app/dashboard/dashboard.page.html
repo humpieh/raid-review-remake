@@ -4,22 +4,22 @@
       <h1 class="rr-page-title">Dashboard</h1>
       <p class="rr-page-subtitle">Deaths, defensives and potions per raider</p>
     </div>
+    @if (data(); as d) {
+      <app-filter-bar
+        [tiers]="d.all_tiers"
+        [selectedTierId]="d.selected_tier_id"
+        [nights]="d.raid_nights"
+        [selectedNight]="d.selected_night"
+        [bosses]="d.boss_names"
+        [selectedBoss]="d.selected_boss"
+        (tierChange)="onTierChange($event)"
+        (nightChange)="onNightChange($event)"
+        (bossChange)="onBossChange($event)"
+        (clear)="clearFilters()"
+        (deathLimitChange)="reload()"
+      />
+    }
   </header>
-
-  @if (data(); as d) {
-    <app-filter-bar
-      [tiers]="d.all_tiers"
-      [selectedTierId]="d.selected_tier_id"
-      [nights]="d.raid_nights"
-      [selectedNight]="d.selected_night"
-      [bosses]="d.boss_names"
-      [selectedBoss]="d.selected_boss"
-      (tierChange)="onTierChange($event)"
-      (nightChange)="onNightChange($event)"
-      (bossChange)="onBossChange($event)"
-      (clear)="clearFilters()"
-    />
-  }
 
   @if (error(); as err) {
     <div class="rr-alert rr-alert--bad" role="alert">
@@ -57,7 +57,7 @@
       </div>
 
       <div class="rr-table-wrap">
-        <table class="rr-table">
+        <table class="rr-table rr-table--hover">
           <thead>
             <tr>
               <th><button type="button" class="rr-sort" (click)="toggleSort('name')">Name <span>{{ sortIcon('name') }}</span></button></th>

@@ -16,12 +16,6 @@
 
 .rr-input {
   flex: 1 1 16rem;
-  padding: 0.35rem 0.45rem;
-  font: inherit;
-  color: var(--rr-ink);
-  background: var(--rr-input-bg);
-  border: 1px solid var(--rr-input-border);
-  border-radius: 0.35rem;
 }
 
 .rr-input--name {
@@ -48,12 +42,6 @@
 
 .rr-danger {
   color: var(--rr-danger-ink);
-}
-
-.rr-alert--ok {
-  color: var(--rr-success-ink);
-  background: rgba(76, 194, 123, 0.12);
-  border: 1px solid rgba(76, 194, 123, 0.3);
 }
 
 @media (max-width: 600px) {

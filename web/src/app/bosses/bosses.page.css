@@ -197,12 +197,6 @@
 
 .rr-input {
   flex: 1 1 16rem;
-  padding: 0.3rem 0.45rem;
-  font: inherit;
-  color: var(--rr-ink);
-  background: var(--rr-card-bg);
-  border: 1px solid var(--rr-input-border);
-  border-radius: 0.35rem;
 }
 
 @media (max-width: 900px) {

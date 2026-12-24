@@ -14,7 +14,7 @@
     <div class="rr-empty">No tiers yet. Ingest a report to create the first tier automatically.</div>
   } @else {
     <div class="rr-table-wrap">
-      <table class="rr-table">
+      <table class="rr-table rr-table--hover">
         <thead><tr><th>Name (WCL Zone)</th><th class="text-center">Current?</th><th></th></tr></thead>
         <tbody>
           @for (tier of tiers(); track tier.id) {

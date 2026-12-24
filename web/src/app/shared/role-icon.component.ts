@@ -39,17 +39,22 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   `,
   styles: `
     :host { display: inline-flex; }
+    /* theme.css's role badges: a 24px rounded square in a tint, the icon in the darker shade of the same hue. */
     .rr-role {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 1.55rem;
-      height: 1.55rem;
-      border-radius: 6px;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      vertical-align: middle;
     }
-    .rr-role-tank { color: #6fa8dc; background: rgba(88, 144, 210, 0.16); }
-    .rr-role-healer { color: #4cc27b; background: rgba(60, 190, 110, 0.15); }
-    .rr-role-dps { color: #e07a5f; background: rgba(225, 110, 85, 0.15); }
+    .rr-role-tank { color: #2f5f96; background: rgba(47, 95, 150, 0.13); }
+    .rr-role-healer { color: #1f7a45; background: rgba(31, 122, 69, 0.13); }
+    .rr-role-dps { color: #a8402f; background: rgba(168, 64, 47, 0.12); }
+    [data-bs-theme='dark'] .rr-role-tank { color: #8dbcf0; background: rgba(120, 170, 230, 0.16); }
+    [data-bs-theme='dark'] .rr-role-healer { color: #7bd6a0; background: rgba(90, 200, 130, 0.15); }
+    [data-bs-theme='dark'] .rr-role-dps { color: #f09a86; background: rgba(230, 120, 95, 0.15); }
     .rr-role-none { color: var(--rr-ink-soft); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

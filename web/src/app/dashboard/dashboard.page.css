@@ -2,48 +2,7 @@
   display: block;
 }
 
-.rr-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-  gap: 0.65rem;
-  margin-bottom: 1rem;
-}
-
-.rr-stat {
-  padding: 0.7rem 0.85rem;
-  background: var(--rr-card-bg);
-  border: 1px solid var(--rr-border);
-  border-radius: 0.6rem;
-  box-shadow: var(--rr-card-shadow);
-}
-
-.rr-stat-label {
-  color: var(--rr-ink-soft);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.rr-stat-value {
-  margin-top: 0.15rem;
-  color: var(--rr-ink);
-  font-size: 1.45rem;
-  font-weight: 700;
-}
-
-.rr-stat-sub {
-  color: var(--rr-ink-soft);
-  font-size: 0.75rem;
-}
-
-.rr-stat--good .rr-stat-value {
-  color: var(--rr-success-ink);
-}
-
-.rr-stat--bad .rr-stat-value {
-  color: var(--rr-danger-ink);
-}
+/* The stat tiles and the table come from rr-common.css, shaped like the server-rendered dashboard's. */
 
 .rr-sort {
   padding: 0;
@@ -68,6 +27,7 @@
 @media (max-width: 600px) {
   .rr-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 1rem;
   }
 
   .rr-stat {
