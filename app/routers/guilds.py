@@ -135,51 +135,33 @@ class AddRequest(BaseModel):
     url: str
 
 
-def _queue_tier(g: guilds.Guild, pasted: str, zone_id) -> int:
-    """Queue the guild's logs in the pasted log's raid (its current tier), oldest first. Logs without a Mythic
-    pull (Heroic nights, trash) are skipped quietly. Returns how many were queued."""
-    from app.services.guild_logs import tier_reports
-    codes, titles = [], {}
-    if g.wcl_id and zone_id:
-        try:
-            for r in tier_reports(g.wcl_id, zone_id):
-                codes.append(r["code"])
-                titles[r["code"]] = r.get("title") or r["code"]
-        except httpx.HTTPError:
-            logger.exception("Listing %s's logs failed; importing the pasted one only", g.id)
-    if pasted not in codes:
-        codes.append(pasted)
-    with session_for(g.id) as db:
-        imported = {c for (c,) in db.query(Report.wcl_code)}
-    n = 0
-    for code in codes:
-        if code in imported:
-            continue
-        import_queue.enqueue(code, titles.get(code, code), guild=g.id, quiet_empty=code != pasted)
-        n += 1
-    return n
-
-
 @router.post("/guilds/add")
 def add_guild(body: AddRequest, request: Request):
-    """Paste one of a guild's logs: the guild comes from the log on WCL. A new guild gets its own database and
-    its logs in that raid are queued; a tracked guild is switched to (and the log queued if it's new)."""
+    """Add a guild by a link to one of its logs or by the address of its page on Warcraft Logs
+    (https://www.warcraftlogs.com/guild/id/<n>): its name, server, region and id come from Warcraft Logs. Nothing
+    is imported (owner, 2026-12-24: an added guild queued up to a hundred logs of its own): the officer picks the
+    logs on the Ingest page. A guild already tracked is switched to."""
     from app.db_setup import prepare_guild
-    from app.services.guild_logs import report_guild
+    from app.services.guild_logs import guild_from_url, is_guild_url, report_guild
+    url = body.url.strip()
+    by_page = is_guild_url(url)
+    if not by_page:
+        try:
+            code = _extract_code(url)
+        except Exception:
+            raise HTTPException(status_code=400, detail="That isn't a Warcraft Logs report link, or the address of "
+                                                        "a guild's page there (…/guild/id/<number>).")
     try:
-        code = _extract_code(body.url.strip())
-    except Exception:
-        raise HTTPException(status_code=400, detail="That isn't a Warcraft Logs report link.")
-    try:
-        info = report_guild(code)
+        info = guild_from_url(url) if by_page else report_guild(code)
     except WCLRateLimited as waiting:
         raise HTTPException(status_code=429, detail=f"{waiting} Then add the guild.")   # hosted
     except (httpx.HTTPError, KeyError, TypeError) as exc:
-        raise HTTPException(status_code=400, detail=f"Couldn't read that log on Warcraft Logs ({exc}).")
-    if not info:
-        raise HTTPException(status_code=404, detail="Warcraft Logs has no such log (or it's private).")
+        raise HTTPException(status_code=400, detail=f"Couldn't read that {'guild' if by_page else 'log'} on "
+                                                    f"Warcraft Logs ({exc}).")
     wg = info.get("guild")
     if not wg:
+        if by_page:
+            raise HTTPException(status_code=404, detail="Warcraft Logs has no guild with that id.")
         raise HTTPException(status_code=400, detail="That's a personal log: it has no guild on Warcraft Logs.")
     server = wg.get("server") or {}
     region = ((server.get("region") or {}).get("slug") or "").lower()
@@ -190,21 +172,13 @@ def add_guild(body: AddRequest, request: Request):
         g = guilds.add(wg["name"], server=server.get("name") or "", server_slug=server.get("slug") or "",
                        region=region, wcl_id=wg["id"], zone_id=zone_id)
         prepare_guild(g.id)
-        queued = _queue_tier(g, code, zone_id)
-    else:
-        with session_for(g.id) as db:
-            have = db.query(Report.id).filter(Report.wcl_code == code).first() is not None
-        queued = 0 if have else 1
-        if not have:
-            import_queue.enqueue(code, info.get("title") or code, guild=g.id)
     guilds.select(g.id, request.session)
     label = guilds.label(g.id)
     if new:
-        flash(request, f"Added {label}: {queued} log{'s' if queued != 1 else ''} from "
-                       f"{(info.get('zone') or {}).get('name') or 'that raid'} queued.", "success")
+        flash(request, f"Added {label}. Nothing is imported yet: pick the logs on the Ingest page.", "success")
     else:
-        flash(request, f"{label} is already tracked" + (": the log is queued." if queued else "."), "info")
-    return {"guild": g.id, "label": label, "new": new, "queued": queued}
+        flash(request, f"{label} is already tracked.", "info")
+    return {"guild": g.id, "label": label, "new": new, "queued": 0}
 
 
 class LabelRequest(BaseModel):

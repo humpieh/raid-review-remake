@@ -1,5 +1,6 @@
-"""A tracked guild's logs on Warcraft Logs: the list behind the Ingest dropdown, auto-import and live mode, and
-the guild a pasted log belongs to (adding a guild)."""
+"""A tracked guild's logs on Warcraft Logs: the list behind the Ingest page, auto-import and live mode; the guild a
+pasted log belongs to; and a guild by the address of its page there (adding a guild)."""
+import re
 from typing import Optional
 
 from app import guilds
@@ -7,7 +8,12 @@ from app.config import settings
 from app.services import wcl_auth
 from app.services.wcl import WCLClient
 
-TIER_IMPORT_LIMIT = 100   # WCL's page maximum: a guild's logs in one raid (adding a guild)
+# The address of a guild's page on Warcraft Logs: https://www.warcraftlogs.com/guild/id/<n>
+GUILD_URL_RE = re.compile(r"warcraftlogs\.com/guild/(?:[^/]+/)*?(?:id/)?(\d+)(?![\d])")
+
+
+def is_guild_url(url: str) -> bool:
+    return bool(GUILD_URL_RE.search(url))
 
 
 def _client(token: Optional[str] = None) -> WCLClient:
@@ -37,7 +43,8 @@ def report_guild(code: str) -> dict:
     return _client().fetch_report_guild(code)
 
 
-def tier_reports(wcl_id: int, zone_id: int) -> list[dict]:
-    """The guild's logs in one raid, oldest first."""
-    reports = _client().fetch_reports(guild_id=wcl_id, zone_id=zone_id, limit=TIER_IMPORT_LIMIT)
-    return sorted(reports, key=lambda r: r["startTime"])
+def guild_from_url(url: str) -> dict:
+    """{"guild": {"id", "name", "server": {...}}} for the address of a guild's page on Warcraft Logs
+    (…/guild/id/<n>); {"guild": None} if Warcraft Logs has no guild with that id."""
+    match = GUILD_URL_RE.search(url)
+    return {"guild": _client().fetch_guild(int(match.group(1)))}

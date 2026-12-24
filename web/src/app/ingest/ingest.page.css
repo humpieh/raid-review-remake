@@ -57,6 +57,18 @@
   gap: 0.5rem;
 }
 
+.rr-ingest-queue-lead {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+/* "Cancel all queued" (owner, 2026-12-24): a quiet button at the right of the panel's first line. */
+.rr-ingest-queue-head .rr-btn {
+  align-self: center;
+}
+
 /* The shared bar is a share of deaths inside a table cell; here it is the run's progress, the whole width. */
 .rr-ingest-queue .rr-bar {
   display: block;
@@ -69,7 +81,7 @@
   opacity: 1;
 }
 
-/* A run can hold every log of a newly added guild: the list scrolls rather than pushing the page's own list away. */
+/* A run can hold many logs, of several guilds: the list scrolls rather than pushing the page's own list away. */
 .rr-ingest-jobs {
   max-height: 12rem;
   margin: 0.5rem 0 0;
@@ -84,6 +96,11 @@
   align-items: baseline;
   gap: 0.5rem;
   padding: 0.2rem 0;
+}
+
+/* Each waiting log's "Cancel" sits at the right of its row. */
+.rr-ingest-job .rr-ingest-job-cancel {
+  margin-left: auto;
 }
 
 .rr-ingest-job--running .rr-ingest-job-title {

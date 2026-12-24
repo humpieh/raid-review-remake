@@ -318,6 +318,42 @@ export class IngestPage implements OnInit {
     }
   }
 
+  /** The logs waiting in the queue, every guild's, as the panel lists them: what "Cancel all queued" takes out. */
+  protected readonly queuedCount = computed(
+    () => this.queue.jobs().filter((job) => job.status === 'queued').length,
+  );
+
+  /** One queued log taken back out (owner, 2026-12-24). The list is read again, so its stale "Queued" goes too. */
+  protected async cancel(job: ImportJob): Promise<void> {
+    try {
+      await this.api.cancelImports({ guild: job.guild, code: job.code });
+      await this.loadReports();
+      void this.queue.check();
+    } catch (error) {
+      this.error.set(toApiError(error));
+    }
+  }
+
+  /** Every queued log of every guild taken back out. The one being imported right now finishes. */
+  protected async cancelAll(): Promise<void> {
+    const count = this.queuedCount();
+    if (!count) {
+      return;
+    }
+    const question = `Take ${count} waiting log${count === 1 ? '' : 's'} out of the queue? `
+      + 'The one being imported right now finishes.';
+    if (!confirm(question)) {
+      return;
+    }
+    try {
+      await this.api.cancelImports();
+      await this.loadReports();
+      void this.queue.check();
+    } catch (error) {
+      this.error.set(toApiError(error));
+    }
+  }
+
   protected async toggleLive(): Promise<void> {
     try {
       this.live.set(await this.api.setLive<LiveStatus>(!this.live()?.enabled));

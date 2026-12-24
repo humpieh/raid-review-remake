@@ -146,30 +146,52 @@ def _report_info(guild_id=42):
             "guild": {"id": guild_id, "name": "Rival", "server": {"name": "Kazzak", "slug": "kazzak", "region": {"slug": "EU"}}}}
 
 
-def test_add_guild_from_a_log_imports_its_tier(client):
+def test_add_guild_from_a_log_imports_nothing(client):
     queue = MagicMock()
-    tier = [{"code": "OLD1" * 4, "title": "Night 1"}, {"code": "PAST" * 4, "title": "Night 2"}]
     with patch("app.services.guild_logs.report_guild", return_value=_report_info()), \
-         patch("app.services.guild_logs.tier_reports", return_value=tier) as listed, \
          patch("app.routers.guilds.import_queue", queue):
         resp = client.post("/guilds/add", json={"url": "https://www.warcraftlogs.com/reports/" + "PAST" * 4 + "#fight=3"})
     assert resp.status_code == 200, resp.text
     data = resp.json()
-    assert data["new"] and data["queued"] == 2 and data["label"] == "Rival"
+    assert data["new"] and data["queued"] == 0 and data["label"] == "Rival"
     g = guilds.get(data["guild"])
     assert (g.wcl_id, g.server, g.region, g.zone_id) == (42, "Kazzak", "eu", 46)
     assert guilds.current_id() == g.id and g.db_path.exists()
-    listed.assert_called_once_with(42, 46)
-    calls = [(c.args[0], c.kwargs["guild"], c.kwargs["quiet_empty"]) for c in queue.enqueue.call_args_list]
-    assert calls == [("OLD1" * 4, g.id, True), ("PAST" * 4, g.id, False)]   # the pasted log isn't quiet
+    queue.enqueue.assert_not_called()   # the officer picks the logs on the Ingest page (owner, 2026-12-24)
 
-    # The same guild again: switched to, not added twice.
+    # The same guild again: switched to, not added twice, and still nothing queued.
     guilds.select("main")
     with patch("app.services.guild_logs.report_guild", return_value=_report_info()), \
          patch("app.routers.guilds.import_queue", queue):
         data = client.post("/guilds/add", json={"url": "NEWW" * 4}).json()
-    assert not data["new"] and data["guild"] == g.id and guilds.current_id() == g.id
+    assert not data["new"] and data["guild"] == g.id and guilds.current_id() == g.id and data["queued"] == 0
     assert len(guilds.all_guilds()) == 2
+    queue.enqueue.assert_not_called()
+
+
+def test_add_guild_from_its_page_on_warcraft_logs(client):
+    """The address of a guild's page there (…/guild/id/<n>) adds the guild too, with no log at hand."""
+    page = {"id": 42, "name": "Rival", "server": {"name": "Kazzak", "slug": "kazzak", "region": {"slug": "EU"}}}
+    with patch("app.services.guild_logs.report_guild") as by_log, \
+         patch("app.services.guild_logs.guild_from_url", return_value={"guild": page}) as by_page, \
+         patch("app.routers.guilds.import_queue") as queue:
+        resp = client.post("/guilds/add", json={"url": "https://www.warcraftlogs.com/guild/id/584911"})
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["new"] and data["queued"] == 0 and data["label"] == "Rival"
+    g = guilds.get(data["guild"])
+    assert (g.wcl_id, g.server, g.region, g.zone_id) == (42, "Kazzak", "eu", None)
+    assert guilds.current_id() == g.id and g.db_path.exists()
+    by_log.assert_not_called()
+    by_page.assert_called_once()
+    queue.enqueue.assert_not_called()
+
+    # No guild with that id.
+    with patch("app.services.guild_logs.guild_from_url", return_value={"guild": None}):
+        resp = client.post("/guilds/add", json={"url": "https://www.warcraftlogs.com/guild/id/999999999"})
+    assert resp.status_code == 404 and "no guild" in resp.json()["detail"]
+    # A guild named in the address, not its id, is not understood: neither a log nor a guild page.
+    assert client.post("/guilds/add", json={"url": "https://www.warcraftlogs.com/guild/eu/kazzak/rival"}).status_code == 400
 
 
 def test_add_guild_refuses_a_personal_log(client):

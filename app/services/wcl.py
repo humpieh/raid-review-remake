@@ -527,6 +527,19 @@ query GetReportGuild($code: String!) {
 }
 """
 
+# A guild by its id on Warcraft Logs: the lookup behind adding a guild by the address of its page there.
+GET_GUILD_QUERY = """
+query GetGuild($id: Int!) {
+  guildData {
+    guild(id: $id) {
+      id
+      name
+      server { name slug region { slug } }
+    }
+  }
+}
+"""
+
 
 _HEADER_RE = re.compile(r"query\s+\w*\s*\((.*?)\)\s*\{", re.S)
 _REPORT_BODY_RE = re.compile(r"report\(code: \$code\)\s*\{(.*)\}\s*\}\s*\}\s*$", re.S)
@@ -698,6 +711,11 @@ class WCLClient:
     def fetch_report_guild(self, code: str) -> dict:
         """A report's title, raid (zone) and guild (None for a personal log)."""
         return self.query(GET_REPORT_GUILD_QUERY, {"code": code})["reportData"]["report"]
+
+    def fetch_guild(self, guild_id: int) -> Optional[dict]:
+        """A guild's id, name and server, by its id on Warcraft Logs (None if there is no such guild). Used when a
+        guild is added by the address of its page there (…/guild/id/<n>)."""
+        return self.query(GET_GUILD_QUERY, {"id": guild_id})["guildData"]["guild"]
 
     def fetch_all_deaths(self, code: str, fight_ids: List[int]) -> List[dict]:
         """WCL's own death events (dataType Deaths) — the authoritative "who died, when".

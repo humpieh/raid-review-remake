@@ -9,9 +9,14 @@
   @if (queuePanel()) {
     <div class="rr-card rr-ingest-queue">
       <div class="rr-ingest-queue-head">
-        <span class="rr-ingest-headline" aria-live="polite">{{ queueHeadline() }}</span>
-        @if (queue.total() > 0) {
-          <span class="rr-muted rr-small">{{ queue.settled() }} / {{ queue.total() }}</span>
+        <span class="rr-ingest-queue-lead">
+          <span class="rr-ingest-headline" aria-live="polite">{{ queueHeadline() }}</span>
+          @if (queue.total() > 0) {
+            <span class="rr-muted rr-small">{{ queue.settled() }} / {{ queue.total() }}</span>
+          }
+        </span>
+        @if (queuedCount() > 0) {
+          <button type="button" class="rr-btn rr-btn--ghost" (click)="cancelAll()">Cancel all queued ({{ queuedCount() }})</button>
         }
       </div>
       @if (queue.total() > 0) {
@@ -35,6 +40,9 @@
             <li class="rr-ingest-job" [class.rr-ingest-job--running]="job.status === 'running'">
               <span [class]="'rr-badge ' + jobClass(job)">{{ jobStatus(job) }}</span>
               <span class="rr-ingest-job-title">{{ jobTitle(job) }}</span>
+              @if (job.status === 'queued') {
+                <button type="button" class="rr-link-button rr-ingest-job-cancel" (click)="cancel(job)">Cancel</button>
+              }
               @if (job.status === 'failed' && job.message) {
                 <span class="rr-small rr-danger">{{ job.message }}</span>
               }

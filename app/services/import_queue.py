@@ -109,6 +109,17 @@ class ImportQueue:
             return any(j.status in ("queued", "running") for j in self._jobs.values()
                        if guild is None or j.guild == guild)
 
+    def cancel(self, guild: Optional[str] = None, code: Optional[str] = None) -> int:
+        """Take queued jobs out of the queue: the one log, or every queued one of the guild (owner,
+        2026-12-24: a way to interrupt a guild's imports). A log being imported right now is left to finish; a log
+        is imported in one go. Returns how many were taken out."""
+        with self._lock:
+            gone = [key for key, job in self._jobs.items() if job.status == "queued"
+                    and (guild is None or job.guild == guild) and (code is None or job.code == code)]
+            for key in gone:
+                del self._jobs[key]
+            return len(gone)
+
     def clear_finished(self) -> list[dict]:
         """Remove and return finished (done/failed) jobs."""
         with self._lock:
@@ -210,6 +221,21 @@ class HostedImportQueue:
             query = query.where(jobs.c.guild_id == guild)
         with store.session() as db:
             return bool(db.execute(query).scalar())
+
+    def cancel(self, guild: Optional[str] = None, code: Optional[str] = None) -> int:
+        """Take queued jobs out of the queue: the one log, or every queued one of the guild (owner,
+        2026-12-24: a way to interrupt a guild's imports). A log being imported right now is left to finish; its
+        job keeps its row, and what it writes is guarded as before. Returns how many were taken out."""
+        jobs = store.jobs_table
+        query = delete(jobs).where(jobs.c.status == "queued")
+        if guild is not None:
+            query = query.where(jobs.c.guild_id == guild)
+        if code is not None:
+            query = query.where(jobs.c.code == code)
+        with store.session() as db:
+            count = db.execute(query).rowcount
+            db.commit()
+        return count
 
     def clear_finished(self) -> list[dict]:
         """Remove and return finished (done/failed) jobs."""

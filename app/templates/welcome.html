@@ -50,10 +50,10 @@
       <p class="small mb-2" data-ui="welcome-sign-in">If your guild's logs are unlisted or private on Warcraft Logs,
         <a href="/auth/wcl/login">sign in with Warcraft Logs</a> first (you come back here), then add the guild.</p>
       {% endif %}
-      <label class="form-label small fw-semibold" for="welcomeUrl">Paste one of your guild's Warcraft Logs reports</label>
-      <input class="form-control" id="welcomeUrl" placeholder="https://www.warcraftlogs.com/reports/…" autocomplete="off" required>
-      <div class="small text-muted mt-2">The guild (name, server, region) comes from the log, and all its logs in that
-        log's raid are imported. You can add more guilds later from the guild menu in the sidebar.</div>
+      <label class="form-label small fw-semibold" for="welcomeUrl">Paste a link to one of your guild's Warcraft Logs reports, or the address of its page there</label>
+      <input class="form-control" id="welcomeUrl" placeholder="https://www.warcraftlogs.com/reports/… or …/guild/id/…" autocomplete="off" required>
+      <div class="small text-muted mt-2">The guild (name, server, region) comes from Warcraft Logs. Nothing is imported yet:
+        you pick your guild's logs on the Ingest page next. You can add more guilds later from the guild menu in the sidebar.</div>
       <div class="small text-danger mt-2" id="welcomeError"></div>
       <button type="submit" class="btn btn-primary mt-3" id="welcomeBtn">Add guild</button>
     </form>
@@ -86,7 +86,11 @@ document.getElementById('welcomeForm')?.addEventListener('submit', async (e) => 
   const resp = await fetch('/guilds/add', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url: document.getElementById('welcomeUrl').value }) });
   const data = await resp.json().catch(() => ({}));
-  if (resp.ok) { location.href = '{{ front_path() }}'; return; }
+  if (resp.ok) {   // a new guild has nothing imported yet: its logs are picked on the Ingest page of the app
+    const front = '{{ front_path() }}';
+    location.href = front.endsWith('/live/') ? front + '#/ingest' : front;
+    return;
+  }
   error.textContent = data.detail || `HTTP ${resp.status}`;
   btn.disabled = false; btn.textContent = 'Add guild';
 });

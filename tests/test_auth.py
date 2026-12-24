@@ -295,9 +295,10 @@ def test_the_angular_app_is_where_a_signed_in_officer_lands(hosted, monkeypatch)
     welcome pages stay server-rendered, as the way in."""
     from app.services import wcl_auth
     client, other = _client(), _client()
-    # Nothing tracked yet: the welcome page is the way in, and adding the first guild opens the app.
+    # Nothing tracked yet: the welcome page is the way in, and adding the first guild opens the app, on its Ingest
+    # page, where the guild's logs are picked (owner, 2026-12-24: nothing is imported by adding a guild).
     page = client.get("/welcome")
-    assert page.status_code == 200 and "location.href = '/live/'" in page.text
+    assert page.status_code == 200 and "const front = '/live/'" in page.text and "'#/ingest'" in page.text
     _track_a_guild(monkeypatch)
     _officer(hosted, "alice", is_admin=True)
 

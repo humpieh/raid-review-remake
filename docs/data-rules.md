@@ -142,7 +142,7 @@ at 2+ — never on one signal alone (owner: "playing bad isn't only dying"). Onl
 Rotation (M2): compare the same stretch of a phase (our median time in it), cooldowns over the whole pull, DoT uptime per
 boss (best one), own buffs only; DoT drops = down ≥ 3 s on a boss unit DoTed in the first 20 s (not adds), shown only where
 ≤ 25% of top kills and ≥ 30% more of their pulls are down, cooldown DoTs left out; always batch WCL fetches per log. Check new metrics against WCL's own tables on a pull or two.
-WCL points are the owner's budget (3,600/h): player ids from the log's player list (not playerDetails per pull), whole-raid
+WCL points are the owner's budget (1,000 an hour by Warcraft Logs' own counter, `rateLimitData`, read on 2026-12-24; it had been noted as 3,600): player ids from the log's player list (not playerDetails per pull), whole-raid
 tables (shared via the cache), latest 30 pulls only. Measure a new fetch's cost (rateLimitData before/after) before shipping it.
 
 **Boss order** — every page lists bosses in raid order: `BOSS_ORDER` / `boss_order_key` in `app/mechanics.py`

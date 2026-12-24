@@ -253,6 +253,14 @@ export class ApiService {
   }
 
   /**
+   * Take queued imports back out: the one log of its guild, every queued log of a guild, or (neither given) of
+   * every guild. A log being imported right now finishes.
+   */
+  cancelImports(target: { guild?: string; code?: string } = {}): Promise<{ cancelled: number; active: boolean; jobs: unknown[] }> {
+    return this.post('/wcl/import/cancel', target);
+  }
+
+  /**
    * The import queue as it stands: `{active, jobs, waitingForWcl}`. It is read again and again while the app is
    * open, so it is given up after 20 s rather than left to hang (ImportQueueService).
    */

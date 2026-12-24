@@ -153,6 +153,22 @@ def wcl_import(body: ImportRequest):
     return {"jobs": import_queue.jobs()}
 
 
+class CancelRequest(BaseModel):
+    code: str | None = None     # one log; left out: every queued log
+    guild: str | None = None    # whose: left out with a code, the one the app shows; left out without, every guild's
+
+
+@router.post("/wcl/import/cancel")
+def wcl_import_cancel(body: CancelRequest):
+    """Take queued imports back out (owner, 2026-12-24: a way to interrupt a guild's imports): the one log, or
+    every queued log of a guild, or of all of them. A log being imported right now finishes; a log is imported in
+    one go. Answers as the status does, so the page shows the queue as it stands."""
+    guild = body.guild or (guilds.current_id() if body.code is not None else None)
+    cancelled = import_queue.cancel(guild, body.code)
+    return {"cancelled": cancelled, "active": import_queue.active(), "jobs": import_queue.jobs(),
+            "waitingForWcl": _waiting_for_wcl()}
+
+
 class AutoImportRequest(BaseModel):
     enabled: bool
 

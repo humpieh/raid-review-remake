@@ -190,10 +190,10 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body">
-        <label class="form-label small fw-semibold" for="guildAddUrl">One of the guild's Warcraft Logs reports</label>
-        <input class="form-control" id="guildAddUrl" placeholder="https://www.warcraftlogs.com/reports/…" autocomplete="off" required>
-        <div class="small text-muted mt-2">The guild (name, server, region) comes from the log. It gets its own database,
-          and all its logs in that log's raid are imported. Logs with no Mythic pull are skipped.</div>
+        <label class="form-label small fw-semibold" for="guildAddUrl">A link to one of the guild's Warcraft Logs reports, or to the guild's page there</label>
+        <input class="form-control" id="guildAddUrl" placeholder="https://www.warcraftlogs.com/reports/… or …/guild/id/…" autocomplete="off" required>
+        <div class="small text-muted mt-2">The guild (name, server, region) comes from Warcraft Logs. It gets its own database;
+          nothing is imported until you pick its logs under Ingest.</div>
         <div class="small text-danger mt-2" id="guildAddError"></div>
       </div>
       <div class="modal-footer">

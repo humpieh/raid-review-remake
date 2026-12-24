@@ -43,12 +43,13 @@ export class GuildsPage implements OnInit {
       this.addUrl.set('');
       this.notice.set(
         answer.new
-          ? `Added ${answer.label}: ${answer.queued} log${answer.queued === 1 ? '' : 's'} queued.`
+          ? `Added ${answer.label}. Nothing is imported yet: pick its logs on the Ingest page.`
           : `${answer.label} is already tracked.`,
       );
       await this.context.load();
       await this.loadRenames();
-      void this.router.navigate(['/dashboard']);
+      // A new guild has nothing imported yet (owner, 2026-12-24): its logs are picked on the Ingest page.
+      void this.router.navigate(answer.new ? ['/ingest'] : ['/dashboard']);
     } catch (error) {
       this.error.set(toApiError(error).message);
     } finally {
