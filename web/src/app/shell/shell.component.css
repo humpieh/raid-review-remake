@@ -35,6 +35,11 @@
 }
 
 .rr-main {
+  /* Inside the page, cards and tables take the strong edge (3:1; owner, 2026-12-24: the right-hand option of
+   * scripts/dev/prototypes/contrast.html). The sidebar's own lines stay quiet, and so does a chart's grid
+   * (--rr-line). Fields everywhere have their own outline (--rr-input-border). */
+  --rr-border: var(--rr-edge);
+  --rr-table-border: var(--rr-edge);
   flex: 1;
   min-width: 0;
   min-height: 100vh;
@@ -119,7 +124,7 @@
   line-height: 1.5;
   color: var(--rr-ink-strong);
   background: var(--rr-card-bg);
-  border: 1px solid var(--rr-border);
+  border: 1px solid var(--rr-input-border);
   border-radius: 6px;
   text-overflow: ellipsis;
   cursor: pointer;
@@ -271,7 +276,7 @@
 .rr-nav-imports {
   margin: 2px 10px 6px;
   padding: 8px 10px;
-  border: 1px solid var(--rr-border);
+  border: 1px solid var(--rr-edge);
   border-radius: 8px;
   font-size: 0.78rem;
   line-height: 1.4;

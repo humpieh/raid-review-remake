@@ -38,7 +38,7 @@
 .rr-input:focus {
   border-color: var(--rr-accent);
   outline: 0;
-  box-shadow: 0 0 0 3px rgba(88, 101, 242, 0.2);
+  box-shadow: 0 0 0 2px var(--rr-input-bg), 0 0 0 4px var(--rr-accent);
 }
 
 /* One officer's actions: small buttons side by side, as on the old page. */

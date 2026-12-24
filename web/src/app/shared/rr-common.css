@@ -148,7 +148,9 @@
 .rr-select:focus {
   border-color: var(--rr-accent);
   outline: 0;
-  box-shadow: 0 0 0 3px rgba(88, 101, 242, 0.2);
+  /* A clear ring rather than a glow: WCAG asks 3:1 of a focus indicator. A gap in the field's own colour, then
+   * two pixels of the accent (scripts/dev/prototypes/contrast.html, owner 2026-12-24). */
+  box-shadow: 0 0 0 2px var(--rr-input-bg), 0 0 0 4px var(--rr-accent);
 }
 
 @media (max-width: 600px) {

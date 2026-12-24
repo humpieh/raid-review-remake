@@ -34,6 +34,8 @@
   --rr-danger-ink: #a3262c;
   --rr-switch-off: #dcd4bf;     /* the theme switch while off (light mode) */
   --rr-switch-edge: #857c66;    /* its outline: 3:1 on the sidebar, so the control can be seen */
+  --rr-edge: #7d735c;           /* cards, tables, menus and modals: 3:1 against the page (owner, 2026-12-24) */
+  --rr-input-edge: #8a7f66;     /* the outlines of fields: 3:1 against the field and the card (WCAG 1.4.11) */
   --rr-radius: 10px;
   --rr-sidebar-width: 236px;
 
@@ -41,7 +43,7 @@
   --bs-body-color: var(--rr-text);
   --bs-secondary-color: var(--rr-muted);
   --bs-emphasis-color: var(--rr-text-strong);
-  --bs-border-color: var(--rr-border);
+  --bs-border-color: var(--rr-input-edge);
   --bs-tertiary-bg: var(--rr-surface-2);
   --bs-secondary-bg: var(--rr-surface-2);
   --bs-primary: var(--rr-accent);
@@ -85,11 +87,13 @@
   --rr-danger-ink: #ffb3b5;
   --rr-switch-off: rgba(255, 255, 255, 0.14);   /* the theme switch while off (light mode) */
   --rr-switch-edge: #8a8477;                    /* its outline: 3:1 on the sidebar, so the control can be seen */
+  --rr-edge: #757066;                           /* cards, tables, menus and modals: 3:1 against the page */
+  --rr-input-edge: #7c7568;                     /* the outlines of fields: 3:1 against the field and the card */
 
   --bs-body-color: var(--rr-text);
   --bs-secondary-color: var(--rr-muted);
   --bs-emphasis-color: var(--rr-text-strong);
-  --bs-border-color: var(--rr-border);
+  --bs-border-color: var(--rr-input-edge);
   --bs-tertiary-bg: var(--rr-surface-2);
   --bs-secondary-bg: var(--rr-surface-2);
   --bs-primary-rgb: 124, 134, 255;
@@ -181,7 +185,7 @@ body {
 .rr-difficulty-count { font-size: .72rem; }   /* in the text colour of its button, undimmed */
 .rr-guild-toggle {
   display: flex; align-items: center; gap: 6px; width: 100%;
-  padding: 7px 10px; border-radius: 6px; border: 1px solid var(--rr-border);
+  padding: 7px 10px; border-radius: 6px; border: 1px solid var(--rr-input-edge);
   background: var(--rr-surface); color: var(--rr-text-strong); font-weight: 600; font-size: 0.9rem; text-align: left;
 }
 .rr-guild-toggle:hover { background: var(--rr-hover); }
@@ -280,13 +284,13 @@ body {
 /* ---------- Form controls ---------- */
 .form-select, .form-control {
   background-color: var(--rr-bg);
-  border: 1px solid var(--rr-border);
+  border: 1px solid var(--rr-input-edge);
   color: var(--rr-text);
   border-radius: 6px;
 }
 .form-select:focus, .form-control:focus {
   border-color: var(--rr-accent);
-  box-shadow: 0 0 0 3px rgba(88, 101, 242, 0.2);
+  box-shadow: 0 0 0 2px var(--rr-bg), 0 0 0 4px var(--rr-accent);
   background-color: var(--rr-bg-strong);
   color: var(--rr-text);
 }
@@ -315,12 +319,12 @@ body {
 /* ---------- Cards & tables ---------- */
 .card, .table-responsive, .rr-card {
   background: var(--rr-surface);
-  border: 1px solid var(--rr-border);
+  border: 1px solid var(--rr-edge);
   border-radius: var(--rr-radius);
   box-shadow: 0 1px 2px rgba(77, 64, 0, 0.06);
 }
 .card-header {
-  background: transparent; border-bottom: 1px solid var(--rr-border);
+  background: transparent; border-bottom: 1px solid var(--rr-edge);
   font-weight: 600; color: var(--rr-text-strong);
 }
 .table-responsive { margin-bottom: 10px; }
@@ -329,7 +333,7 @@ body {
 .table {
   --bs-table-bg: transparent;
   --bs-table-color: var(--rr-text);
-  --bs-table-border-color: var(--rr-border);
+  --bs-table-border-color: var(--rr-edge);
   --bs-table-hover-bg: var(--rr-hover);
   --bs-table-hover-color: var(--rr-text-strong);
 }
@@ -339,7 +343,7 @@ body {
 .table-dark, .table-secondary {
   --bs-table-bg: var(--rr-surface-2);
   --bs-table-color: var(--rr-muted);
-  --bs-table-border-color: var(--rr-border);
+  --bs-table-border-color: var(--rr-edge);
 }
 .table thead th {
   font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
@@ -362,14 +366,14 @@ th.sortable:hover { color: var(--rr-text); }
 .badge.bg-primary { background: rgba(88, 101, 242, 0.15) !important; color: var(--rr-link) !important; }
 
 /* ---------- Alerts ---------- */
-.alert { border-radius: var(--rr-radius); border: 1px solid var(--rr-border); }
+.alert { border-radius: var(--rr-radius); border: 1px solid var(--rr-edge); }
 .alert-success { background: rgba(31, 138, 76, 0.12); color: #145c33; border-color: rgba(31, 138, 76, 0.3); }
 .alert-danger { background: rgba(209, 56, 61, 0.1); color: #8f2226; border-color: rgba(209, 56, 61, 0.3); }
 .alert-warning { background: rgba(214, 150, 0, 0.14); color: #6e4a00; border-color: rgba(214, 150, 0, 0.35); }
 .alert-info { background: rgba(88, 101, 242, 0.1); color: #2f3aa8; border-color: rgba(88, 101, 242, 0.3); }
 
 /* ---------- Tabs: underline style ---------- */
-.nav-tabs { border-bottom: 1px solid var(--rr-border); gap: 6px; }
+.nav-tabs { border-bottom: 1px solid var(--rr-edge); gap: 6px; }
 .nav-tabs .nav-link {
   border: 0; border-bottom: 2px solid transparent; border-radius: 0;
   color: var(--rr-muted); font-weight: 600; padding: 8px 4px; margin-right: 14px; background: none;
@@ -379,15 +383,15 @@ th.sortable:hover { color: var(--rr-text); }
 
 /* ---------- Dropdowns & modals ---------- */
 .dropdown-menu {
-  --bs-dropdown-bg: var(--rr-bg-strong); --bs-dropdown-border-color: var(--rr-border);
+  --bs-dropdown-bg: var(--rr-bg-strong); --bs-dropdown-border-color: var(--rr-edge);
   --bs-dropdown-link-hover-bg: var(--rr-hover); --bs-dropdown-color: var(--rr-text);
   --bs-dropdown-link-color: var(--rr-text);
   --bs-dropdown-link-active-bg: var(--rr-accent); --bs-dropdown-link-active-color: #fff;
   border-radius: var(--rr-radius); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
 }
-.dropdown-menu .list-group-item { background: transparent; border-color: var(--rr-border); color: var(--rr-text); }
+.dropdown-menu .list-group-item { background: transparent; border-color: var(--rr-edge); color: var(--rr-text); }
 .dropdown-menu .list-group-item-action:hover { background: var(--rr-hover); }
-.modal-content { background: var(--rr-bg-strong); color: var(--rr-text); border: 1px solid var(--rr-border); border-radius: 12px; }
+.modal-content { background: var(--rr-bg-strong); color: var(--rr-text); border: 1px solid var(--rr-edge); border-radius: 12px; }
 .modal-header, .modal-footer { border-color: var(--rr-border); }
 
 /* ---------- Collapsible boss cards (Mechanics page) ---------- */
@@ -467,7 +471,7 @@ a:hover { color: var(--rr-link-hover); }
 /* Stat tiles. */
 .rr-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
 .rr-stat {
-  background: var(--rr-surface); border: 1px solid var(--rr-border); border-radius: var(--rr-radius);
+  background: var(--rr-surface); border: 1px solid var(--rr-edge); border-radius: var(--rr-radius);
   padding: 12px 16px; box-shadow: 0 1px 2px rgba(77, 64, 0, 0.06); position: relative; overflow: hidden;
 }
 .rr-stat::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--rr-accent); opacity: 0.55; }
@@ -480,7 +484,7 @@ a:hover { color: var(--rr-link-hover); }
 
 /* Raider header card. */
 .rr-hero { display: flex; align-items: center; gap: 18px; padding: 18px 20px; margin-bottom: 18px;
-  background: var(--rr-surface); border: 1px solid var(--rr-border); border-radius: 14px;
+  background: var(--rr-surface); border: 1px solid var(--rr-edge); border-radius: 14px;
   box-shadow: 0 1px 2px rgba(77, 64, 0, 0.06); position: relative; overflow: hidden; }
 .rr-hero-accent { position: absolute; inset: 0 auto 0 0; width: 5px; }
 .rr-hero-accent::before { content: ""; position: absolute; inset: 0; background: currentColor; }
@@ -507,17 +511,21 @@ a { text-decoration: none; }
 .rr-section-title { font-size: 1.05rem; font-weight: 700; color: var(--rr-text-strong); margin: 0 0 10px; }
 .rr-hint { color: var(--rr-muted); font-size: 0.8rem; }
 .rr-empty {
-  background: var(--rr-surface); border: 1px dashed var(--rr-border); border-radius: var(--rr-radius);
+  background: var(--rr-surface); border: 1px dashed var(--rr-edge); border-radius: var(--rr-radius);
   padding: 22px; color: var(--rr-muted); text-align: center;
 }
 .rr-chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
   background: rgba(77, 64, 0, 0.08); color: var(--rr-text); font-size: 0.78rem; font-weight: 600;
 }
-/* Parses (raider page): Warcraft Logs' colour bands, darkened to read on the khaki surfaces
-   (same shades as the recruitment app). */
-.pc-gold { color: #7d5f0e; } .pc-pink { color: #a32f68; } .pc-orange { color: #9e4d00; }
-.pc-purple { color: #8a2be2; } .pc-blue { color: #0060d0; } .pc-green { color: #167016; } .pc-grey { color: #655e51; }
+/* Parses (raider page): Warcraft Logs' own colour bands, exactly, in both themes, by the owner's choice
+   (24 December 2026), so a band does not reach 4.5:1 on the light page. Kept for reference, in case they are
+   wanted again: darkened to read on khaki, gold #a8801a, pink #c2407f, orange #d96a00, purple #8a2be2,
+   blue #0060d0, green #1a8a1a, grey #8a8170; darkened to 4.5:1 on the light page, gold #7d5f0e, pink #a32f68,
+   orange #9e4d00, purple #8a2be2, blue #0060d0, green #167016, grey #655e51. web/src/styles.css holds the same
+   values for the Angular app. */
+.pc-gold { color: #e2bf55; } .pc-pink { color: #f08cbc; } .pc-orange { color: #f59a4a; }
+.pc-purple { color: #c48cff; } .pc-blue { color: #6db4ff; } .pc-green { color: #78d478; } .pc-grey { color: #b8b1a0; }
 .rr-parses .rr-parse { font-weight: 700; }
 .rr-parse-chip {
   display: inline-block; min-width: 2.3em; margin: 1px 3px 1px 0; padding: 0 5px; border: 1px solid currentColor;
@@ -525,7 +533,7 @@ a { text-decoration: none; }
   text-decoration: none;
 }
 .rr-parse-chip:hover { background: rgba(77, 64, 0, 0.08); }
-.rr-parses tfoot td { border-top: 2px solid var(--rr-border); font-weight: 600; }
+.rr-parses tfoot td { border-top: 2px solid var(--rr-edge); font-weight: 600; }
 .mech-chip { cursor: pointer; }
 .mech-chip:hover { background: rgba(77, 64, 0, 0.14); }
 .mech-chip.active { background: var(--rr-accent); color: #fff; }
@@ -593,10 +601,6 @@ a[class*="cls-"]:hover { text-decoration: underline; }
 [data-bs-theme="dark"] .rr-brand img { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
 /* The one class colour the dark theme changes: Priest, white in the game, as its near-white. */
 [data-bs-theme="dark"] .cls-priest { color: #f0f0f0 !important; }
-[data-bs-theme="dark"] .pc-gold { color: #e2bf55; } [data-bs-theme="dark"] .pc-pink { color: #f08cbc; }
-[data-bs-theme="dark"] .pc-orange { color: #f59a4a; } [data-bs-theme="dark"] .pc-purple { color: #c48cff; }
-[data-bs-theme="dark"] .pc-blue { color: #6db4ff; } [data-bs-theme="dark"] .pc-green { color: #78d478; }
-[data-bs-theme="dark"] .pc-grey { color: #b8b1a0; }
 
 /* ---------- Phones and narrow tablets: the sidebar becomes a drawer ---------- */
 @media (max-width: 900px) {
@@ -607,7 +611,7 @@ a[class*="cls-"]:hover { text-decoration: underline; }
   }
   .rr-menu-btn {
     display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px;
-    border-radius: 8px; border: 1px solid var(--rr-border); background: var(--rr-surface);
+    border-radius: 8px; border: 1px solid var(--rr-input-edge); background: var(--rr-surface);
     color: var(--rr-text); padding: 7px; cursor: pointer; flex-shrink: 0;
   }
   .rr-menu-btn svg { width: 22px; height: 22px; }
@@ -626,7 +630,7 @@ a[class*="cls-"]:hover { text-decoration: underline; }
   body.rr-sidebar-open .rr-sidebar { transform: translateX(0); }
   .rr-sidebar-close {
     display: inline-flex; align-items: center; justify-content: center; position: absolute; top: 10px; right: 10px;
-    width: 32px; height: 32px; border: 1px solid var(--rr-border); background: var(--rr-surface);
+    width: 32px; height: 32px; border: 1px solid var(--rr-input-edge); background: var(--rr-surface);
     color: var(--rr-text); border-radius: 8px; font-size: 1.25rem; line-height: 1; cursor: pointer; z-index: 1;
   }
   .rr-brand { padding-right: 36px; }

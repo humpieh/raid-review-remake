@@ -79,7 +79,7 @@
 .rr-chart-grid,
 .rr-chart-night,
 .rr-chart-band-line {
-  stroke: var(--rr-border);
+  stroke: var(--rr-line);
   stroke-width: 1;
 }
 

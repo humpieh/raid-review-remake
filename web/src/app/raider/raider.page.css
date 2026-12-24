@@ -168,8 +168,8 @@
   text-decoration: none;
 }
 
-/* Warcraft Logs' colour bands: darkened to read on khaki in the light theme (theme.css: .pc-*), and its bright
- * shades in the dark one (the --rr-parse-* variables in styles.css). */
+/* Warcraft Logs' own colour bands, exactly, in both themes (theme.css: .pc-*; the --rr-parse-* variables in
+ * styles.css, which also keep the darkened sets for reference). */
 .rr-parse--gold { color: var(--rr-parse-gold); }
 .rr-parse--pink { color: var(--rr-parse-pink); }
 .rr-parse--orange { color: var(--rr-parse-orange); }

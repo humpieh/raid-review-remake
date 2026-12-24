@@ -20,7 +20,9 @@
   --rr-mobilebar-bg: rgba(255, 246, 232, 0.92);
   --rr-border: rgba(77, 64, 0, 0.13);
   --rr-input-bg: #fff4e6;                              /* inputs, dropdowns */
-  --rr-input-border: rgba(77, 64, 0, 0.13);
+  --rr-input-border: #8a7f66;                          /* a field's outline: 3:1 against the field and the card (WCAG 1.4.11) */
+  --rr-edge: #7d735c;                                  /* cards, tables, menus: 3:1 against the page; the shell switches --rr-border to it inside the page (owner, 2026-12-24) */
+  --rr-line: rgba(77, 64, 0, 0.13);                    /* lines that stay quiet inside the page: a chart's grid */
   --rr-card-bg: rgba(255, 250, 242, 0.72);             /* cards, tables */
   --rr-hover: rgba(77, 64, 0, 0.05);
   --rr-active: rgba(77, 64, 0, 0.1);
@@ -54,13 +56,18 @@
   --rr-role-healer-bg: rgba(31, 122, 69, 0.13);
   --rr-role-dps: #a8402f;
   --rr-role-dps-bg: rgba(168, 64, 47, 0.12);
-  --rr-parse-gold: #7d5f0e;                           /* parse chips (theme.css: .pc-*), darkened for khaki */
-  --rr-parse-pink: #a32f68;
-  --rr-parse-orange: #9e4d00;
-  --rr-parse-purple: #8a2be2;
-  --rr-parse-blue: #0060d0;
-  --rr-parse-green: #167016;
-  --rr-parse-grey: #655e51;
+  /* Parse chips (theme.css: .pc-*): Warcraft Logs' own colours, exactly, in both themes, by the owner's choice
+   * (24 December 2026), so a chip does not reach 4.5:1 on the light page. Kept for reference, in case they are
+   * wanted again: darkened for khaki, gold #a8801a, pink #c2407f, orange #d96a00, purple #8a2be2, blue #0060d0,
+   * green #1a8a1a, grey #8a8170; darkened to 4.5:1 on the light page, gold #7d5f0e, pink #a32f68, orange #9e4d00,
+   * purple #8a2be2, blue #0060d0, green #167016, grey #655e51. */
+  --rr-parse-gold: #e2bf55;
+  --rr-parse-pink: #f08cbc;
+  --rr-parse-orange: #f59a4a;
+  --rr-parse-purple: #c48cff;
+  --rr-parse-blue: #6db4ff;
+  --rr-parse-green: #78d478;
+  --rr-parse-grey: #b8b1a0;
   --rr-card-shadow: 0 1px 2px rgba(77, 64, 0, 0.06);
   --rr-switch-off: #dcd4bf;                           /* the theme switch while off (light mode) */
   --rr-switch-edge: #857c66;                          /* its outline: 3:1 on the sidebar, so the control can be seen */
@@ -77,7 +84,9 @@
   --rr-mobilebar-bg: rgba(26, 23, 19, 0.94);
   --rr-border: rgba(255, 255, 255, 0.13);
   --rr-input-bg: #2b2721;
-  --rr-input-border: rgba(255, 255, 255, 0.13);
+  --rr-input-border: #7c7568;                          /* a field's outline: 3:1 against the field and the card */
+  --rr-edge: #757066;                                  /* cards, tables, menus: 3:1 against the page */
+  --rr-line: rgba(255, 255, 255, 0.13);                /* lines that stay quiet inside the page: a chart's grid */
   --rr-card-bg: rgba(43, 39, 32, 0.82);
   --rr-hover: rgba(255, 255, 255, 0.07);
   --rr-active: rgba(255, 255, 255, 0.11);
@@ -113,13 +122,6 @@
   --rr-role-dps-bg: rgba(230, 120, 95, 0.15);
   --rr-switch-off: rgba(255, 255, 255, 0.14);          /* the theme switch while off (light mode) */
   --rr-switch-edge: #8a8477;                          /* its outline: 3:1 on the sidebar, so the control can be seen */
-  --rr-parse-gold: #e2bf55;                           /* Warcraft Logs' bright shades */
-  --rr-parse-pink: #f08cbc;
-  --rr-parse-orange: #f59a4a;
-  --rr-parse-purple: #c48cff;
-  --rr-parse-blue: #6db4ff;
-  --rr-parse-green: #78d478;
-  --rr-parse-grey: #b8b1a0;
   --rr-card-shadow: none;
   color-scheme: dark;
 }
