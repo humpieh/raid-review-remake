@@ -114,7 +114,8 @@ function filtersOf(root: ParentNode): string[] {
   const picked = Array.from(root.querySelectorAll<HTMLElement>('.rr-filter')).map((filter) => {
     const select = filter.querySelector('select');
     const option = select ? (select.selectedOptions[0] ?? select.querySelector('option[selected]') ?? select.options[0]) : null;
-    return option ? `${textOf(filter.querySelector('.rr-filter-label'))}: ${textOf(option)}` : '';
+    // The star marks the current tier on the page; in a copy the tier's name is enough.
+    return option ? `${textOf(filter.querySelector('.rr-filter-label'))}: ${textOf(option).replace(/\s*★/g, '')}` : '';
   });
   const view = Array.from(root.querySelectorAll('.rr-filter-button--on')).map((button) => textOf(button));
   return [...picked, ...view].filter((line): line is string => Boolean(line));
@@ -140,30 +141,32 @@ function alignOf(cell: Element): Align {
   return cell.classList.contains('text-center') ? 'center' : 'left';
 }
 
-/** The title above the table in each box around it, from the nearest box out: its block's ("Per raid night"),
- * then its card's ("Ula'tek"). Nothing when the table is the page's own. */
+/** Where the table stands: the card it is in (the nearest box around it that names itself with an h2, "Ula'tek")
+ * and the block it is in (the last heading above it whose box holds the table too, "Per raid night"). Nothing
+ * when the table is the page's own. */
 function headingOf(table: HTMLTableElement, root: ParentNode): string {
   if (table.closest('.rr-hidden')) {
     return 'Hidden raiders';
   }
-  const parts: string[] = [];
-  let inner: Element | null = null; // the box a level down: its headings were looked at already
+  let card: ParentNode = root;
+  let cardTitle = '';
   for (let scope = table.parentElement; scope && scope !== root; scope = scope.parentElement) {
-    const own = inner;
-    const above = Array.from(scope.querySelectorAll(HEADINGS)).filter(
-      (heading) =>
-        !(own && own.contains(heading)) &&
-        !table.contains(heading) &&
-        // eslint-disable-next-line no-bitwise -- a flag of compareDocumentPosition
-        Boolean(heading.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING),
-    );
-    const text = textOf(above[above.length - 1] ?? null);
-    if (text && !parts.includes(text)) {
-      parts.push(text);
+    const title = scope.querySelector('h2');
+    if (title && !table.contains(title)) {
+      card = scope;
+      cardTitle = textOf(title);
+      break;
     }
-    inner = scope;
   }
-  return parts.reverse().join(' — ');
+  const above = Array.from(card.querySelectorAll(HEADINGS)).filter(
+    (heading) =>
+      !table.contains(heading) &&
+      // eslint-disable-next-line no-bitwise -- a flag of compareDocumentPosition
+      Boolean(heading.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING),
+  );
+  const nearest = above[above.length - 1];
+  const blockTitle = nearest?.parentElement?.contains(table) ? textOf(nearest) : '';
+  return [cardTitle, blockTitle].filter(Boolean).join(' — ');
 }
 
 /** The first line: the site, the guild, the difficulty said by name, and the page. */
@@ -230,7 +233,10 @@ export function aligned(table: PageTable): string {
   }
   const widths = table.columns.map((column, index) => Math.max(column.length, ...table.rows.map((row) => (row[index] ?? '').length)));
   const line = (cells: string[]): string =>
-    widths.map((width, index) => place(cells[index] ?? '', width, table.aligns[index] ?? 'left')).join('  ');
+    widths
+      .map((width, index) => place(cells[index] ?? '', width, table.aligns[index] ?? 'left'))
+      .join('  ')
+      .replace(/\s+$/, '');
   const bar = '-'.repeat(widths.reduce((sum, width) => sum + width, 0) + 2 * (widths.length - 1));
   return [line(table.columns), bar, ...table.rows.map(line)].join('\n');
 }

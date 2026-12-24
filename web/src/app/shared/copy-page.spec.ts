@@ -9,6 +9,8 @@ const DASHBOARD = `
   <header class="rr-page-header">
     <div><h1 class="rr-page-title">Dashboard</h1><p class="rr-page-subtitle">Deaths, defensives</p></div>
     <div class="rr-filters">
+      <label class="rr-filter"><span class="rr-filter-label">Tier</span>
+        <select class="rr-select"><option value="1" selected>This Raid ★</option></select></label>
       <label class="rr-filter"><span class="rr-filter-label">Raid night</span>
         <select class="rr-select"><option value="">All raid nights</option><option value="n1" selected>Sun 20 Dec 2026</option></select></label>
       <label class="rr-filter"><span class="rr-filter-label">Boss</span>
@@ -41,11 +43,19 @@ const BOSS_PAGE = `
 <section class="rr-bosses">
   <h1 class="rr-page-title">Bosses</h1>
   <section class="rr-mech-boss"><button type="button" class="rr-mech-head"><h2>Ula'tek</h2></button>
-    <div class="rr-mech-body"><div class="rr-grid"><div class="rr-block"><h3 class="rr-subtitle">Per raid night</h3>
-      <div class="rr-table-wrap"><table class="rr-table">
-        <thead><tr><th>Night</th><th class="text-center">Pulls</th></tr></thead>
-        <tbody><tr><td>Sun 20 Dec</td><td class="text-center">12</td></tr></tbody></table></div>
-    </div></div></div></section>
+    <div class="rr-mech-body"><div class="rr-grid">
+      <div class="rr-block"><h3 class="rr-subtitle">Per raid night</h3>
+        <div class="rr-table-wrap"><table class="rr-table">
+          <thead><tr><th>Night</th><th class="text-center">Pulls</th></tr></thead>
+          <tbody><tr><td>Sun 20 Dec</td><td class="text-center">12</td></tr></tbody></table></div>
+      </div>
+      <div class="rr-block"><h3 class="rr-subtitle">Phases</h3>
+        <div class="rr-table-wrap"><table class="rr-table">
+          <thead><tr><th>Phase</th></tr></thead>
+          <tbody><tr><td>P1</td></tr></tbody></table></div>
+      </div>
+    </div></div></div>
+  </section>
 </section>`;
 
 const CONTEXT = { guild: 'Skitsamma', difficulty: 'Mythic', when: '25 Dec 2026, 00:45' };
@@ -62,7 +72,7 @@ describe('copy page', () => {
     const page = pageOf(DASHBOARD);
     expect(page.title).toBe('Dashboard');
     expect(page.stats).toEqual(['Pulls: 940', 'Deaths per pull: 0.07 — raid average, wipes only']);
-    expect(page.filters).toEqual(['Raid night: Sun 20 Dec 2026', 'Boss: All bosses', 'Wipe at: 2 deaths']);
+    expect(page.filters).toEqual(['Tier: This Raid', 'Raid night: Sun 20 Dec 2026', 'Boss: All bosses', 'Wipe at: 2 deaths']);
     expect(page.tables).toHaveLength(1);
     expect(page.tables[0].heading).toBe('');
     expect(page.tables[0].columns).toEqual(['Name', 'Role', 'Def. CDs']);
@@ -73,15 +83,15 @@ describe('copy page', () => {
     ]);
   });
 
-  it('names a table by the title above it and the card it is in', () => {
-    expect(pageOf(BOSS_PAGE).tables[0].heading).toBe("Ula'tek — Per raid night");
+  it('names each table by the card it is in and the block it is in, and by nothing beside it', () => {
+    expect(pageOf(BOSS_PAGE).tables.map((table) => table.heading)).toEqual(["Ula'tek — Per raid night", "Ula'tek — Phases"]);
   });
 
   it('gives text for a channel: a heading line, the filters, then every table in a code block', () => {
     const text = toDiscord(pageOf(DASHBOARD), CONTEXT);
     const lines = text.split('\n');
     expect(lines[0]).toBe('Raid Review · Skitsamma · Mythic · Dashboard');
-    expect(lines[1]).toBe('Raid night: Sun 20 Dec 2026 · Boss: All bosses · Wipe at: 2 deaths · 25 Dec 2026, 00:45');
+    expect(lines[1]).toBe('Tier: This Raid · Raid night: Sun 20 Dec 2026 · Boss: All bosses · Wipe at: 2 deaths · 25 Dec 2026, 00:45');
     expect(lines[2]).toBe('Pulls: 940 · Deaths per pull: 0.07 — raid average, wipes only');
     expect(lines.slice(3)).toEqual([
       '',
@@ -97,7 +107,7 @@ describe('copy page', () => {
   it('gives Markdown with the columns aligned as the page has them', () => {
     const text = toMarkdown(pageOf(DASHBOARD), CONTEXT);
     expect(text).toContain('# Raid Review · Skitsamma · Mythic · Dashboard');
-    expect(text).toContain('_Raid night: Sun 20 Dec 2026 · Boss: All bosses · Wipe at: 2 deaths · 25 Dec 2026, 00:45_');
+    expect(text).toContain('_Tier: This Raid · Raid night: Sun 20 Dec 2026 · Boss: All bosses · Wipe at: 2 deaths · 25 Dec 2026, 00:45_');
     expect(text).toContain('| Name | Role | Def. CDs |');
     expect(text).toContain('| --- | :---: | ---: |');
     expect(text).toContain('| Anna | Tank | 2,935 · 3.7 / pull |');
@@ -183,6 +193,23 @@ describe('copy page', () => {
       fixture.detectChanges();
       expect(copied).toHaveLength(0);
       expect(compiled.querySelector('.rr-copypage-status')!.textContent).toBe('Nothing to copy on this page.');
+    });
+
+    it('says when a copy for Discord runs past what Discord takes in one message', async () => {
+      const rows = `<tr><td>Raider</td><td>${'x'.repeat(60)}</td></tr>`.repeat(40);
+      document.body.innerHTML =
+        `<div class="rr-content"><h1 class="rr-page-title">Mechanics</h1>`
+        + `<table class="rr-table"><thead><tr><th>Name</th><th>Hits</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      const fixture = TestBed.createComponent(CopyPageComponent);
+      fixture.detectChanges();
+      const compiled = fixture.nativeElement as HTMLElement;
+      button(compiled, 'Copy page').click();
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      expect(copied[0].length).toBeGreaterThan(2000);
+      expect(compiled.querySelector('.rr-copypage-status')!.textContent).toMatch(
+        /^Copied for Discord: 1 table, [\d,]+ characters, more than Discord takes in one message \(2,000\)\.$/,
+      );
     });
 
     it('falls back to the older way of copying when the clipboard is refused', async () => {

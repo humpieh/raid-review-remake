@@ -54,11 +54,10 @@ export class CopyPageComponent {
     try {
       await copyText(text, this.document);
       const tables = page.tables.length;
-      this.say(
-        `Copied ${format === 'discord' ? 'for Discord' : 'as Markdown'}: `
-          + (tables ? `${tables} table${tables === 1 ? '' : 's'}` : 'the figures above the table')
-          + `, ${text.length.toLocaleString('en-GB')} characters.`,
-      );
+      const what = tables ? `${tables} table${tables === 1 ? '' : 's'}` : 'the figures above the table';
+      // Discord takes 2,000 characters a message: say so when a copy for it runs past that.
+      const long = format === 'discord' && text.length > 2000 ? ', more than Discord takes in one message (2,000)' : '';
+      this.say(`Copied ${format === 'discord' ? 'for Discord' : 'as Markdown'}: ${what}, ${text.length.toLocaleString('en-GB')} characters${long}.`);
     } catch {
       this.say('The browser refused to copy. Select the table and copy it by hand.');
     }
