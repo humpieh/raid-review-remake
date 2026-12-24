@@ -14,7 +14,7 @@
   padding: 0.35rem 0.7rem;
   font: inherit;
   font-weight: 600;
-  color: var(--rr-accent);
+  color: var(--rr-link);
   background: var(--rr-input-bg);
   border: 1px solid var(--rr-accent-strong);
   border-radius: 0.4rem;
@@ -27,7 +27,7 @@
 
 .rr-filter-button--on {
   color: #fff;
-  background: var(--rr-accent);
+  background: var(--rr-accent-fill);
 }
 
 .rr-nowrap {

@@ -52,8 +52,8 @@
 
 .rr-btn {
   appearance: none;
-  border: 1px solid var(--rr-accent-strong);
-  background: var(--rr-accent);
+  border: 1px solid var(--rr-accent-fill);
+  background: var(--rr-accent-fill);
   color: #fff;
   font: inherit;
   font-weight: 600;
@@ -63,7 +63,7 @@
 }
 
 .rr-btn:hover:not(:disabled) {
-  background: var(--rr-accent-hover);
+  background: var(--rr-accent-fill-hover);
 }
 
 .rr-btn:disabled {
@@ -101,11 +101,11 @@
 }
 
 a {
-  color: var(--rr-accent);
+  color: var(--rr-link);
 }
 
 a:hover {
-  color: var(--rr-accent-hover);
+  color: var(--rr-link-hover);
 }
 
 code {

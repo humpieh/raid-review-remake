@@ -54,7 +54,7 @@
 
 .rr-mech-chip--active {
   color: #fff;
-  background: var(--rr-accent);
+  background: var(--rr-accent-fill);
 }
 
 .rr-caret {

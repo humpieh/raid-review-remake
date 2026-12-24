@@ -178,13 +178,13 @@
 .rr-difficulty-btn--on,
 .rr-difficulty-btn--on:hover {
   color: #fff;
-  background: var(--rr-accent);
-  border-color: var(--rr-accent);
+  background: var(--rr-accent-fill);
+  border-color: var(--rr-accent-fill);
 }
 
+/* The pull count takes the button's own text colour, undimmed, so that it keeps the button's contrast. */
 .rr-difficulty-count {
   font-size: 0.72rem;
-  opacity: 0.7;
 }
 
 /* ---------- Page links ---------- */
@@ -321,7 +321,7 @@
 }
 
 .rr-officer-signout:hover {
-  color: var(--rr-danger);
+  color: var(--rr-danger-ink);
   text-decoration: underline;
 }
 

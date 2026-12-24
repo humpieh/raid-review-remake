@@ -38,11 +38,11 @@
 }
 
 .rr-stat--good .rr-stat-value {
-  color: var(--rr-success, #1f8a4c);
+  color: var(--rr-success-ink);
 }
 
 .rr-stat--bad .rr-stat-value {
-  color: var(--rr-danger, #d1383d);
+  color: var(--rr-danger-ink);
 }
 
 .rr-sort {
@@ -59,15 +59,10 @@
 .rr-sort span {
   display: inline-block;
   min-width: 1em;
-  opacity: 0.6;
 }
 
 .rr-hidden {
   margin-top: 1rem;
-}
-
-.rr-table--muted {
-  opacity: 0.8;
 }
 
 @media (max-width: 600px) {

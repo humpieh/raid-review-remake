@@ -53,8 +53,8 @@ export interface FilterTier {
     .rr-select { min-width: 9rem; padding: 0.35rem 0.45rem; font: inherit; color: var(--rr-ink);
       background: var(--rr-input-bg); border: 1px solid var(--rr-input-border); border-radius: 0.35rem; }
     .rr-btn { appearance: none; padding: 0.35rem 0.7rem; font: inherit; font-weight: 600; color: #fff;
-      background: var(--rr-accent); border: 1px solid var(--rr-accent-strong); border-radius: 0.4rem; cursor: pointer; }
-    .rr-btn:hover { background: var(--rr-accent-hover); }
+      background: var(--rr-accent-fill); border: 1px solid var(--rr-accent-fill); border-radius: 0.4rem; cursor: pointer; }
+    .rr-btn:hover { background: var(--rr-accent-fill-hover); }
     .rr-btn--ghost { color: var(--rr-ink); background: var(--rr-hover); border-color: var(--rr-border); }
     @media (max-width: 600px) {
       .rr-filter, .rr-select { width: 100%; min-width: 0; }

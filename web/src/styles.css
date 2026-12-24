@@ -3,12 +3,17 @@
 /*
  * Global styles. The palette is the server-rendered pages' (app/static/theme.css), value for value under the
  * names the app's pages use, so that the app and those pages look the same; the dark theme likewise.
+ *
+ * Every colour that text is written in (text, links, badges, names) meets WCAG 2.2 AA contrast (4.5:1) on
+ * each surface it sits on, the darkest stop of the page background included. Fills keep their vividness; where
+ * a hue needed a darker (light theme) or a brighter (dark theme) shade to be read, that shade is its own
+ * variable: --rr-link beside --rr-accent, --rr-*-ink beside --rr-success / --rr-warning / --rr-danger.
  */
 :root,
 [data-bs-theme='light'] {
   --rr-ink: #3f3510;                                   /* text */
   --rr-ink-strong: #2a230a;                            /* text-strong: headings, names */
-  --rr-ink-soft: #7d7150;                              /* muted */
+  --rr-ink-soft: #5e5437;                              /* muted: 4.9:1 on the page background, 6.5:1 on cards */
   --rr-bg: linear-gradient(38.99deg, #e7dbd0 12.92%, #dfd0b2 32.92%, #e0d6a3 52.11%);
   --rr-html-bg: #e3d6bd;
   --rr-sidebar-bg: rgba(255, 244, 228, 0.55);
@@ -21,9 +26,13 @@
   --rr-active: rgba(77, 64, 0, 0.1);
   --rr-btn-bg: rgba(77, 64, 0, 0.08);                  /* a quiet button's tint */
   --rr-btn-bg-hover: rgba(77, 64, 0, 0.14);
-  --rr-accent: #5865f2;
+  --rr-accent: #5865f2;                                /* bars, focus, the active page's marker */
   --rr-accent-strong: #5865f2;
   --rr-accent-hover: #4752c4;
+  --rr-accent-fill: #5865f2;                           /* filled buttons: white reads on it (4.6:1) */
+  --rr-accent-fill-hover: #4752c4;
+  --rr-link: #414bb8;                                  /* links, outline buttons: 4.7:1 on the page background */
+  --rr-link-hover: #2f3aa8;
   --rr-chip-bg: rgba(77, 64, 0, 0.06);
   --rr-table-border: rgba(77, 64, 0, 0.13);
   --rr-mythic-bg: #fff4d6;
@@ -33,6 +42,9 @@
   --rr-danger-text: #7a1c1c;
   --rr-success: #1f8a4c;
   --rr-danger: #d1383d;
+  --rr-success-ink: #146234;                           /* success, warning and danger written as text: 5:1 on their tints */
+  --rr-warning-ink: #7a5200;
+  --rr-danger-ink: #a3262c;
   --rr-card-shadow: 0 1px 2px rgba(77, 64, 0, 0.06);
   color-scheme: light;
 }
@@ -56,6 +68,10 @@
   --rr-accent: #7c86ff;
   --rr-accent-strong: #7c86ff;
   --rr-accent-hover: #6670e8;
+  --rr-accent-fill: #5865f2;                           /* the light theme's indigo: white does not read on #7c86ff */
+  --rr-accent-fill-hover: #4752c4;
+  --rr-link: #9aa4ff;
+  --rr-link-hover: #b9c0ff;
   --rr-chip-bg: rgba(255, 255, 255, 0.06);
   --rr-table-border: rgba(255, 255, 255, 0.13);
   --rr-mythic-bg: rgba(224, 176, 74, 0.16);
@@ -65,36 +81,41 @@
   --rr-danger-text: #ffb3b5;
   --rr-success: #4cc27b;
   --rr-danger: #f06b6f;
+  --rr-success-ink: #8fe0ae;
+  --rr-warning-ink: #f0c66a;
+  --rr-danger-ink: #ffb3b5;
   --rr-card-shadow: none;
   color-scheme: dark;
 }
 
-/* WoW class colours (the server pages' .cls-* classes). */
+/* WoW class colours: Warcraft Logs', deepened where the originals (made for dark backgrounds) would be
+ * unreadable on khaki, and far enough for names to reach 4.5:1 on the cards. */
 .cls-death-knight { color: #c41e3a; }
 .cls-demon-hunter { color: #a330c9; }
-.cls-druid { color: #e06700; }
+.cls-druid { color: #a04c00; }
 .cls-evoker { color: #23705f; }
-.cls-hunter { color: #5f8a24; }
-.cls-mage { color: #1488ad; }
-.cls-monk { color: #00915a; }
-.cls-paladin { color: #d1508c; }
+.cls-hunter { color: #45691b; }
+.cls-mage { color: #0e6484; }
+.cls-monk { color: #006e45; }
+.cls-paladin { color: #a2356d; }
 .cls-priest { color: #5c5c66; }
-.cls-rogue { color: #9a8600; }
+.cls-rogue { color: #756600; }
 .cls-shaman { color: #0062c4; }
-.cls-warlock { color: #6466d8; }
-.cls-warrior { color: #9c6d3f; }
+.cls-warlock { color: #5153c2; }
+.cls-warrior { color: #7b5530; }
 
-[data-bs-theme='dark'] .cls-death-knight { color: #c41e3a; }
-[data-bs-theme='dark'] .cls-demon-hunter { color: #a330c9; }
+/* On a dark background: Warcraft Logs' bright shades, the darkest four lifted to 4.5:1. */
+[data-bs-theme='dark'] .cls-death-knight { color: #ff5c75; }
+[data-bs-theme='dark'] .cls-demon-hunter { color: #dd6ff7; }
 [data-bs-theme='dark'] .cls-druid { color: #ff7c0a; }
-[data-bs-theme='dark'] .cls-evoker { color: #33937f; }
+[data-bs-theme='dark'] .cls-evoker { color: #44b499; }
 [data-bs-theme='dark'] .cls-hunter { color: #aad372; }
 [data-bs-theme='dark'] .cls-mage { color: #3fc7eb; }
 [data-bs-theme='dark'] .cls-monk { color: #00ff98; }
 [data-bs-theme='dark'] .cls-paladin { color: #f48cba; }
 [data-bs-theme='dark'] .cls-priest { color: #f0f0f0; }
 [data-bs-theme='dark'] .cls-rogue { color: #fff468; }
-[data-bs-theme='dark'] .cls-shaman { color: #0070dd; }
+[data-bs-theme='dark'] .cls-shaman { color: #55a2ff; }
 [data-bs-theme='dark'] .cls-warlock { color: #8788ee; }
 [data-bs-theme='dark'] .cls-warrior { color: #c69b6d; }
 

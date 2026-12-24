@@ -58,16 +58,17 @@
   font-size: 0.75rem;
 }
 
+/* A tile's good / warn / bad value is written in the ink shade of its hue, which reads on the card. */
 .rr-stat--good .rr-stat-value {
-  color: var(--rr-success, #1f8a4c);
+  color: var(--rr-success-ink);
 }
 
 .rr-stat--warn .rr-stat-value {
-  color: #e0b04a;
+  color: var(--rr-warning-ink);
 }
 
 .rr-stat--bad .rr-stat-value {
-  color: var(--rr-danger, #d1383d);
+  color: var(--rr-danger-ink);
 }
 
 .rr-filter {
@@ -146,16 +147,16 @@
   text-align: center;
   vertical-align: middle;
   color: #fff;
-  background: var(--rr-accent);
-  border: 1px solid var(--rr-accent);
+  background: var(--rr-accent-fill);
+  border: 1px solid var(--rr-accent-fill);
   border-radius: 6px;
   cursor: pointer;
   appearance: none;
 }
 
 .rr-btn:hover {
-  background: var(--rr-accent-hover);
-  border-color: var(--rr-accent-hover);
+  background: var(--rr-accent-fill-hover);
+  border-color: var(--rr-accent-fill-hover);
 }
 
 /* The quiet one (btn-outline-secondary there): the text's colour on a soft tint, no visible border. */
@@ -171,17 +172,23 @@
   border-color: transparent;
 }
 
-/* A destructive one (btn-outline-danger there): a red outline, filled red on hover. */
+/* A destructive one (btn-outline-danger there): a red outline, filled red on hover. Its label is written in
+ * the danger ink shade (the outline keeps the vivid red) and reverses on the filled hover state. */
 .rr-btn--danger {
-  color: var(--rr-danger);
+  color: var(--rr-danger-ink);
   background: transparent;
   border-color: var(--rr-danger);
 }
 
 .rr-btn--danger:hover {
   color: #fff;
-  background: var(--rr-danger);
-  border-color: var(--rr-danger);
+  background: var(--rr-danger-ink);
+  border-color: var(--rr-danger-ink);
+}
+
+/* In the dark theme that ink shade is a light red, so the filled state takes the dark text colour. */
+[data-bs-theme='dark'] .rr-btn--danger:hover {
+  color: #1c1215;
 }
 
 .rr-btn:disabled {
@@ -213,18 +220,31 @@
   text-align: center;
 }
 
+/* Soft badges: a tint of the hue with its ink shade as the label, as on the server-rendered pages. */
 .rr-badge--danger {
-  color: #ffb3b5;
-  background: rgba(240, 107, 111, 0.18);
+  color: var(--rr-danger-ink);
+  background: rgba(209, 56, 61, 0.14);
 }
 
 .rr-badge--warning {
-  color: #e0b04a;
-  background: rgba(224, 176, 74, 0.18);
+  color: var(--rr-warning-ink);
+  background: rgba(214, 150, 0, 0.18);
 }
 
 .rr-badge--success {
-  color: #8fe0ae;
+  color: var(--rr-success-ink);
+  background: rgba(31, 138, 76, 0.15);
+}
+
+[data-bs-theme='dark'] .rr-badge--danger {
+  background: rgba(240, 107, 111, 0.18);
+}
+
+[data-bs-theme='dark'] .rr-badge--warning {
+  background: rgba(224, 176, 74, 0.18);
+}
+
+[data-bs-theme='dark'] .rr-badge--success {
   background: rgba(76, 194, 123, 0.18);
 }
 
@@ -235,7 +255,7 @@
 
 .rr-badge--primary {
   color: #fff;
-  background: var(--rr-accent);
+  background: var(--rr-accent-fill);
 }
 
 .text-right {
@@ -275,9 +295,12 @@
 .rr-improve .text-nowrap { white-space: nowrap; }
 .rr-improve .text-success { color: var(--rr-success); }
 .rr-improve .badge { display: inline-block; padding: 0.15em 0.5em; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
-.rr-improve .bg-success { color: #8fe0ae; background: rgba(76, 194, 123, 0.18); }
-.rr-improve .bg-warning { color: #e0b04a; background: rgba(224, 176, 74, 0.18); }
-.rr-improve .bg-danger { color: #ffb3b5; background: rgba(240, 107, 111, 0.18); }
+.rr-improve .bg-success { color: var(--rr-success-ink); background: rgba(31, 138, 76, 0.15); }
+.rr-improve .bg-warning { color: var(--rr-warning-ink); background: rgba(214, 150, 0, 0.18); }
+.rr-improve .bg-danger { color: var(--rr-danger-ink); background: rgba(209, 56, 61, 0.14); }
+[data-bs-theme='dark'] .rr-improve .bg-success { background: rgba(76, 194, 123, 0.18); }
+[data-bs-theme='dark'] .rr-improve .bg-warning { background: rgba(224, 176, 74, 0.18); }
+[data-bs-theme='dark'] .rr-improve .bg-danger { background: rgba(240, 107, 111, 0.18); }
 .rr-improve .bg-secondary { color: var(--rr-ink-soft); background: var(--rr-chip-bg); }
 .rr-improve .table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
 .rr-improve .table th, .rr-improve .table td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--rr-table-border); text-align: left; }
@@ -340,14 +363,14 @@
 }
 
 .rr-link {
-  color: var(--rr-accent);
+  color: var(--rr-link);
 }
 
 /* An action that reads as a link, as the server-rendered pages' link buttons do: "Update", "Show", "Remove". */
 .rr-link-button {
   padding: 0 0.15rem;
   font: inherit;
-  color: var(--rr-accent);
+  color: var(--rr-link);
   background: none;
   border: 0;
   cursor: pointer;

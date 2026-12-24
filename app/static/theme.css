@@ -19,14 +19,19 @@
   --rr-border: rgba(77, 64, 0, 0.13);
   --rr-text: #3f3510;
   --rr-text-strong: #2a230a;
-  --rr-muted: #7d7150;
+  --rr-muted: #5e5437;       /* 4.9:1 on the darkest stop of the gradient, 6.5:1 on cards */
   --rr-accent: #5865f2;      /* Discord blurple — buttons/links keep it in colour themes */
   --rr-accent-hover: #4752c4;
-  --rr-link: #4752c4;
+  --rr-accent-fill: #5865f2; /* filled buttons: white reads on it (4.6:1) */
+  --rr-accent-fill-hover: #4752c4;
+  --rr-link: #414bb8;        /* links, outline buttons: 4.7:1 on the page background */
   --rr-link-hover: #2f3aa8;
   --rr-success: #1f8a4c;
   --rr-warning: #a86f00;
   --rr-danger: #d1383d;
+  --rr-success-ink: #146234; /* success, warning and danger written as text: 5:1 on their tints */
+  --rr-warning-ink: #7a5200;
+  --rr-danger-ink: #a3262c;
   --rr-radius: 10px;
   --rr-sidebar-width: 236px;
 
@@ -66,11 +71,16 @@
   --rr-muted: #b3aa95;
   --rr-accent: #7c86ff;
   --rr-accent-hover: #6670e8;
+  --rr-accent-fill: #5865f2; /* the light theme indigo: white does not read on #7c86ff */
+  --rr-accent-fill-hover: #4752c4;
   --rr-link: #9aa4ff;
   --rr-link-hover: #b9c0ff;
   --rr-success: #4cc27b;
   --rr-warning: #e0b04a;
   --rr-danger: #f06b6f;
+  --rr-success-ink: #8fe0ae;
+  --rr-warning-ink: #f0c66a;
+  --rr-danger-ink: #ffb3b5;
 
   --bs-body-color: var(--rr-text);
   --bs-secondary-color: var(--rr-muted);
@@ -118,7 +128,7 @@ body {
   text-decoration: none; font-size: 0.8rem; line-height: 1.35;
 }
 .rr-update:hover { background: color-mix(in srgb, var(--rr-accent) 16%, transparent); }
-.rr-update-title { display: block; font-weight: 600; color: var(--rr-accent); }
+.rr-update-title { display: block; font-weight: 600; color: var(--rr-link); }
 .rr-update-sub { color: var(--rr-muted); }
 /* Sidebar footer (hosted): who is signed in, and the way out (app/templates/base.html). */
 .rr-officer {
@@ -130,7 +140,7 @@ body {
 .rr-officer-links a { color: var(--rr-muted); text-decoration: none; }
 .rr-officer-links a:hover { color: var(--rr-text-strong); text-decoration: underline; }
 .rr-officer-signout { border: 0; background: none; padding: 0; color: var(--rr-muted); font: inherit; }
-.rr-officer-signout:hover { color: var(--rr-danger); text-decoration: underline; }
+.rr-officer-signout:hover { color: var(--rr-danger-ink); text-decoration: underline; }
 /* min-width: 0 lets wide tables scroll inside .table-responsive instead of widening the page. */
 .rr-main { flex: 1; min-width: 0; margin-left: var(--rr-sidebar-width); min-height: 100vh; }
 /* No max-width: on a wide or ultrawide screen the page uses the whole window. */
@@ -164,7 +174,7 @@ body {
   /* Nudge the text a pixel up: lowercase letters sit low in the line box, so it reads as centred. */
   padding-top: calc(.25rem - 1px); padding-bottom: calc(.25rem + 1px);
 }
-.rr-difficulty-count { font-size: .72rem; opacity: .7; }
+.rr-difficulty-count { font-size: .72rem; }   /* in the text colour of its button, undimmed */
 .rr-guild-toggle {
   display: flex; align-items: center; gap: 6px; width: 100%;
   padding: 7px 10px; border-radius: 6px; border: 1px solid var(--rr-border);
@@ -208,7 +218,7 @@ body {
   white-space: nowrap; cursor: help; }
 .rr-live {
   display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 999px;
-  font-size: 0.65rem; font-weight: 700; letter-spacing: 0.05em; color: var(--rr-danger);
+  font-size: 0.65rem; font-weight: 700; letter-spacing: 0.05em; color: var(--rr-danger-ink);
   background: rgba(209, 56, 61, 0.14);
 }
 .rr-live[hidden] { display: none; }
@@ -239,7 +249,7 @@ body {
 }
 .rr-filter .form-select { width: 200px; }
 .rr-filter-narrow .form-select { width: 110px; }
-.rr-filter-changed .rr-filter-label { color: var(--rr-warning); }
+.rr-filter-changed .rr-filter-label { color: var(--rr-warning-ink); }
 .rr-filter-changed .form-select { border-color: var(--rr-warning); }
 
 /* ---------- Form controls ---------- */
@@ -260,18 +270,19 @@ body {
 
 /* ---------- Buttons ---------- */
 .btn { border-radius: 6px; font-weight: 500; }
-.btn-primary { --bs-btn-bg: var(--rr-accent); --bs-btn-border-color: var(--rr-accent);
-  --bs-btn-hover-bg: var(--rr-accent-hover); --bs-btn-hover-border-color: var(--rr-accent-hover);
+.btn-primary { --bs-btn-bg: var(--rr-accent-fill); --bs-btn-border-color: var(--rr-accent-fill);
+  --bs-btn-hover-bg: var(--rr-accent-fill-hover); --bs-btn-hover-border-color: var(--rr-accent-fill-hover);
   --bs-btn-active-bg: var(--rr-accent-hover); --bs-btn-disabled-bg: var(--rr-accent); --bs-btn-disabled-border-color: var(--rr-accent); }
 .btn-outline-secondary, .btn-secondary, .rr-btn-ghost {
   --bs-btn-color: var(--rr-text); --bs-btn-bg: rgba(77, 64, 0, 0.08); --bs-btn-border-color: transparent;
   --bs-btn-hover-color: var(--rr-text-strong); --bs-btn-hover-bg: rgba(77, 64, 0, 0.14); --bs-btn-hover-border-color: transparent;
   --bs-btn-active-bg: rgba(77, 64, 0, 0.18); --bs-btn-active-border-color: transparent;
 }
-.btn-outline-primary { --bs-btn-color: var(--rr-accent); --bs-btn-border-color: rgba(88, 101, 242, 0.5);
-  --bs-btn-hover-bg: var(--rr-accent); --bs-btn-hover-border-color: var(--rr-accent); --bs-btn-active-bg: var(--rr-accent-hover); }
-.btn-outline-warning { --bs-btn-color: var(--rr-warning); --bs-btn-border-color: rgba(168, 111, 0, 0.4);
-  --bs-btn-hover-bg: var(--rr-warning); --bs-btn-hover-color: #fff; }
+.btn-outline-primary { --bs-btn-color: var(--rr-link); --bs-btn-border-color: rgba(88, 101, 242, 0.5);
+  --bs-btn-hover-bg: var(--rr-accent-fill); --bs-btn-hover-border-color: var(--rr-accent-fill); --bs-btn-active-bg: var(--rr-accent-fill-hover); }
+.btn-outline-warning { --bs-btn-color: var(--rr-warning-ink); --bs-btn-border-color: rgba(168, 111, 0, 0.4);
+  --bs-btn-hover-bg: var(--rr-warning-ink); --bs-btn-hover-color: #fff; }
+[data-bs-theme="dark"] .btn-outline-warning { --bs-btn-hover-color: #1c1915; }   /* its ink shade is light there */
 .btn-outline-success, .btn-success { --bs-btn-color: #fff; --bs-btn-bg: var(--rr-success); --bs-btn-border-color: var(--rr-success);
   --bs-btn-hover-bg: #186e3c; --bs-btn-hover-border-color: #186e3c; }
 .btn-link { --bs-btn-color: var(--bs-link-color); }
@@ -314,15 +325,15 @@ body {
 .table tbody tr:last-child > * { border-bottom: 0; }
 th.sortable { cursor: pointer; user-select: none; }
 th.sortable:hover { color: var(--rr-text); }
-.sort-icon { opacity: 0.5; font-size: 0.8em; }
+.sort-icon { font-size: 0.8em; }   /* in the colour of its header, so the arrows keep 4.5:1 */
 
 /* ---------- Badges: soft "pill" tints ---------- */
 .badge { border-radius: 999px; font-weight: 700; font-size: 0.78rem; padding: 0.3em 0.7em; min-width: 2.3em; }
-.badge.bg-success, .badge.text-bg-success { background: rgba(31, 138, 76, 0.15) !important; color: var(--rr-success) !important; }
-.badge.bg-warning { background: rgba(214, 150, 0, 0.18) !important; color: var(--rr-warning) !important; }
-.badge.bg-danger, .badge.text-bg-danger { background: rgba(209, 56, 61, 0.14) !important; color: var(--rr-danger) !important; }
+.badge.bg-success, .badge.text-bg-success { background: rgba(31, 138, 76, 0.15) !important; color: var(--rr-success-ink) !important; }
+.badge.bg-warning { background: rgba(214, 150, 0, 0.18) !important; color: var(--rr-warning-ink) !important; }
+.badge.bg-danger, .badge.text-bg-danger { background: rgba(209, 56, 61, 0.14) !important; color: var(--rr-danger-ink) !important; }
 .badge.bg-secondary, .badge.text-bg-secondary { background: rgba(77, 64, 0, 0.1) !important; color: var(--rr-text) !important; }
-.badge.bg-primary { background: rgba(88, 101, 242, 0.15) !important; color: var(--rr-accent-hover) !important; }
+.badge.bg-primary { background: rgba(88, 101, 242, 0.15) !important; color: var(--rr-link) !important; }
 
 /* ---------- Alerts ---------- */
 .alert { border-radius: var(--rr-radius); border: 1px solid var(--rr-border); }
@@ -461,9 +472,7 @@ a:hover { color: var(--rr-link-hover); }
 @keyframes rr-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .rr-content { animation: rr-in 0.18s ease-out; }
 
-/* The page-reference helper stays out of the way until hovered. */
-#pageRef { opacity: 0.45 !important; transition: opacity 0.15s ease; }
-#pageRef:hover { opacity: 1 !important; }
+/* The page-reference helper: out of the way by its place and size, not by being faded. */
 #pageRef .btn { font-size: 0.75rem; padding: 0.2rem 0.5rem; }
 
 /* ---------- Bits ---------- */
@@ -481,8 +490,8 @@ a { text-decoration: none; }
 }
 /* Parses (raider page): Warcraft Logs' colour bands, darkened to read on the khaki surfaces
    (same shades as the recruitment app). */
-.pc-gold { color: #a8801a; } .pc-pink { color: #c2407f; } .pc-orange { color: #d96a00; }
-.pc-purple { color: #8a2be2; } .pc-blue { color: #0060d0; } .pc-green { color: #1a8a1a; } .pc-grey { color: #8a8170; }
+.pc-gold { color: #7d5f0e; } .pc-pink { color: #a32f68; } .pc-orange { color: #9e4d00; }
+.pc-purple { color: #8a2be2; } .pc-blue { color: #0060d0; } .pc-green { color: #167016; } .pc-grey { color: #655e51; }
 .rr-parses .rr-parse { font-weight: 700; }
 .rr-parse-chip {
   display: inline-block; min-width: 2.3em; margin: 1px 3px 1px 0; padding: 0 5px; border: 1px solid currentColor;
@@ -504,20 +513,20 @@ a { text-decoration: none; }
 
 /* ---------- WoW class colours ----------
    Warcraft Logs' class colours, deepened where the originals (made for dark
-   backgrounds) would be unreadable on khaki: Priest, Rogue, Monk, Hunter, Mage, Evoker. */
+   backgrounds) would be unreadable on khaki, and far enough for names to read at 4.5:1 on the cards. */
 .cls-death-knight { color: #c41e3a !important; }
 .cls-demon-hunter { color: #a330c9 !important; }
-.cls-druid { color: #e06700 !important; }
+.cls-druid { color: #a04c00 !important; }
 .cls-evoker { color: #23705f !important; }
-.cls-hunter { color: #5f8a24 !important; }
-.cls-mage { color: #1488ad !important; }
-.cls-monk { color: #00915a !important; }
-.cls-paladin { color: #d1508c !important; }
+.cls-hunter { color: #45691b !important; }
+.cls-mage { color: #0e6484 !important; }
+.cls-monk { color: #006e45 !important; }
+.cls-paladin { color: #a2356d !important; }
 .cls-priest { color: #5c5c66 !important; }
-.cls-rogue { color: #9a8600 !important; }
+.cls-rogue { color: #756600 !important; }
 .cls-shaman { color: #0062c4 !important; }
-.cls-warlock { color: #6466d8 !important; }
-.cls-warrior { color: #9c6d3f !important; }
+.cls-warlock { color: #5153c2 !important; }
+.cls-warrior { color: #7b5530 !important; }
 a[class*="cls-"]:hover { text-decoration: underline; }
 
 
@@ -551,18 +560,18 @@ a[class*="cls-"]:hover { text-decoration: underline; }
 [data-bs-theme="dark"] .rr-role-dps { color: #f09a86; background: rgba(230, 120, 95, 0.15); }
 [data-bs-theme="dark"] ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.24); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
 [data-bs-theme="dark"] .rr-brand img { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
-/* WoW class colours on a dark background: Warcraft Logs' standard bright shades. */
-[data-bs-theme="dark"] .cls-death-knight { color: #c41e3a !important; }
-[data-bs-theme="dark"] .cls-demon-hunter { color: #a330c9 !important; }
+/* WoW class colours on a dark background: Warcraft Logs' bright shades, the darkest four lifted to 4.5:1. */
+[data-bs-theme="dark"] .cls-death-knight { color: #ff5c75 !important; }
+[data-bs-theme="dark"] .cls-demon-hunter { color: #dd6ff7 !important; }
 [data-bs-theme="dark"] .cls-druid { color: #ff7c0a !important; }
-[data-bs-theme="dark"] .cls-evoker { color: #33937f !important; }
+[data-bs-theme="dark"] .cls-evoker { color: #44b499 !important; }
 [data-bs-theme="dark"] .cls-hunter { color: #aad372 !important; }
 [data-bs-theme="dark"] .cls-mage { color: #3fc7eb !important; }
 [data-bs-theme="dark"] .cls-monk { color: #00ff98 !important; }
 [data-bs-theme="dark"] .cls-paladin { color: #f48cba !important; }
 [data-bs-theme="dark"] .cls-priest { color: #f0f0f0 !important; }
 [data-bs-theme="dark"] .cls-rogue { color: #fff468 !important; }
-[data-bs-theme="dark"] .cls-shaman { color: #0070dd !important; }
+[data-bs-theme="dark"] .cls-shaman { color: #55a2ff !important; }
 [data-bs-theme="dark"] .cls-warlock { color: #8788ee !important; }
 [data-bs-theme="dark"] .cls-warrior { color: #c69b6d !important; }
 [data-bs-theme="dark"] .pc-gold { color: #e2bf55; } [data-bs-theme="dark"] .pc-pink { color: #f08cbc; }
