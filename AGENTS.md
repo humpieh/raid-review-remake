@@ -174,6 +174,10 @@ and delete the pulled file at once. Mask the address and password of the databas
   `event.listen(Class, "after_begin", fn)`, signature `(session, transaction, connection)`.
 - `Select` has no `with_loader_criteria` method; use `.options(with_loader_criteria(...))` inside a
   `do_orm_execute` hook.
+- A component's own Angular styles cannot look at the theme attribute on `<html>`: `[data-bs-theme='dark'] .x`
+  in a component's `styles` is rewritten to match only elements inside that component, so it never applies
+  (the sidebar's moon-and-sun switch sat broken that way). Give each theme its own variable in
+  `web/src/styles.css` and read it, or put the rule in `web/src/app/shared/rr-common.css`.
 - Hitting Warcraft Logs with `fights(difficulty: 5)` hides Heroic pulls; the report query asks for all
   fights and `app/difficulty.py` filters (`TRACKED`).
 - The shell is Windows PowerShell 5.1: `\"` is not an escape. Send JSON bodies from a file

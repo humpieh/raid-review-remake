@@ -2,26 +2,28 @@
   display: block;
 }
 
+/* A boss's card, as the server-rendered pages' (theme.css: .mech-boss, .mech-boss-head, .mech-boss-body). */
 .rr-mech-boss {
-  margin-bottom: 0.75rem;
+  margin-bottom: 1rem;
   overflow: hidden;
   background: var(--rr-card-bg);
   border: 1px solid var(--rr-border);
-  border-radius: 0.65rem;
+  border-radius: 10px;
   box-shadow: var(--rr-card-shadow);
 }
 
 .rr-mech-head {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 12px;
   width: 100%;
-  padding: 0.8rem 1rem;
+  padding: 14px 18px;
   font: inherit;
   color: var(--rr-ink);
   text-align: left;
   background: none;
   border: 0;
+  border-radius: 10px;
   cursor: pointer;
 }
 
@@ -31,14 +33,17 @@
 
 .rr-mech-head h2 {
   margin: 0;
-  font-size: 1.02rem;
+  color: var(--rr-ink-strong);
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  font-size: 1.05rem;
   font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .rr-mech-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: 8px;
   justify-content: flex-end;
   margin-left: auto;
 }
@@ -63,7 +68,7 @@
 }
 
 .rr-mech-body {
-  padding: 0 1rem 1rem;
+  padding: 0 14px 14px;
 }
 
 .rr-nowrap {

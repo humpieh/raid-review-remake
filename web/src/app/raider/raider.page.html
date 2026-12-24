@@ -2,7 +2,7 @@
   @if (data(); as d) {
     <div class="rr-hero">
       <span [class]="'rr-hero-accent cls-' + classSlug(d.raider.class_name)"></span>
-      <app-role-icon [role]="d.raider.role" />
+      <app-role-icon [role]="d.raider.role" size="lg" />
       <div class="rr-hero-main">
         <h1 [class]="'rr-hero-name cls-' + classSlug(d.raider.class_name)">{{ d.raider.name }}</h1>
         <div class="rr-hero-chips">
@@ -69,9 +69,9 @@
     <div class="rr-tier-filter">
       <label class="rr-filter">
         <span class="rr-filter-label">Tier</span>
-        <select class="rr-select" [value]="d.selected_tier_id ?? ''" (change)="onTierChange(selectValue($event))">
+        <select class="rr-select" (change)="onTierChange(selectValue($event))">
           @for (tier of d.all_tiers; track tier.id) {
-            <option [value]="tier.id">{{ tier.name }}</option>
+            <option [value]="tier.id" [selected]="tier.id === d.selected_tier_id">{{ tier.is_current ? tier.name + ' ★' : tier.name }}</option>
           }
         </select>
       </label>

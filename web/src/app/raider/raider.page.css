@@ -2,26 +2,28 @@
   display: block;
 }
 
+/* The raider's header, as the server-rendered page's (theme.css: .rr-hero): roomy, a 14px corner, and a bar of
+ * the class colour down its left edge. */
 .rr-hero {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 18px;
   flex-wrap: wrap;
-  padding: 0.9rem 1rem;
-  margin-bottom: 1rem;
+  padding: 18px 20px;
+  margin-bottom: 18px;
   background: var(--rr-card-bg);
   border: 1px solid var(--rr-border);
-  border-radius: 0.7rem;
+  border-radius: 14px;
   box-shadow: var(--rr-card-shadow);
 }
 
 .rr-hero-accent {
+  position: absolute;
+  inset: 0 auto 0 0;
   width: 5px;
-  align-self: stretch;
-  min-height: 2.5rem;
-  border-radius: 999px;
   background: currentColor;
-  opacity: 0.8;
 }
 
 .rr-hero-main {
@@ -30,20 +32,26 @@
 
 .rr-hero-name {
   margin: 0;
-  font-size: 1.5rem;
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  font-size: 2.1rem;
   font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
 }
 
 .rr-hero-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 0.35rem;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .rr-link-button {
   padding: 0;
   font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
   color: var(--rr-link);
   background: none;
   border: 0;
@@ -62,21 +70,33 @@
   margin-bottom: 1rem;
 }
 
+/* The tiles sit compact at the right, as there: four in a row, without a shadow. */
 .rr-hero .rr-stats {
-  flex: 1 1 28rem;
-  margin-bottom: 0;
-  margin-left: auto;
+  flex: 0 1 auto;
+  grid-template-columns: repeat(4, minmax(120px, 1fr));
+  margin: 0 0 0 auto;
 }
 
+.rr-hero .rr-stat {
+  padding: 8px 14px;
+  box-shadow: none;
+}
+
+.rr-hero .rr-stat-value {
+  font-size: 1.4rem;
+}
+
+/* The tier filter, at the right under the header, as the server-rendered page's filter bar. */
 .rr-tier-filter {
   display: flex;
   justify-content: flex-end;
-  margin-bottom: 0.75rem;
+  margin-bottom: 1rem;
 }
 
+/* Tabs, as the server-rendered pages' (theme.css: .nav-tabs): quiet until hovered, an accent line under the open one. */
 .rr-tabs {
   display: flex;
-  gap: 0.25rem;
+  gap: 6px;
   margin-bottom: 1rem;
   overflow-x: auto;
   border-bottom: 1px solid var(--rr-border);
@@ -84,9 +104,11 @@
 
 .rr-tab {
   appearance: none;
-  padding: 0.45rem 0.7rem;
+  margin-right: 14px;
+  padding: 8px 4px;
   font: inherit;
   font-weight: 600;
+  line-height: 1.5;
   color: var(--rr-ink-soft);
   white-space: nowrap;
   background: none;
@@ -97,10 +119,12 @@
 
 .rr-tab:hover {
   color: var(--rr-ink);
+  border-bottom-color: rgba(77, 64, 0, 0.25);
 }
 
-.rr-tab--on {
-  color: var(--rr-ink);
+.rr-tab--on,
+.rr-tab--on:hover {
+  color: var(--rr-ink-strong);
   border-bottom-color: var(--rr-accent);
 }
 
@@ -121,9 +145,10 @@
 }
 
 .rr-subtitle {
-  margin: 0 0 0.35rem;
+  margin: 6px 0 8px;
   color: var(--rr-ink-soft);
-  font-size: 0.72rem;
+  font-size: 0.78rem;
+  line-height: 1.2;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -136,20 +161,22 @@
   padding: 0 5px;
   border: 1px solid currentColor;
   border-radius: 5px;
-  background: var(--rr-chip-bg);
+  background: var(--rr-card-bg);
   font-size: 0.78rem;
   font-weight: 700;
   text-align: center;
   text-decoration: none;
 }
 
-.rr-parse--gold { color: #e2bf55; }
-.rr-parse--pink { color: #f08cbc; }
-.rr-parse--orange { color: #f59a4a; }
-.rr-parse--purple { color: #c48cff; }
-.rr-parse--blue { color: #6db4ff; }
-.rr-parse--green { color: #78d478; }
-.rr-parse--grey { color: var(--rr-ink-soft); }
+/* Warcraft Logs' colour bands: darkened to read on khaki in the light theme (theme.css: .pc-*), and its bright
+ * shades in the dark one (the --rr-parse-* variables in styles.css). */
+.rr-parse--gold { color: var(--rr-parse-gold); }
+.rr-parse--pink { color: var(--rr-parse-pink); }
+.rr-parse--orange { color: var(--rr-parse-orange); }
+.rr-parse--purple { color: var(--rr-parse-purple); }
+.rr-parse--blue { color: var(--rr-parse-blue); }
+.rr-parse--green { color: var(--rr-parse-green); }
+.rr-parse--grey { color: var(--rr-parse-grey); }
 
 .rr-mech-row {
   cursor: pointer;

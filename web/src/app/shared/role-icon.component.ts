@@ -1,30 +1,33 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-/** The role icons the server pages use (_ui.html's role_icon): shield = tank, plus = healer, swords = DPS. */
+/**
+ * The role icons the server pages use (_ui.html's role_icon): shield = tank, plus = healer, swords = DPS.
+ * size="lg" is the 56px one that stands in a raider's header.
+ */
 @Component({
   selector: 'app-role-icon',
   template: `
     @switch (role()) {
       @case ('tank') {
-        <span class="rr-role rr-role-tank" title="Tank">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"
-               stroke-linecap="round" stroke-linejoin="round">
+        <span class="rr-role rr-role-tank" [class.rr-role-lg]="large()" title="Tank">
+          <svg viewBox="0 0 24 24" [attr.width]="edge()" [attr.height]="edge()" fill="none" stroke="currentColor"
+               stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 21s7-3.5 7-9V6l-7-2.5L5 6v6c0 5.5 7 9 7 9z" />
           </svg>
         </span>
       }
       @case ('healer') {
-        <span class="rr-role rr-role-healer" title="Healer">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"
-               stroke-linecap="round" stroke-linejoin="round">
+        <span class="rr-role rr-role-healer" [class.rr-role-lg]="large()" title="Healer">
+          <svg viewBox="0 0 24 24" [attr.width]="edge()" [attr.height]="edge()" fill="none" stroke="currentColor"
+               stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 6v12M6 12h12" />
           </svg>
         </span>
       }
       @case ('dps') {
-        <span class="rr-role rr-role-dps" title="DPS">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"
-               stroke-linecap="round" stroke-linejoin="round">
+        <span class="rr-role rr-role-dps" [class.rr-role-lg]="large()" title="DPS">
+          <svg viewBox="0 0 24 24" [attr.width]="edge()" [attr.height]="edge()" fill="none" stroke="currentColor"
+               stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5" />
             <line x1="13" y1="19" x2="19" y2="13" />
             <line x1="16" y1="16" x2="20" y2="20" />
@@ -39,7 +42,8 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   `,
   styles: `
     :host { display: inline-flex; }
-    /* theme.css's role badges: a 24px rounded square in a tint, the icon in the darker shade of the same hue. */
+    /* theme.css's role badges: a 24px rounded square in a tint, the icon in the darker shade of the same hue
+     * (the shades of each theme are the --rr-role-* variables in styles.css). */
     .rr-role {
       display: inline-flex;
       align-items: center;
@@ -48,17 +52,25 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
       height: 24px;
       border-radius: 7px;
       vertical-align: middle;
+      flex-shrink: 0;
     }
-    .rr-role-tank { color: #2f5f96; background: rgba(47, 95, 150, 0.13); }
-    .rr-role-healer { color: #1f7a45; background: rgba(31, 122, 69, 0.13); }
-    .rr-role-dps { color: #a8402f; background: rgba(168, 64, 47, 0.12); }
-    [data-bs-theme='dark'] .rr-role-tank { color: #8dbcf0; background: rgba(120, 170, 230, 0.16); }
-    [data-bs-theme='dark'] .rr-role-healer { color: #7bd6a0; background: rgba(90, 200, 130, 0.15); }
-    [data-bs-theme='dark'] .rr-role-dps { color: #f09a86; background: rgba(230, 120, 95, 0.15); }
+    .rr-role-lg {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      box-shadow: 0 2px 8px rgba(77, 64, 0, 0.15);
+    }
+    .rr-role-tank { color: var(--rr-role-tank); background: var(--rr-role-tank-bg); }
+    .rr-role-healer { color: var(--rr-role-healer); background: var(--rr-role-healer-bg); }
+    .rr-role-dps { color: var(--rr-role-dps); background: var(--rr-role-dps-bg); }
     .rr-role-none { color: var(--rr-ink-soft); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RoleIconComponent {
   readonly role = input<string | null>(null);
+  readonly size = input<'' | 'lg'>('');
+
+  protected readonly large = computed(() => this.size() === 'lg');
+  protected readonly edge = computed(() => (this.size() === 'lg' ? 28 : 14));
 }

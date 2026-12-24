@@ -2,32 +2,46 @@
   display: block;
 }
 
+/* Three joined outline buttons, as the server-rendered page's btn-group of btn-outline-primary (theme.css): the
+ * link blue on nothing, a 50% edge of the accent, filled with the accent on hover and while on. */
 .rr-filter-buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-bottom: 1rem;
+  gap: 0;
+  margin-bottom: 10px;
 }
 
 .rr-filter-button {
   appearance: none;
-  padding: 0.35rem 0.7rem;
+  padding: 0.375rem 0.75rem;
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 1.5;
   color: var(--rr-link);
-  background: var(--rr-input-bg);
-  border: 1px solid var(--rr-accent-strong);
-  border-radius: 0.4rem;
+  background: none;
+  border: 1px solid rgba(88, 101, 242, 0.5);
+  border-radius: 0;
   cursor: pointer;
 }
 
-.rr-filter-button:hover {
-  background: var(--rr-hover);
+.rr-filter-button + .rr-filter-button {
+  margin-left: -1px;    /* one shared edge, as a joined group */
 }
 
-.rr-filter-button--on {
+.rr-filter-button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.rr-filter-button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.rr-filter-button:hover,
+.rr-filter-button--on,
+.rr-filter-button--on:hover {
   color: #fff;
   background: var(--rr-accent-fill);
+  border-color: var(--rr-accent-fill);
 }
 
 .rr-nowrap {

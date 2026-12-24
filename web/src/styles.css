@@ -48,6 +48,19 @@
   --rr-success-ink: #12592f;                           /* success, warning and danger written as text: 5:1 on their tints */
   --rr-warning-ink: #7a5200;
   --rr-danger-ink: #a3262c;
+  --rr-role-tank: #2f5f96;                            /* the role icons (theme.css: .rr-role-*) */
+  --rr-role-tank-bg: rgba(47, 95, 150, 0.13);
+  --rr-role-healer: #1f7a45;
+  --rr-role-healer-bg: rgba(31, 122, 69, 0.13);
+  --rr-role-dps: #a8402f;
+  --rr-role-dps-bg: rgba(168, 64, 47, 0.12);
+  --rr-parse-gold: #7d5f0e;                           /* parse chips (theme.css: .pc-*), darkened for khaki */
+  --rr-parse-pink: #a32f68;
+  --rr-parse-orange: #9e4d00;
+  --rr-parse-purple: #8a2be2;
+  --rr-parse-blue: #0060d0;
+  --rr-parse-green: #167016;
+  --rr-parse-grey: #655e51;
   --rr-card-shadow: 0 1px 2px rgba(77, 64, 0, 0.06);
   color-scheme: light;
 }
@@ -90,6 +103,19 @@
   --rr-success-ink: #8fe0ae;
   --rr-warning-ink: #f0c66a;
   --rr-danger-ink: #ffb3b5;
+  --rr-role-tank: #8dbcf0;
+  --rr-role-tank-bg: rgba(120, 170, 230, 0.16);
+  --rr-role-healer: #7bd6a0;
+  --rr-role-healer-bg: rgba(90, 200, 130, 0.15);
+  --rr-role-dps: #f09a86;
+  --rr-role-dps-bg: rgba(230, 120, 95, 0.15);
+  --rr-parse-gold: #e2bf55;                           /* Warcraft Logs' bright shades */
+  --rr-parse-pink: #f08cbc;
+  --rr-parse-orange: #f59a4a;
+  --rr-parse-purple: #c48cff;
+  --rr-parse-blue: #6db4ff;
+  --rr-parse-green: #78d478;
+  --rr-parse-grey: #b8b1a0;
   --rr-card-shadow: none;
   color-scheme: dark;
 }

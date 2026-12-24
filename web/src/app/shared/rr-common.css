@@ -488,6 +488,27 @@
   text-decoration: underline;
 }
 
+/* The sidebar's theme switch shows the sun in the dark theme and the moon in the light one, and the brand image's
+ * shadow deepens in the dark theme (theme.css). They live here, outside the shell's own styles: a component's
+ * styles cannot look at the theme attribute on <html>. */
+.rr-theme-toggle .rr-icon-sun {
+  display: none;
+}
+
+[data-bs-theme='dark'] .rr-theme-toggle .rr-icon-sun {
+  display: block;
+}
+
+[data-bs-theme='dark'] .rr-theme-toggle .rr-icon-moon {
+  display: none;
+}
+
+/* With the shell's own classes in front: Angular tags every part of a component's selector, so the shell's rule for
+ * this image carries three, and would win a tie. */
+[data-bs-theme='dark'] .rr-shell .rr-sidebar .rr-brand img {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
 .rr-muted {
   color: var(--rr-ink-soft);
 }

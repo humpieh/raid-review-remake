@@ -73,10 +73,6 @@
   flex-shrink: 0;
 }
 
-[data-bs-theme='dark'] .rr-brand img {
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
-}
-
 .rr-brand-name {
   font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   font-size: 1rem;
@@ -262,17 +258,8 @@
   margin-top: 4px;
 }
 
-.rr-theme-toggle .rr-icon-sun {
-  display: none;
-}
-
-[data-bs-theme='dark'] .rr-theme-toggle .rr-icon-sun {
-  display: block;
-}
-
-[data-bs-theme='dark'] .rr-theme-toggle .rr-icon-moon {
-  display: none;
-}
+/* Which of the two it shows, and the brand image's shadow in the dark theme: rr-common.css holds those rules,
+ * since a component's own styles cannot look at the theme attribute on <html>. */
 
 /* ---------- Who is signed in, at the bottom ---------- */
 .rr-officer {
