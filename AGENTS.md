@@ -197,8 +197,11 @@ and delete the pulled file at once. Mask the address and password of the databas
   mechanic's own `application_gap_ms` rule (Outside Fester Burst: one per application of the debuff).
 - When offering the owner a choice, stop and wait for the answer; never act on an assumed one.
 - Class colours are the game's own exact values (`RAID_CLASS_COLORS`, warcraft.wiki.gg/wiki/Class_colors), in both
-  themes. Never darken, brighten or otherwise adjust one, not for contrast either (owner, 2026-12-24). The light
-  theme's Priest alone stays grey, because the exact colour, white, cannot be read on the light page.
+  themes. Never darken, brighten or otherwise adjust one, not for contrast either (owner, 2026-12-24). No
+  exception, the Priest's white included (owner, later that day): in the light theme a class-coloured name stands
+  on the ink, a table or the raider's header, where all thirteen show. The light theme is Mist with ink tables
+  (`theme.css`, `web/src/styles.css`, `rr-common.css`): light cards, and every table in the ink `#232b37`. Keep
+  class-coloured names on ink surfaces only, in that theme.
 - Parse colours are Warcraft Logs' own values, exact, in both themes, like the class colours. The darkened sets
   are kept in the comments above their definitions, for reference only.
 - Cards, tables, menus and fields carry an outline of at least 3:1 (`--rr-edge`, and a field's `--rr-input-border`
