@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raid Review: Porcelain and Mist with ink tables, lighter or on a darker page</title>
+<style>
+  /*
+   * A prototype for the owner (24 December 2026), not part of the site. Two light hues, Porcelain and Mist, each
+   * with ink tables (the cards stay light, the table bodies are dark) in five inks from darkest to lightest, on
+   * four pages from today's bright to a good deal darker. As the ink lightens, the dark class colours fade on it;
+   * as the page darkens, the table stands out less without that cost. The weakest class colour is measured on each.
+   */
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 32px 48px; background: #f3ece0; color: #2a230a;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 16px; line-height: 1.5;
+  }
+  h1, h2, h3 { font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.01em; }
+  h1 { font-size: 1.7rem; margin: 0; }
+  .lead { max-width: 72rem; color: #5e5437; margin: 6px 0 18px; }
+  .hue { font-size: 1.35rem; margin: 28px 0 6px; }
+  .row-title { font-size: 1rem; margin: 14px 0 8px; color: #3f3510; }
+  .row-title b { font-weight: 700; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .pal { border-radius: 12px; overflow: hidden; border: 1px solid rgba(77, 64, 0, 0.13); background: #fffaf3; display: flex; flex-direction: column; }
+  .pal > header { padding: 8px 12px; border-bottom: 1px solid rgba(77, 64, 0, 0.13); }
+  .pal > header h3 { margin: 0; font-size: 0.95rem; }
+  .pal > header p { margin: 2px 0 0; font-size: 0.8rem; color: #5e5437; }
+  .pal > header p b { color: #2a230a; }
+  .scene { flex: 1; padding: 12px 14px 14px; background: var(--page); color: var(--ink); font-size: 12px; line-height: 1.4; }
+  .scene h4 { font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 16px; margin: 0; color: var(--strong); display: flex; align-items: center; gap: 8px; }
+  .scene .sub { color: var(--muted); margin: 0 0 8px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+  .card { background: var(--card); border: 1px solid var(--edge); border-radius: 8px; }
+  .tile { padding: 6px 8px; position: relative; overflow: hidden; }
+  .tile::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+  .tile:nth-child(3)::before { background: var(--good); }
+  .tile b { display: block; font-size: 8px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+  .tile strong { font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 17px; color: var(--strong); }
+  .chips { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: 8px; }
+  .chip { padding: 3px 8px; border: 1px solid var(--edge); border-radius: 5px; background: var(--input); color: var(--ink); white-space: nowrap; }
+  .badge { display: inline-block; padding: 0.2em 0.55em; border-radius: 999px; font-size: 9px; font-weight: 700; background: var(--good); color: #fff; }
+  .tcard { overflow: hidden; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; background: var(--ink-table); }
+  th { text-align: left; white-space: nowrap; padding: 5px 8px; background: var(--ink-head); color: var(--ink-muted); font-size: 8.6px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  td { padding: 3.2px 8px; border-top: 1px solid var(--ink-line); color: var(--ink-text); }
+  td.num { text-align: center; }
+  .name { font-weight: 600; white-space: nowrap; }
+  .name::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 5px; vertical-align: 1px; }
+
+  /* The game's exact class colours (RAID_CLASS_COLORS). */
+  .c-dk { color: #c41e3a; } .c-dh { color: #a330c9; } .c-druid { color: #ff7c0a; } .c-evoke { color: #33937f; }
+  .c-hunter { color: #aad372; } .c-mage { color: #3fc7eb; } .c-monk { color: #00ff98; } .c-paladin { color: #f48cba; }
+  .c-priest { color: #ffffff; } .c-rogue { color: #fff468; } .c-shaman { color: #0070dd; } .c-warlock { color: #8788ee; } .c-warrior { color: #c69b6d; }
+
+  .legend { max-width: 72rem; font-size: 0.9rem; color: #5e5437; margin-top: 26px; }
+  .legend ul { margin: 6px 0 0; padding-left: 20px; }
+  .legend li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<h1>Porcelain and Mist with ink tables: a lighter ink, or a darker page</h1>
+<p class="lead">
+  Each row of five is one page, from today's bright to a good deal darker (still far from the ink itself). Each
+  column is one ink, from the darkest to the lightest. The cards stay light; only the table bodies take the ink.
+  Under each title stands the weakest of the thirteen class colours on that ink, measured. Nothing here is live.
+</p>
+
+<div id="rows"></div>
+
+<p class="legend">
+  <b>How to read it.</b>
+  <ul>
+    <li><b>A lighter ink</b> makes the table stand out less on a bright page, but the dark class colours fade with it: the Death Knight's red first, then the Demon Hunter's purple and the Shaman's blue. Under about 3:1 a name is still seen, but no longer plainly.</li>
+    <li><b>A darker page</b> narrows the gap between page and table without touching the names: the ink can stay dark, where all thirteen stand out.</li>
+    <li><b>What stays light:</b> the sidebar, the titles, the stat tiles and the filter chips take the page's own light colours; the cards are a step lighter than the page in every panel.</li>
+  </ul>
+</p>
+
+<template id="piece">
+  <div class="tiles">
+    <div class="card tile"><b>Raid nights</b><strong>2</strong></div>
+    <div class="card tile"><b>Pulls</b><strong>18</strong></div>
+    <div class="card tile"><b>Bosses killed</b><strong>3/9</strong></div>
+  </div>
+  <div class="chips"><span class="chip">This raid ★</span><span class="chip">All raid nights</span></div>
+  <div class="card tcard">
+    <table>
+      <thead><tr><th>Name</th><th class="num">Pulls</th><th class="num">Deaths</th><th>Deaths / pull</th></tr></thead>
+      <tbody>
+        <tr><td><span class="name c-dk">Morthos</span></td><td class="num">776</td><td class="num">54</td><td>0.07</td></tr>
+        <tr><td><span class="name c-dh">Vasharr</span></td><td class="num">702</td><td class="num">61</td><td>0.09</td></tr>
+        <tr><td><span class="name c-druid">Oakheart</span></td><td class="num">688</td><td class="num">38</td><td>0.06</td></tr>
+        <tr><td><span class="name c-evoke">Zyreth</span></td><td class="num">640</td><td class="num">47</td><td>0.07</td></tr>
+        <tr><td><span class="name c-hunter">Thalwen</span></td><td class="num">610</td><td class="num">66</td><td>0.11</td></tr>
+        <tr><td><span class="name c-mage">Siara</span></td><td class="num">598</td><td class="num">41</td><td>0.07</td></tr>
+        <tr><td><span class="name c-monk">Kaelin</span></td><td class="num">577</td><td class="num">52</td><td>0.09</td></tr>
+        <tr><td><span class="name c-paladin">Aurelia</span></td><td class="num">540</td><td class="num">29</td><td>0.05</td></tr>
+        <tr><td><span class="name c-priest">Lumen</span></td><td class="num">522</td><td class="num">35</td><td>0.07</td></tr>
+        <tr><td><span class="name c-rogue">Vex</span></td><td class="num">498</td><td class="num">71</td><td>0.14</td></tr>
+        <tr><td><span class="name c-shaman">Rumka</span></td><td class="num">471</td><td class="num">44</td><td>0.09</td></tr>
+        <tr><td><span class="name c-warlock">Morgrimm</span></td><td class="num">430</td><td class="num">58</td><td>0.13</td></tr>
+        <tr><td><span class="name c-warrior">Anna</span></td><td class="num">402</td><td class="num">33</td><td>0.08</td></tr>
+      </tbody>
+    </table>
+  </div>
+</template>
+
+<script>
+  const HUES = {
+    porcelain: {
+      title: 'Porcelain',
+      pages: [
+        { name: 'bright, as before', note: "today's Porcelain", vars: { '--page': 'linear-gradient(38.99deg, #eef0f3 12.92%, #e4e7eb 32.92%, #ebeef2 52.11%)', '--card': '#ffffff', '--input': '#f5f6f8', '--ink': '#1f2430', '--strong': '#14181f', '--muted': '#59616e', '--edge': '#737b88' } },
+        { name: 'a step darker', note: 'a light grey page, white-grey cards', vars: { '--page': 'linear-gradient(38.99deg, #dfe2e7 12.92%, #d3d7dd 32.92%, #d9dde2 52.11%)', '--card': '#f2f3f5', '--input': '#e9ebef', '--ink': '#1c212c', '--strong': '#12161d', '--muted': '#4f5764', '--edge': '#6a7280' } },
+        { name: 'darker', note: 'a mid-light grey page, light grey cards', vars: { '--page': 'linear-gradient(38.99deg, #ccd0d7 12.92%, #bfc4cc 32.92%, #c5cad2 52.11%)', '--card': '#e3e5e9', '--input': '#dde0e5', '--ink': '#181d27', '--strong': '#0f1319', '--muted': '#454d5a', '--edge': '#5f6775' } },
+        { name: 'darkest shown', note: 'a grey page, still far from the ink', vars: { '--page': 'linear-gradient(38.99deg, #b6bbc4 12.92%, #a8aeb8 32.92%, #aeb4bd 52.11%)', '--card': '#d2d5db', '--input': '#cbced5', '--ink': '#14181f', '--strong': '#0b0e13', '--muted': '#3a414d', '--edge': '#535b68' } },
+      ],
+      inks: [
+        { name: 'darkest', table: '#1c212b', text: '#e6ebf2', muted: '#a9b4c2' },
+        { name: 'lighter', table: '#2a303c', text: '#e6ebf2', muted: '#adb8c6' },
+        { name: 'mid', table: '#3b4252', text: '#e9edf3', muted: '#b4bfcc' },
+        { name: 'light', table: '#4f5768', text: '#eef1f6', muted: '#c0c9d4' },
+        { name: 'lightest', table: '#666f80', text: '#f3f5f8', muted: '#d0d7e0' },
+      ],
+    },
+    mist: {
+      title: 'Mist',
+      pages: [
+        { name: 'bright, as before', note: "today's Mist", vars: { '--page': 'linear-gradient(38.99deg, #e3ebf3 12.92%, #d8e2ee 32.92%, #dfe8f2 52.11%)', '--card': '#f9fbfe', '--input': '#eef3f9', '--ink': '#1b2532', '--strong': '#0f1720', '--muted': '#52606f', '--edge': '#6b7a8c' } },
+        { name: 'a step darker', note: 'a light blue-grey page, pale blue cards', vars: { '--page': 'linear-gradient(38.99deg, #d2dde9 12.92%, #c5d2e1 32.92%, #ccd8e5 52.11%)', '--card': '#ebf1f7', '--input': '#e2eaf2', '--ink': '#18222f', '--strong': '#0d141c', '--muted': '#48566a', '--edge': '#62738a' } },
+        { name: 'darker', note: 'a mid blue-grey page, light blue-grey cards', vars: { '--page': 'linear-gradient(38.99deg, #bccddb 12.92%, #acbdd0 32.92%, #b3c4d6 52.11%)', '--card': '#d8e1eb', '--input': '#cfd9e5', '--ink': '#141d28', '--strong': '#0a1017', '--muted': '#3d4b5e', '--edge': '#586b82' } },
+        { name: 'darkest shown', note: 'a blue-grey page, still far from the ink', vars: { '--page': 'linear-gradient(38.99deg, #a3b5c9 12.92%, #92a6bd 32.92%, #99adc3 52.11%)', '--card': '#c6d1de', '--input': '#bcc8d6', '--ink': '#101821', '--strong': '#070b0f', '--muted': '#33404f', '--edge': '#4c5f77' } },
+      ],
+      inks: [
+        { name: 'darkest', table: '#171d26', text: '#e4ebf3', muted: '#a4b2c2' },
+        { name: 'lighter', table: '#232b37', text: '#e4ebf3', muted: '#a8b6c6' },
+        { name: 'mid', table: '#333d4c', text: '#e7edf4', muted: '#afbccb' },
+        { name: 'light', table: '#46525f', text: '#ecf1f6', muted: '#bbc6d2' },
+        { name: 'lightest', table: '#5d6979', text: '#f1f4f8', muted: '#cbd4de' },
+      ],
+    },
+  };
+  const parse = (c) => { const m = c.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2] }; };
+  const hex = (h) => parse(h.match(/\w\w/g).map((x) => parseInt(x, 16)).join(','));
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const ratio = (a, b) => { const [h, l] = [lum(a), lum(b)].sort((x, y) => y - x); return (h + 0.05) / (l + 0.05); };
+  const CLASS = { 'c-dk': 'Death Knight', 'c-dh': 'Demon Hunter', 'c-druid': 'Druid', 'c-evoke': 'Evoker', 'c-hunter': 'Hunter', 'c-mage': 'Mage', 'c-monk': 'Monk', 'c-paladin': 'Paladin', 'c-priest': 'Priest', 'c-rogue': 'Rogue', 'c-shaman': 'Shaman', 'c-warlock': 'Warlock', 'c-warrior': 'Warrior' };
+  const COLOURS = { 'c-dk': '#c41e3a', 'c-dh': '#a330c9', 'c-druid': '#ff7c0a', 'c-evoke': '#33937f', 'c-hunter': '#aad372', 'c-mage': '#3fc7eb', 'c-monk': '#00ff98', 'c-paladin': '#f48cba', 'c-priest': '#ffffff', 'c-rogue': '#fff468', 'c-shaman': '#0070dd', 'c-warlock': '#8788ee', 'c-warrior': '#c69b6d' };
+
+  const rows = document.getElementById('rows');
+  for (const hue of Object.values(HUES)) {
+    const heading = document.createElement('h2');
+    heading.className = 'hue';
+    heading.textContent = hue.title;
+    rows.append(heading);
+    for (const page of hue.pages) {
+      const title = document.createElement('div');
+      title.className = 'row-title';
+      title.innerHTML = `Page: <b>${page.name}</b> (${page.note}); ink from darkest to lightest:`;
+      rows.append(title);
+      const grid = document.createElement('div');
+      grid.className = 'grid';
+      for (const ink of hue.inks) {
+        const weakest = Object.entries(COLOURS).map(([cls, colour]) => ({ cls, value: ratio(hex(colour), hex(ink.table)) })).sort((a, b) => a.value - b.value)[0];
+        const plain = Object.values(COLOURS).filter((colour) => ratio(hex(colour), hex(ink.table)) >= 4.5).length;
+        const article = document.createElement('article');
+        article.className = 'pal';
+        for (const [key, value] of Object.entries(page.vars)) article.style.setProperty(key, value);
+        article.style.setProperty('--ink-table', ink.table);
+        article.style.setProperty('--ink-text', ink.text);
+        article.style.setProperty('--ink-muted', ink.muted);
+        article.style.setProperty('--ink-head', 'rgba(255, 255, 255, 0.07)');
+        article.style.setProperty('--ink-line', 'rgba(255, 255, 255, 0.12)');
+        article.innerHTML = `<header><h3>Ink: ${ink.name} <span style="font-weight:400;color:#5e5437">(${ink.table})</span></h3><p>Weakest name: <b>${CLASS[weakest.cls]} ${weakest.value.toFixed(1)}:1</b>; ${plain} of 13 at 4.5:1 or more</p></header>
+          <div class="scene"><h4>Dashboard <span class="badge">Imported</span></h4><p class="sub">Deaths, defensives and potions per raider</p></div>`;
+        article.querySelector('.scene').append(document.getElementById('piece').content.cloneNode(true));
+        grid.append(article);
+      }
+      rows.append(grid);
+    }
+  }
+</script>
+</body>
+</html>
