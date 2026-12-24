@@ -138,6 +138,12 @@
   border-radius: 6px;
 }
 
+/* The hint inside an empty field is text too, and the browser's own grey for it is too faint on the field. */
+.rr-input::placeholder {
+  color: var(--rr-ink-soft);
+  opacity: 1;
+}
+
 .rr-input:focus,
 .rr-select:focus {
   border-color: var(--rr-accent);

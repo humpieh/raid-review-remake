@@ -6,7 +6,8 @@
  * each theme (the sidebar's theme switch), on each page and on each tab. A control that is switched off is
  * exempt, and so is text that is only decorative.
  *
- * For every text node it takes the colour the text is written in, walks up through the backgrounds behind it
+ * For every text node, and for the hint inside an empty field, it takes the colour the text is written in, walks up
+ * through the backgrounds behind it
  * (each ancestor's colour and gradient, down to the page's own gradient) and computes the ratio against the
  * worst stop of that gradient: a number that passes here passes wherever on the gradient the text may sit.
  */
@@ -95,6 +96,15 @@
       const text = node.textContent.trim();
       if (node.nodeType === Node.TEXT_NODE && text) measure(parse(style.color), element, size, weight, text);
     }
+  }
+
+  // The hint inside an empty field is text too, in a colour of its own.
+  for (const element of document.querySelectorAll('input[placeholder], textarea[placeholder]')) {
+    if (!element.getClientRects().length || element.closest(':disabled, [aria-disabled="true"]')) continue;
+    const style = getComputedStyle(element);
+    const size = parseFloat(style.fontSize);
+    const weight = style.fontWeight === 'bold' ? 700 : Number(style.fontWeight) || 400;
+    measure(parse(getComputedStyle(element, '::placeholder').color), element, size, weight, `placeholder: ${element.placeholder.trim()}`);
   }
 
   if (!groups.size) {
