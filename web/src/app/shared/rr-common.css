@@ -343,6 +343,20 @@
   color: var(--rr-accent);
 }
 
+/* An action that reads as a link, as the server-rendered pages' link buttons do: "Update", "Show", "Remove". */
+.rr-link-button {
+  padding: 0 0.15rem;
+  font: inherit;
+  color: var(--rr-accent);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.rr-link-button:hover {
+  text-decoration: underline;
+}
+
 .rr-muted {
   color: var(--rr-ink-soft);
 }
