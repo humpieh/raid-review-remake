@@ -45,6 +45,12 @@
   color: var(--rr-danger);
 }
 
+.rr-alert--ok {
+  color: var(--rr-success);
+  background: rgba(76, 194, 123, 0.12);
+  border: 1px solid rgba(76, 194, 123, 0.3);
+}
+
 @media (max-width: 600px) {
   .rr-ingest-toolbar {
     align-items: flex-start;

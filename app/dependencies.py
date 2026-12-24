@@ -22,3 +22,8 @@ def home_path() -> str:
     """Where "back to the application" leads: the welcome page while no guild is tracked (where main.py's
     needs_a_guild sends every other page too), the front page otherwise."""
     return front_path() if guilds.all_guilds() else "/welcome"
+
+
+def safe_next(url: str) -> str:
+    """A page of this site to go on to after a sign-in (the officer's, or Warcraft Logs'); anything else is home."""
+    return url if url.startswith("/") and not url.startswith("//") and not url.startswith("/auth/") else home_path()

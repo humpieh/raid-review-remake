@@ -18,7 +18,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from app import store
-from app.dependencies import front_path, home_path, pop_flash
+from app.dependencies import front_path, home_path, pop_flash, safe_next
 from app.services import officers
 from app.templating import templates
 
@@ -39,13 +39,8 @@ def _signed_in(request: Request) -> Optional[dict]:
     return getattr(request.state, "officer", None)
 
 
-def _safe_next(url: str) -> str:
-    """Where to go after signing in: only a page of this site (anything else is home)."""
-    return url if url.startswith("/") and not url.startswith("//") and not url.startswith("/auth/") else home_path()
-
-
 def _after_sign_in(officer: dict, nxt: str) -> str:
-    return "/auth/password" if officer.get("must_change_password") else _safe_next(nxt)
+    return "/auth/password" if officer.get("must_change_password") else safe_next(nxt)
 
 
 def _sign_in(request: Request, response, officer: dict) -> None:
@@ -76,14 +71,14 @@ def login_page(request: Request, next: str = ""):
     if signed_in:
         return RedirectResponse(_after_sign_in(signed_in, next), status_code=302)
     return templates.TemplateResponse(request, "auth_login.html",
-                                      {"error": None, "next": _safe_next(next), "username": ""})
+                                      {"error": None, "next": safe_next(next), "username": ""})
 
 
 @router.post("/auth/login")
 async def login(request: Request):
     form = await request.form()
     username, password = str(form.get("username", "")), str(form.get("password", ""))
-    nxt = _safe_next(str(form.get("next", "")))
+    nxt = safe_next(str(form.get("next", "")))
 
     def again(error: str):
         return templates.TemplateResponse(request, "auth_login.html",

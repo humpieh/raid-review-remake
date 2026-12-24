@@ -57,7 +57,7 @@
     refreshBtn.hidden = signOutBtn.hidden = true;
     setMessage(`<p class="text-muted mb-2">Sign in to see the logs you have access to on Warcraft Logs,
       including unlisted and private guild logs.</p>
-      <a class="btn btn-primary btn-sm" href="/auth/wcl/login">Sign in with Warcraft Logs</a>`);
+      <a class="btn btn-primary btn-sm" href="/auth/wcl/login?next=${encodeURIComponent(location.pathname + location.search)}">Sign in with Warcraft Logs</a>`);
   }
 
   function statusHtml(imported, job) {

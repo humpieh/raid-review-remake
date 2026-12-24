@@ -6,6 +6,10 @@
     </div>
   </header>
 
+  @if (notice(); as note) {
+    <div class="rr-alert" role="status" [class.rr-alert--bad]="note.bad" [class.rr-alert--ok]="!note.bad">{{ note.text }}</div>
+  }
+
   @if (error(); as err) {
     <div class="rr-alert rr-alert--bad" role="alert">{{ err.message }}</div>
   }
@@ -19,7 +23,7 @@
       <div class="rr-card rr-signin">
         <h2>Sign in to Warcraft Logs</h2>
         <p class="rr-hint">Raid Review reads logs through your own Warcraft Logs account, including unlisted and private guild logs.</p>
-        <a class="rr-btn" href="/auth/wcl/login">Sign in with Warcraft Logs</a>
+        <a class="rr-btn" [attr.href]="wclSignIn">Sign in with Warcraft Logs</a>
       </div>
     } @else {
       @if (waiting(); as waitingFor) {

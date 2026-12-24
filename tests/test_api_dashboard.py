@@ -159,8 +159,8 @@ def test_context_is_what_the_sidebar_and_filter_bar_are_built_from(client, raid)
     assert context["difficulty"] == {"current": difficulty.MYTHIC, "name": "Mythic", "options": [
         {"id": difficulty.HEROIC, "name": "Heroic", "pulls": 2}, {"id": difficulty.MYTHIC, "name": "Mythic", "pulls": 5}]}
     # The filter bar's Tier dropdown, as every page lists it: every tier by id, the current one marked
-    assert context["tiers"] == [{"id": raid.last.id, "name": "Last Raid", "is_current": False},
-                                {"id": raid.current.id, "name": "This Raid", "is_current": True}]
+    assert context["tiers"] == [{"id": raid.last.id, "name": "Last Raid", "wcl_zone_id": 52, "is_current": False},
+                                {"id": raid.current.id, "name": "This Raid", "wcl_zone_id": 53, "is_current": True}]
 
 
 def test_the_visitor_looking_at_heroic_sees_heroic_pulls(client, raid):

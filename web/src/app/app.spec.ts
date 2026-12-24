@@ -15,7 +15,7 @@ const CONTEXT = {
       { id: 5, name: 'Mythic', pulls: 5 },
     ],
   },
-  tiers: [{ id: 1, name: 'This Raid', is_current: true }],
+  tiers: [{ id: 1, name: 'This Raid', wcl_zone_id: 53, is_current: true }],
   officer: { username: 'anna', is_admin: false },
 };
 
@@ -299,10 +299,15 @@ const INGEST = {
   waiting_for_wcl: null,
 };
 
+/** Whether the Ingest tests find the officer signed out of Warcraft Logs (the sign-in card is shown then). */
+let signedOut = false;
+const SIGNED_OUT = { signed_in: false };
+
 const GUILD_RENAMES = { renames: [] };
 
 describe('App', () => {
   beforeEach(async () => {
+    signedOut = false;
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
@@ -316,7 +321,7 @@ describe('App', () => {
               : url.includes('/guilds/renames')
                 ? GUILD_RENAMES
                 : url.includes('/wcl/reports')
-                  ? INGEST
+                  ? (signedOut ? SIGNED_OUT : INGEST)
                   : url.includes('/wcl/live') || url.includes('/wcl/auto-import')
                     ? { enabled: false }
                     : url.includes('/api/bosses')
@@ -437,6 +442,20 @@ describe('App', () => {
     expect(compiled.textContent).toContain('Auto-import new logs');
   });
 
+  it('says how signing in to Warcraft Logs went, and starts it from Ingest', async () => {
+    signedOut = true;
+    await TestBed.inject(Router).navigateByUrl('/ingest?wcl=failed');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).toContain('Warcraft Logs sign-in failed');
+    expect(TestBed.inject(Router).url).toBe('/ingest');     // said once: out of the address again
+    const link = compiled.querySelector<HTMLAnchorElement>('a[href^="/auth/wcl/login"]');
+    expect(link?.getAttribute('href')).toBe('/auth/wcl/login?next=%2Flive%2F%23%2Fingest');
+  });
+
   it('renders the Guilds page with the tracked guild and rename form', async () => {
     await TestBed.inject(Router).navigateByUrl('/guilds');
     const fixture = TestBed.createComponent(App);
@@ -458,6 +477,7 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('Tiers');
     expect(compiled.textContent).toContain('This Raid');
+    expect(compiled.textContent).toContain('(zone 53)');
   });
 
   it('toggles dark mode from the sidebar and remembers it', async () => {

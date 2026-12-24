@@ -35,6 +35,8 @@ export interface DifficultyNav {
 export interface TierOption {
   id: number;
   name: string;
+  /** Warcraft Logs' id of the tier's zone: GET /api/context's tiers carry it (the Tiers page shows it); the pages' filter bars don't. */
+  wcl_zone_id?: number;
   is_current: boolean;
 }
 

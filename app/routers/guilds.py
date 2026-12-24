@@ -48,7 +48,8 @@ def context_data(db: Optional[Session], officer: Optional[dict] = None) -> dict:
     is nothing to count or to list. officer is the signed-in hosted officer (or None on the desktop app)."""
     nav = guild_nav()
     # The filter bar's Tier dropdown on every page: every tier, by id.
-    tiers = ([{"id": t.id, "name": t.name, "is_current": bool(t.is_current)} for t in db.query(Tier).order_by(Tier.id)]
+    tiers = ([{"id": t.id, "name": t.name, "wcl_zone_id": t.wcl_zone_id, "is_current": bool(t.is_current)}
+              for t in db.query(Tier).order_by(Tier.id)]
              if db is not None else [])
     return {
         "guild": {"id": nav["current"], "label": nav["label"]} if nav["current"] else None,

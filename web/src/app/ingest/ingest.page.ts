@@ -1,6 +1,19 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ApiError, ApiService, toApiError } from '../core/api';
 import type { AutoStatus, LiveStatus, QueueRun, ReportsData, WclReport } from './ingest.model';
+
+/** What the Ingest page says for how a signing in to Warcraft Logs went. */
+type SignInOutcome = { text: string; bad: boolean };
+
+const FAILED: SignInOutcome = { text: 'Warcraft Logs sign-in failed. Please try again.', bad: true };
+
+/** By the outcome the site sends in the address (app/routers/wcl.py); one it doesn't know reads as a failure. */
+const SIGN_IN_OUTCOME: Record<string, SignInOutcome> = {
+  'signed-in': { text: 'Signed in to Warcraft Logs.', bad: false },
+  cancelled: { text: 'Warcraft Logs sign-in was cancelled.', bad: true },
+  failed: FAILED,
+};
 
 /** Ingest: the shown guild's Warcraft Logs reports, imports, live mode and auto-import. */
 @Component({
@@ -11,6 +24,8 @@ import type { AutoStatus, LiveStatus, QueueRun, ReportsData, WclReport } from '.
 })
 export class IngestPage implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private timer: ReturnType<typeof setInterval> | null = null;
   private ticks = 0;
@@ -25,10 +40,16 @@ export class IngestPage implements OnInit {
   protected readonly waiting = signal<string | null>(null);
   protected readonly selected = signal<Set<string>>(new Set());
 
+  /** Where signing in to Warcraft Logs starts: it comes back to this page (app/routers/wcl.py). */
+  protected readonly wclSignIn = `/auth/wcl/login?next=${encodeURIComponent('/live/#/ingest')}`;
+  /** How that sign-in went, when the site sends the officer back here to hear it. */
+  protected readonly notice = signal<SignInOutcome | null>(null);
+
   protected readonly selectedCount = computed(() => this.selected().size);
   protected readonly reports = computed(() => this.data()?.reports ?? []);
 
   ngOnInit(): void {
+    this.readSignInOutcome();
     void this.loadReports();
     void this.loadLive();
     void this.loadAuto();
@@ -38,6 +59,16 @@ export class IngestPage implements OnInit {
         clearInterval(this.timer);
       }
     });
+  }
+
+  /** The site puts the outcome in this page's address (`?wcl=…`): shown once, then taken out of the address. */
+  private readSignInOutcome(): void {
+    const outcome = this.route.snapshot.queryParamMap.get('wcl');
+    if (!outcome) {
+      return;
+    }
+    this.notice.set(SIGN_IN_OUTCOME[outcome] ?? FAILED);
+    void this.router.navigate([], { queryParams: { wcl: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   protected async loadReports(refresh = false): Promise<void> {

@@ -15,11 +15,16 @@
   } @else {
     <div class="rr-table-wrap">
       <table class="rr-table">
-        <thead><tr><th>Name</th><th class="text-center">Current?</th><th></th></tr></thead>
+        <thead><tr><th>Name (WCL Zone)</th><th class="text-center">Current?</th><th></th></tr></thead>
         <tbody>
           @for (tier of tiers(); track tier.id) {
             <tr>
-              <td>{{ tier.name }}</td>
+              <td>
+                {{ tier.name }}
+                @if (tier.wcl_zone_id != null) {
+                  <span class="rr-muted rr-small">(zone {{ tier.wcl_zone_id }})</span>
+                }
+              </td>
               <td class="text-center">
                 @if (tier.is_current) {
                   <span class="rr-badge rr-badge--success">Active</span>

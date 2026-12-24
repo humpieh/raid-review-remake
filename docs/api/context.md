@@ -47,7 +47,7 @@ What every page's sidebar and filter bar are built from. Tested in `tests/test_a
       {"id": 5, "name": "Mythic", "pulls": 38}
     ]
   },
-  "tiers": [{"id": 3, "name": "Manaforge Omega", "is_current": true}],
+  "tiers": [{"id": 3, "name": "Manaforge Omega", "wcl_zone_id": 53, "is_current": true}],
   "officer": {"username": "anna", "is_admin": true}
 }
 ```
@@ -56,7 +56,8 @@ What every page's sidebar and filter bar are built from. Tested in `tests/test_a
   test). `guilds[].live` and `guilds[].auto` are the live-mode and auto-import switches.
 - `difficulty.options[].pulls` counts the shown guild's pulls in its current tier for each tracked
   difficulty, whichever one the visitor is looking at; 0 when there is no tier or database.
-- `tiers` lists every tier, oldest first.
+- `tiers` lists every tier, oldest first, each with its Warcraft Logs zone id (`wcl_zone_id`); the pages' own
+  filter bars carry `all_tiers` as `{id, name, is_current}` only.
 - `officer` is the signed-in hosted officer, or `null` on the desktop app. Only an admin
   (`is_admin: true`) may open the combat-log watcher (`/live/#/watcher`) or post to `/wcl/live/pull-ended`.
 - Page-data endpoints use their own filter-bar shapes: `dashboard` carries full tier rows

@@ -323,7 +323,7 @@ def test_the_angular_app_is_where_a_signed_in_officer_lands(hosted, monkeypatch)
     with patch("app.routers.wcl.wcl_auth.exchange_code") as exchange:
         back = client.get("/auth/wcl/callback?code=x&state=the-state", follow_redirects=False)
     exchange.assert_called_once()
-    assert back.status_code == 302 and back.headers["location"] == "/live/"
+    assert back.status_code == 302 and back.headers["location"] == "/live/#/ingest?wcl=signed-in"
 
 
 def test_a_visitor_who_is_not_signed_in_is_sent_to_the_sign_in_page_or_401(hosted):

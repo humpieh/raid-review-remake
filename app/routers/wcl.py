@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app import guilds, store
 from app.database import get_db
-from app.dependencies import flash, home_path
+from app.dependencies import flash, safe_next
 from app.models import Report
 from app.services import wcl_auth
 from app.services.import_queue import import_queue
@@ -38,31 +38,53 @@ def _redirect_uri(request: Request) -> str:
     return str(request.base_url) + "auth/wcl/callback"
 
 
+_APP = "/live/"      # where the Angular app is served (app/main.py)
+
+
 @router.get("/auth/wcl/login")
-def wcl_login(request: Request):
+def wcl_login(request: Request, next: str = ""):
+    """Starts the sign-in at Warcraft Logs; wcl_callback comes back to `next`, a page of this site."""
     state = wcl_auth.new_state()
     request.session["wcl_oauth_state"] = state
+    request.session["wcl_oauth_next"] = next     # kept with the state, so nobody can change it on the way
     wcl_auth.signin_pending = True
     return RedirectResponse(wcl_auth.authorize_url(_redirect_uri(request), state), status_code=302)
+
+
+def _into_app(back: str, outcome: str) -> Optional[str]:
+    """The address that opens the app on the page the sign-in started from, with how it went for that page to say
+    (the app shows no flash messages, so one would wait there until a server-rendered page is opened). None when
+    `back` isn't a page of the app."""
+    if back != _APP and not back.startswith(_APP + "#"):
+        return None
+    page = back[len(_APP):] or "#/ingest"      # a bare app address: the page that says how it went
+    return f"{_APP}{page}{'&' if '?' in page else '?'}wcl={outcome}"
 
 
 @router.get("/auth/wcl/callback")
 def wcl_callback(request: Request, code: str = "", state: str = "", error: str = ""):
     expected = request.session.pop("wcl_oauth_state", None)
+    back = safe_next(request.session.pop("wcl_oauth_next", ""))
     wcl_auth.signin_pending = False
+    outcome, message, category = "signed-in", "Signed in to Warcraft Logs.", "success"
     if error or not code:
-        flash(request, f"Warcraft Logs sign-in was cancelled{f' ({error})' if error else ''}.", "warning")
+        outcome, message, category = ("cancelled",
+                                      f"Warcraft Logs sign-in was cancelled{f' ({error})' if error else ''}.", "warning")
     elif not expected or state != expected:
-        flash(request, "Warcraft Logs sign-in failed (state mismatch) — please try again.", "danger")
+        outcome, message, category = ("failed",
+                                      "Warcraft Logs sign-in failed (state mismatch) — please try again.", "danger")
     else:
         try:
             wcl_auth.exchange_code(code, _redirect_uri(request))
             _reports_cache.clear()
-            flash(request, "Signed in to Warcraft Logs.", "success")
         except httpx.HTTPError as exc:
             logger.exception("WCL token exchange failed")
-            flash(request, f"Warcraft Logs sign-in failed: {exc}", "danger")
-    return RedirectResponse(home_path(), status_code=302)
+            outcome, message, category = "failed", f"Warcraft Logs sign-in failed: {exc}", "danger"
+    into_app = _into_app(back, outcome)
+    if into_app:
+        return RedirectResponse(into_app, status_code=302)
+    flash(request, message, category)
+    return RedirectResponse(back, status_code=302)
 
 
 @router.post("/auth/wcl/logout")

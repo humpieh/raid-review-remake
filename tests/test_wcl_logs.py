@@ -117,3 +117,56 @@ def test_callback_rejects_state_mismatch(client):
     with patch("app.routers.wcl.wcl_auth.exchange_code") as exchange:
         client.get("/auth/wcl/callback?code=x&state=wrong", follow_redirects=False)
     exchange.assert_not_called()
+
+
+def _start_sign_in(client, next=""):
+    """The sign-in's first step, with a state the test knows; the session keeps it and the page to come back to."""
+    from urllib.parse import quote
+    with patch("app.routers.wcl.wcl_auth.new_state", return_value="the-state"):
+        assert client.get(f"/auth/wcl/login?next={quote(next, safe='')}", follow_redirects=False).status_code == 302
+
+
+def _finish(client, query, **exchange):
+    with patch("app.routers.wcl.wcl_auth.exchange_code", **exchange):
+        return client.get(f"/auth/wcl/callback?{query}", follow_redirects=False)
+
+
+def test_the_sign_in_comes_back_to_the_page_it_started_from(client):
+    """A server-rendered page passes where it is (wcl-logs.js), and is told how the sign-in went there."""
+    _start_sign_in(client, "/tiers")
+    back = _finish(client, "code=x&state=the-state")
+    assert back.status_code == 302 and back.headers["location"] == "/tiers"
+    page = client.get("/tiers")
+    assert page.status_code == 200 and "Signed in to Warcraft Logs." in page.text
+    assert "Signed in to Warcraft Logs." not in client.get("/tiers").text     # said once
+
+    _start_sign_in(client, "/tiers")
+    _finish(client, "error=access_denied&state=the-state")
+    assert "Warcraft Logs sign-in was cancelled" in client.get("/tiers").text
+
+
+def test_signing_in_from_the_app_comes_back_to_its_page_and_says_how_it_went_there(client):
+    """The app's Ingest page passes its address, and comes back to it with the outcome in the address: the app
+    shows no flash messages, so one would wait there until a server-rendered page is opened."""
+    import httpx
+    for query, outcome in (("code=x&state=the-state", "signed-in"), ("code=&state=the-state", "cancelled"),
+                           ("code=x&state=wrong", "failed")):
+        _start_sign_in(client, "/live/#/ingest")
+        assert _finish(client, query).headers["location"] == f"/live/#/ingest?wcl={outcome}"
+    _start_sign_in(client, "/live/#/ingest")
+    down = _finish(client, "code=x&state=the-state", side_effect=httpx.ConnectError("down"))
+    assert down.headers["location"] == "/live/#/ingest?wcl=failed"
+    for said in ("Signed in to Warcraft Logs.", "sign-in was cancelled", "sign-in failed"):
+        assert said not in client.get("/tiers").text          # nothing is left for a page to show later
+
+    # The outcome goes after what the page's address already asks for; a bare app address opens on Ingest,
+    # the page that says it.
+    _start_sign_in(client, "/live/#/ingest?refresh=1")
+    assert _finish(client, "code=x&state=the-state").headers["location"] == "/live/#/ingest?refresh=1&wcl=signed-in"
+    _start_sign_in(client, "/live/")
+    assert _finish(client, "code=x&state=the-state").headers["location"] == "/live/#/ingest?wcl=signed-in"
+
+
+def test_the_sign_in_never_comes_back_to_another_site(client):
+    _start_sign_in(client, "https://evil.example")
+    assert _finish(client, "code=x&state=the-state").headers["location"] == "/dashboard"   # home: the desktop app
