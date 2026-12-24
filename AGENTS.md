@@ -107,23 +107,36 @@ Keep input context small enough to work in. Rules:
 
 - Skip filler, preambles and step-by-step narration of obvious actions. Report conclusions, diffs and exact
   errors concisely.
-- When delegating to subagents, ask for a concise summary or conclusion only: never raw file dumps or full
-  logs.
-- Do not spawn a subagent for single-file lookups or quick edits; each subagent costs an extra model loop.
 - When switching to an unrelated task, start fresh or ask the user to compact/reset the context.
 
 ## Parallel subagents
 
 Spawn subagents concurrently when the work splits cleanly (independent codebase exploration, research,
-test triage, or isolated modules): it cuts wall-clock time. Use `explore` for read-only search and `general`
-for multi-step work. Guardrails:
+test triage, or isolated modules): it cuts wall-clock time. Pick the cheapest agent that can do the job:
+`scout` for simple lookups, summaries and test runs; `explore`, on the primary's model, when a read-only
+search needs its reasoning, the web or other shell commands; `general`, on the primary's model, for
+multi-step work. Guardrails:
 
 - Give writers disjoint file/module ownership, and keep read-only/exploration agents separate from writers.
 - Reconcile the diffs and run the relevant tests/builds after child sessions finish; a child saying it is
-  done is not verification.
+  done, or that its tests pass, is not verification.
 - Do not force parallelism for tiny, tightly coupled or sequential edits (one template with its CSS and
   tests, a migration with its model).
 - Pass each child the context it needs: a child session starts fresh.
+
+## Model Tiering & Delegation
+
+Save the higher-end model's tokens: give the simple work to `scout` (`.opencode/agents/scout.md`), a read-only
+subagent on a cheaper model, so its raw output stays out of the primary's context.
+
+- **Delegate to `scout`**: codebase search and grep, listing files, reading docs or logs, summarising
+  output, and running or parsing test suites. Boilerplate edits, formatting and simple lint or type fixes
+  stay on the primary model until a lower-tier agent may edit.
+- **Reserve** for the primary model: architecture decisions, complex debugging, multi-file refactoring,
+  ambiguous requirements, the final diff review, and synthesising subagent results.
+- **Prompt tightly**, and ask for a concise summary only: never raw file dumps or full logs.
+- **Skip the subagent** for a single trivial tool call (one lookup, a few lines of output): it costs less to
+  run directly than a new subagent loop, which starts by loading this file.
 
 ## Live browser verification
 
