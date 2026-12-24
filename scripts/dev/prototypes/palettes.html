@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raid Review: light palettes in which every class colour can be seen</title>
+<style>
+  /*
+   * A prototype for the owner (24 December 2026), not part of the site. No single light background shows all
+   * thirteen class colours: white (Priest), pale yellow (Rogue) and spring green (Monk) need a dark ground, and
+   * the Death Knight's red, the Demon Hunter's purple and the Shaman's blue need a light one. So every palette
+   * here is light overall and gives names a dark ground in one of three ways: nameplates, ink tables, dark cards.
+   * The layout, the fonts, the shapes and the accent are today's; only the colours differ.
+   */
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 32px 48px; background: #f3ece0; color: #2a230a;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 16px; line-height: 1.5;
+  }
+  h1, h2, h3 { font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.01em; }
+  h1 { font-size: 1.7rem; margin: 0; }
+  .lead { max-width: 70rem; color: #5e5437; margin: 6px 0 20px; }
+  .row-title { font-size: 1.15rem; margin: 26px 0 10px; }
+  .row-title small { font-weight: 400; color: #5e5437; font-size: 0.9rem; margin-left: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(590px, 1fr)); gap: 18px; }
+  .pal { border-radius: 12px; overflow: hidden; border: 1px solid rgba(77, 64, 0, 0.13); background: #fffaf3; }
+  .pal > header { padding: 10px 16px; border-bottom: 1px solid rgba(77, 64, 0, 0.13); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .pal > header h3 { margin: 0; font-size: 1rem; }
+  .pal > header p { margin: 2px 0 0; width: 100%; font-size: 0.85rem; color: #5e5437; }
+  .sw { display: inline-flex; gap: 4px; margin-left: auto; }
+  .sw i { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(0, 0, 0, 0.15); }
+
+  /* A small copy of the app's frame. */
+  .win { display: flex; min-height: 468px; background: var(--page); color: var(--ink); font-size: 12px; line-height: 1.4; }
+  .side { flex: none; width: 128px; padding: 10px 8px; background: var(--sidebar); border-right: 1px solid var(--edge-quiet); display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--strong); padding: 2px 4px 8px; border-bottom: 1px solid var(--edge-quiet); margin-bottom: 8px; }
+  .brand img { width: 20px; height: 20px; border-radius: 6px; background: var(--head); }
+  .logo { flex: none; width: 20px; height: 20px; border-radius: 6px; background: linear-gradient(135deg, #f2c14e, #2f7a4a); border: 1px solid rgba(77, 64, 0, 0.2); }
+  .sel { padding: 4px 6px; border: 1px solid var(--input-edge); border-radius: 5px; background: var(--input); color: var(--strong); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .diff { display: flex; margin: 6px 0 8px; border-radius: 6px; overflow: hidden; font-size: 10.5px; }
+  .diff span { flex: 1; text-align: center; padding: 3px 0; background: var(--btn); color: var(--ink); }
+  .diff span.on { background: var(--accent); color: #fff; font-weight: 600; }
+  .lbl { font-size: 8.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding: 6px 4px 2px; }
+  .nav { padding: 3px 6px; border-radius: 5px; color: var(--muted); }
+  .nav.on { background: var(--head); color: var(--strong); font-weight: 600; }
+  .swi { margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding: 5px 4px 0; border-top: 1px solid var(--edge-quiet); color: var(--muted); }
+  .track { position: relative; width: 30px; height: 18px; border-radius: 999px; background: var(--switch); border: 1px solid var(--input-edge); }
+  .track::after { content: ""; position: absolute; top: 1px; left: 1px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+  .acct { padding: 4px 4px 0; font-weight: 600; color: var(--strong); font-size: 10.5px; }
+  .main { flex: 1; min-width: 0; padding: 14px 16px; }
+  .main h4 { font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 17px; margin: 0; color: var(--strong); }
+  .main .sub { color: var(--muted); margin: 0 0 10px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+  .card { background: var(--card); border: 1px solid var(--edge); border-radius: 8px; }
+  .tile { padding: 8px 10px; position: relative; overflow: hidden; }
+  .tile::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+  .tile:nth-child(3)::before { background: var(--good); }
+  .tile b { display: block; font-size: 8.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+  .tile strong { font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 19px; color: var(--strong); }
+  .filters { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: 8px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th { text-align: left; white-space: nowrap; padding: 5px 8px; background: var(--head); color: var(--muted); font-size: 8.8px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  td { padding: 3.6px 8px; border-top: 1px solid var(--edge-quiet2); }
+  td.num { text-align: center; }
+  .badge { display: inline-block; padding: 0.2em 0.55em; border-radius: 999px; font-size: 9.5px; font-weight: 700; background: var(--good); color: #fff; }
+  .name { font-weight: 600; white-space: nowrap; }
+  .name::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 5px; vertical-align: 1px; }
+
+  /* The game's exact class colours (RAID_CLASS_COLORS). */
+  .c-dk { color: #c41e3a; } .c-dh { color: #a330c9; } .c-druid { color: #ff7c0a; } .c-evoke { color: #33937f; }
+  .c-hunter { color: #aad372; } .c-mage { color: #3fc7eb; } .c-monk { color: #00ff98; } .c-paladin { color: #f48cba; }
+  .c-priest { color: #ffffff; } .c-rogue { color: #fff468; } .c-shaman { color: #0070dd; } .c-warlock { color: #8788ee; } .c-warrior { color: #c69b6d; }
+
+  /* Reference: today's light theme, where the Priest is grey and the pale classes are faint. */
+  .ref .c-priest { color: #5c5c66; }
+
+  /* Nameplates: each name on a small dark plate, in its class colour. */
+  .t-plate .name { display: inline-block; background: var(--plate); border-radius: 4px; padding: 0 6px 1px 5px; line-height: 1.5; }
+  /* Ink tables: the card stays light, the table body is dark. */
+  .t-inktable .tcard { overflow: hidden; }
+  .t-inktable .tcard table { background: var(--dark); }
+  .t-inktable .tcard th { background: var(--dark-head); color: var(--on-dark-muted); }
+  .t-inktable .tcard td { color: var(--on-dark); border-color: var(--dark-line); }
+  /* Dark cards: the page and the sidebar stay light, the content cards are dark. */
+  .t-darkcard .card { background: var(--dark); border-color: var(--dark-line); }
+  .t-darkcard .tile b { color: var(--on-dark-muted); }
+  .t-darkcard .tile strong { color: var(--on-dark-strong); }
+  .t-darkcard th { background: var(--dark-head); color: var(--on-dark-muted); }
+  .t-darkcard td { color: var(--on-dark); border-color: var(--dark-line); }
+  .t-darkcard .sel { background: var(--dark); color: var(--on-dark); border-color: var(--dark-line); }
+
+  .legend { max-width: 70rem; font-size: 0.9rem; color: #5e5437; margin-top: 26px; }
+  .legend ul { margin: 6px 0 0; padding-left: 20px; }
+  .legend li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<h1>Light palettes in which every class colour can be seen</h1>
+<p class="lead">
+  Each panel below is a small copy of the Dashboard in a candidate light palette, with one player of every class in
+  the game's exact class colour. The page, the sidebar and the accent stay light; names get a dark ground in one of
+  three ways. Nothing here is live: pick a row and a column, and it goes in.
+</p>
+
+<h2 class="row-title">For reference: today's light theme<small>names as they are now; the Priest is grey and the pale classes are faint</small></h2>
+<div class="grid" id="reference"></div>
+
+<div id="rows"></div>
+
+<p class="legend">
+  <b>The three ways, and what each costs.</b>
+  <ul>
+    <li><b>Nameplates.</b> Every name on a small dark plate. The lightest change to the page; the busiest look, since the plates stand out on a light card.</li>
+    <li><b>Ink tables.</b> Cards stay light, the table bodies turn dark. The numbers turn light too. Calm cards, dark tables.</li>
+    <li><b>Dark cards.</b> The page and the sidebar stay light and every content card is dark: the closest to the dark theme inside a light frame.</li>
+    <li><b>The hues.</b> Ivory is today's warm cream. Porcelain is a neutral light grey-white with a slate ink. Mist is a cool, faintly blue light.</li>
+    <li>On a dark ground the weakest of the class colours are the Death Knight's red, the Demon Hunter's purple and the Shaman's blue, at roughly 3:1 on these grounds, as in the dark theme today. The other ten stand out plainly, the Priest's white included.</li>
+  </ul>
+</p>
+
+<template id="piece">
+  <div class="win">
+    <aside class="side">
+      <div class="brand"><span class="logo"></span>Raid Review</div>
+      <div class="sel">Skitsamma</div>
+      <div class="diff"><span>Heroic 94</span><span class="on">Mythic 940</span></div>
+      <div class="lbl">Analyse</div>
+      <div class="nav on">Dashboard</div>
+      <div class="nav">Bosses</div>
+      <div class="nav">Defensives</div>
+      <div class="nav">Mechanics</div>
+      <div class="swi">Dark mode<span class="track"></span></div>
+      <div class="acct">abe</div>
+    </aside>
+    <div class="main">
+      <h4>Dashboard</h4>
+      <p class="sub">Deaths, defensives and potions per raider <span class="badge">Imported</span></p>
+      <div class="tiles">
+        <div class="card tile"><b>Raid nights</b><strong>2</strong></div>
+        <div class="card tile"><b>Pulls</b><strong>18</strong></div>
+        <div class="card tile"><b>Bosses killed</b><strong>3/9</strong></div>
+      </div>
+      <div class="filters"><span class="sel">This raid ★</span><span class="sel">All raid nights</span></div>
+      <div class="card tcard">
+        <table>
+          <thead><tr><th>Name</th><th class="num">Pulls</th><th class="num">Deaths</th><th>Deaths / pull</th></tr></thead>
+          <tbody>
+            <tr><td><span class="name c-dk">Morthos</span></td><td class="num">776</td><td class="num">54</td><td>0.07</td></tr>
+            <tr><td><span class="name c-dh">Vasharr</span></td><td class="num">702</td><td class="num">61</td><td>0.09</td></tr>
+            <tr><td><span class="name c-druid">Oakheart</span></td><td class="num">688</td><td class="num">38</td><td>0.06</td></tr>
+            <tr><td><span class="name c-evoke">Zyreth</span></td><td class="num">640</td><td class="num">47</td><td>0.07</td></tr>
+            <tr><td><span class="name c-hunter">Thalwen</span></td><td class="num">610</td><td class="num">66</td><td>0.11</td></tr>
+            <tr><td><span class="name c-mage">Siara</span></td><td class="num">598</td><td class="num">41</td><td>0.07</td></tr>
+            <tr><td><span class="name c-monk">Kaelin</span></td><td class="num">577</td><td class="num">52</td><td>0.09</td></tr>
+            <tr><td><span class="name c-paladin">Aurelia</span></td><td class="num">540</td><td class="num">29</td><td>0.05</td></tr>
+            <tr><td><span class="name c-priest">Lumen</span></td><td class="num">522</td><td class="num">35</td><td>0.07</td></tr>
+            <tr><td><span class="name c-rogue">Vex</span></td><td class="num">498</td><td class="num">71</td><td>0.14</td></tr>
+            <tr><td><span class="name c-shaman">Rumka</span></td><td class="num">471</td><td class="num">44</td><td>0.09</td></tr>
+            <tr><td><span class="name c-warlock">Morgrimm</span></td><td class="num">430</td><td class="num">58</td><td>0.13</td></tr>
+            <tr><td><span class="name c-warrior">Anna</span></td><td class="num">402</td><td class="num">33</td><td>0.08</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+  const HUES = {
+    ivory: {
+      title: 'Ivory', note: "today's warm cream",
+      vars: {
+        '--page': 'linear-gradient(38.99deg, #e7dbd0 12.92%, #dfd0b2 32.92%, #e0d6a3 52.11%)', '--sidebar': 'rgba(255, 244, 228, 0.7)',
+        '--card': '#fffaf2', '--ink': '#3f3510', '--strong': '#2a230a', '--muted': '#5e5437', '--edge': '#7d735c', '--input-edge': '#8a7f66',
+        '--edge-quiet': 'rgba(77, 64, 0, 0.13)', '--edge-quiet2': 'rgba(77, 64, 0, 0.11)', '--input': '#fff4e6', '--btn': 'rgba(77, 64, 0, 0.08)',
+        '--head': 'rgba(77, 64, 0, 0.07)', '--accent': '#5865f2', '--good': '#1b7a44', '--switch': '#dcd4bf',
+        '--plate': '#141210', '--dark': '#1b1916', '--dark-head': 'rgba(255, 255, 255, 0.07)', '--dark-line': 'rgba(255, 255, 255, 0.12)',
+        '--on-dark': '#e8e2d4', '--on-dark-strong': '#fffaf0', '--on-dark-muted': '#b3aa95',
+      },
+      swatches: ['#fffaf2', '#dfd0b2', '#3f3510', '#1b1916', '#5865f2'],
+    },
+    porcelain: {
+      title: 'Porcelain', note: 'a neutral light grey-white, slate ink',
+      vars: {
+        '--page': 'linear-gradient(38.99deg, #eef0f3 12.92%, #e4e7eb 32.92%, #ebeef2 52.11%)', '--sidebar': 'rgba(255, 255, 255, 0.72)',
+        '--card': '#ffffff', '--ink': '#1f2430', '--strong': '#14181f', '--muted': '#59616e', '--edge': '#737b88', '--input-edge': '#7a828f',
+        '--edge-quiet': 'rgba(31, 36, 48, 0.12)', '--edge-quiet2': 'rgba(31, 36, 48, 0.1)', '--input': '#f5f6f8', '--btn': 'rgba(31, 36, 48, 0.07)',
+        '--head': 'rgba(31, 36, 48, 0.06)', '--accent': '#5865f2', '--good': '#1b7a44', '--switch': '#dde0e5',
+        '--plate': '#12161d', '--dark': '#1c212b', '--dark-head': 'rgba(255, 255, 255, 0.07)', '--dark-line': 'rgba(255, 255, 255, 0.12)',
+        '--on-dark': '#e6ebf2', '--on-dark-strong': '#ffffff', '--on-dark-muted': '#a9b4c2',
+      },
+      swatches: ['#ffffff', '#e4e7eb', '#1f2430', '#1c212b', '#5865f2'],
+    },
+    mist: {
+      title: 'Mist', note: 'a cool, faintly blue light',
+      vars: {
+        '--page': 'linear-gradient(38.99deg, #e3ebf3 12.92%, #d8e2ee 32.92%, #dfe8f2 52.11%)', '--sidebar': 'rgba(248, 251, 255, 0.72)',
+        '--card': '#f9fbfe', '--ink': '#1b2532', '--strong': '#0f1720', '--muted': '#52606f', '--edge': '#6b7a8c', '--input-edge': '#71819a',
+        '--edge-quiet': 'rgba(27, 37, 50, 0.12)', '--edge-quiet2': 'rgba(27, 37, 50, 0.1)', '--input': '#eef3f9', '--btn': 'rgba(27, 37, 50, 0.07)',
+        '--head': 'rgba(27, 37, 50, 0.06)', '--accent': '#4f6df5', '--good': '#1b7a44', '--switch': '#d9e1ea',
+        '--plate': '#10151c', '--dark': '#171d26', '--dark-head': 'rgba(255, 255, 255, 0.07)', '--dark-line': 'rgba(255, 255, 255, 0.12)',
+        '--on-dark': '#e4ebf3', '--on-dark-strong': '#ffffff', '--on-dark-muted': '#a4b2c2',
+      },
+      swatches: ['#f9fbfe', '#d8e2ee', '#1b2532', '#171d26', '#4f6df5'],
+    },
+  };
+  const WAYS = [
+    ['t-plate', 'Nameplates', 'each name on a small dark plate, in its class colour'],
+    ['t-inktable', 'Ink tables', 'the cards stay light, the table bodies are dark'],
+    ['t-darkcard', 'Dark cards', 'a light page and sidebar, dark content cards'],
+  ];
+
+  function palette(hue, way, extraClass) {
+    const article = document.createElement('article');
+    article.className = `pal ${way} ${extraClass || ''}`;
+    for (const [key, value] of Object.entries(hue.vars)) article.style.setProperty(key, value);
+    const swatches = hue.swatches.map((colour) => `<i style="background:${colour}"></i>`).join('');
+    const info = WAYS.find((w) => w[0] === way);
+    article.innerHTML = info
+      ? `<header><h3>${hue.title}, ${info[1].toLowerCase()}</h3><span class="sw">${swatches}</span><p>${hue.note[0].toUpperCase() + hue.note.slice(1)}: ${info[2]}.</p></header>`
+      : `<header><h3>${hue.title}</h3><span class="sw">${swatches}</span><p>${hue.note}.</p></header>`;
+    article.append(document.getElementById('piece').content.cloneNode(true));
+    return article;
+  }
+
+  document.getElementById('reference').append(palette(HUES.ivory, 't-none', 'ref'));
+  document.querySelector('#reference .pal > header h3').textContent = 'Ivory, as it is now';
+  document.querySelector('#reference .pal > header p').textContent = "Today's light theme: the names in their class colours on the light card, the Priest in grey.";
+  for (const [way, title, note] of WAYS) {
+    const heading = document.createElement('h2');
+    heading.className = 'row-title';
+    heading.innerHTML = `${title}<small>${note}</small>`;
+    document.getElementById('rows').append(heading);
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    for (const hue of Object.values(HUES)) grid.append(palette(hue, way));
+    document.getElementById('rows').append(grid);
+  }
+</script>
+</body>
+</html>
