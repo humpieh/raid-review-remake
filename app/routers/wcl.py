@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app import guilds, store
 from app.database import get_db
-from app.dependencies import flash
+from app.dependencies import flash, home_path
 from app.models import Report
 from app.services import wcl_auth
 from app.services.import_queue import import_queue
@@ -62,7 +62,7 @@ def wcl_callback(request: Request, code: str = "", state: str = "", error: str =
         except httpx.HTTPError as exc:
             logger.exception("WCL token exchange failed")
             flash(request, f"Warcraft Logs sign-in failed: {exc}", "danger")
-    return RedirectResponse("/dashboard", status_code=302)
+    return RedirectResponse(home_path(), status_code=302)
 
 
 @router.post("/auth/wcl/logout")

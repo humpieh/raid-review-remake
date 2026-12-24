@@ -63,6 +63,11 @@ Production: `https://raid-review-ten.vercel.app`. Never use the `raid-review-ski
 - **Warcraft Logs rate-limits by the hour** (measured once: about 17 full logs used an hour of the
   allowance). Hosted, the client raises `WCLRateLimited` instead of sleeping and records
   `wcl_waiting_until()`; nothing may wait out a long `Retry-After` inside a request.
+- **The Angular app at `/live/` is the hosted site's default interface** (owner's call, 2026-12-24): `/` and
+  every landing redirect (sign-in, a saved password, the Warcraft Logs sign-in's return, the welcome page) lead
+  there; sign-in, setup and welcome stay server-rendered as the way in. Take a landing address from
+  `front_path()` / `home_path()` in `app/dependencies.py`, never a typed `/dashboard`. The desktop app still
+  opens the server-rendered dashboard.
 
 ## Commands
 
@@ -136,7 +141,7 @@ the Angular app at `/live/`. Load the `browser` skill before the first browser t
 ## Deploying
 
 ```powershell
-cd web; ng build; cd ..                       # the built watcher is not in git and the site serves it at /live/
+cd web; ng build; cd ..                       # the built Angular app is not in git and the site serves it at /live/
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy-hosted.ps1
 ```
 

@@ -19,7 +19,7 @@ from app.services import wcl_auth
 from app.services.wcl_auth import TOKEN_URL
 from app.templating import templates
 from app.database import dispose, get_db, session_for
-from app.dependencies import flash
+from app.dependencies import flash, front_path
 from app.models import RaiderRename, Report, Tier
 from app.services.import_queue import import_queue
 from app.services.ingestion import _extract_code
@@ -71,7 +71,7 @@ def context_json(request: Request, db: Session = Depends(get_db)):
 def welcome(request: Request):
     """First run: no guild tracked yet (main.py sends every page here until one is added)."""
     if guilds.all_guilds():
-        return RedirectResponse(url="/dashboard", status_code=302)
+        return RedirectResponse(url=front_path(), status_code=302)
     return templates.TemplateResponse(request, "welcome.html", {
         "has_credentials": bool(settings.wcl_client_id and settings.wcl_client_secret), "port": settings.port,
         # A log that is unlisted or private on Warcraft Logs can only be read as the signed-in user, so the

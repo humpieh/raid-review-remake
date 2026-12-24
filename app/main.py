@@ -13,6 +13,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app import difficulty, guilds, store
 from app.config import APP_DIR, PROJECT_DIR
 from app.db_setup import is_current, prepare_guild
+from app.dependencies import home_path
 from app.routers import (auth, bosses, dashboard, guilds as guilds_router, improve, mechanics, raiders, system, tools,
                          view, wcl)
 from app.services import updates
@@ -129,7 +130,7 @@ async def needs_officer(request, call_next):
     # signed-in officer; its /watcher page redirects anyone who is not an admin).
     if path.startswith(_WATCHER_REPORTS) and not found["officer"].get("is_admin"):
         if page:
-            return RedirectResponse("/dashboard", status_code=302)
+            return RedirectResponse(home_path(), status_code=302)
         return JSONResponse({"detail": "Only an admin can use the combat-log watcher."}, status_code=403)
     response = await call_next(request)
     if found["renewed"]:      # back after a while: the cookie lasts SESSION_DAYS from now
@@ -165,9 +166,9 @@ def favicon():
 
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 
-# The Angular app (web/, built with `ng build`): today the combat-log watcher of live mode, which tells this
-# site the second a raid pull ends (app/services/live_import.py). Built files aren't kept in git, so it is
-# served when a build is there.
+# The Angular app (web/, built with `ng build`): the hosted site's default interface (app/dependencies.py:
+# front_path), with the log watcher of live mode in it (app/services/live_import.py). Built files aren't kept
+# in git, so it is served when a build is there; the deploy script refuses a deployment without them.
 _angular = PROJECT_DIR / "web" / "dist" / "raid-review-web" / "browser"
 if _angular.is_dir():
     app.mount("/live", StaticFiles(directory=_angular, html=True), name="live")

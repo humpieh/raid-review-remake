@@ -109,3 +109,19 @@ def _signed_in_officer(request):
 
 
 templates.env.globals["signed_in_officer"] = _signed_in_officer
+
+
+def _front_path() -> str:
+    from app.dependencies import front_path   # it asks the storage which kind of site this is
+    return front_path()
+
+
+templates.env.globals["front_path"] = _front_path
+
+
+def _home_path() -> str:
+    from app.dependencies import home_path   # the same, and whether a guild is tracked
+    return home_path()
+
+
+templates.env.globals["home_path"] = _home_path

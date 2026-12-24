@@ -2,8 +2,10 @@
 
 Before the first officer exists, the access key guards the site (app/main.py) and lets its holder create the
 first admin here (GET /auth/setup). From then on everyone signs in with a username and a password; a sign-in
-lasts SESSION_DAYS and starts over whenever the officer returns. Admins manage the others on /officers: a new
-officer starts with a temporary password made up for them, which they must change at their first sign-in.
+lasts SESSION_DAYS and starts over whenever the officer returns. Admins manage the others on the app's Officers
+page (/live/#/officers, where the first admin lands; the server-rendered /officers page and its forms are still
+there): a new officer starts with a temporary password made up for them, which they must change at their first
+sign-in. These pages are the way in: where they lead afterwards is home (app/dependencies.py: home_path).
 
 The desktop app has one user and no sign-in: these pages send it back to the dashboard.
 """
@@ -16,7 +18,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from app import store
-from app.dependencies import pop_flash
+from app.dependencies import front_path, home_path, pop_flash
 from app.services import officers
 from app.templating import templates
 
@@ -38,8 +40,8 @@ def _signed_in(request: Request) -> Optional[dict]:
 
 
 def _safe_next(url: str) -> str:
-    """Where to go after signing in: only a page of this site."""
-    return url if url.startswith("/") and not url.startswith("//") and not url.startswith("/auth/") else "/dashboard"
+    """Where to go after signing in: only a page of this site (anything else is home)."""
+    return url if url.startswith("/") and not url.startswith("//") and not url.startswith("/auth/") else home_path()
 
 
 def _after_sign_in(officer: dict, nxt: str) -> str:
@@ -65,7 +67,7 @@ def _locked(officer: Optional[dict]) -> bool:
 # --- Signing in and out ----------------------------------------------------------------------------------------
 
 @router.get("/auth/login")
-def login_page(request: Request, next: str = "/dashboard"):
+def login_page(request: Request, next: str = ""):
     if not store.hosted():
         return RedirectResponse("/dashboard", status_code=302)
     if not store.officers_exist():
@@ -81,7 +83,7 @@ def login_page(request: Request, next: str = "/dashboard"):
 async def login(request: Request):
     form = await request.form()
     username, password = str(form.get("username", "")), str(form.get("password", ""))
-    nxt = _safe_next(str(form.get("next", "/dashboard")))
+    nxt = _safe_next(str(form.get("next", "")))
 
     def again(error: str):
         return templates.TemplateResponse(request, "auth_login.html",
@@ -153,7 +155,7 @@ async def change_password(request: Request):
                                           {"error": error, "forced": forced, "username": officer["username"]},
                                           status_code=400)
     store.update_officer(officer["id"], password_hash=officers.hash_password(new), must_change_password=False)
-    return RedirectResponse("/dashboard", status_code=303)
+    return RedirectResponse(home_path(), status_code=303)
 
 
 # --- The first officer -----------------------------------------------------------------------------------------
@@ -183,7 +185,7 @@ async def setup(request: Request):
                                           {"error": error, "username": username}, status_code=400)
     first = store.add_officer(username.lower(), officers.hash_password(password), is_admin=True)
     store.update_officer(first["id"], must_change_password=False, signed_in_at=datetime.now(timezone.utc))
-    response = RedirectResponse("/officers", status_code=303)
+    response = RedirectResponse(front_path() + "#/officers", status_code=303)   # the app's Officers page
     _sign_in(request, response, store.officer_by_id(first["id"]))
     return response
 

@@ -16,7 +16,9 @@ def test_a_fresh_install_tracks_no_guild_and_shows_the_welcome_page(registry, mo
     registry.unlink()
     assert guilds.all_guilds() == [] and guilds.current_id() == "" and guilds.current() is None
     client = TestClient(app)
-    resp = client.get("/dashboard", headers={"accept": "text/html"}, follow_redirects=False)
+    browser = {"accept": "text/html"}
+    assert client.get("/", headers=browser, follow_redirects=False).headers["location"] == "/welcome"
+    resp = client.get("/dashboard", headers=browser, follow_redirects=False)
     assert resp.status_code == 302 and resp.headers["location"] == "/welcome"
     assert client.get("/wcl/reports").status_code == 409
     page = client.get("/welcome").text
@@ -24,6 +26,8 @@ def test_a_fresh_install_tracks_no_guild_and_shows_the_welcome_page(registry, mo
     g = guilds.add("First", wcl_id=5)
     assert guilds.current_id() == g.id   # the only guild is the shown one
     assert client.get("/welcome", follow_redirects=False).headers["location"] == "/dashboard"
+    # The desktop app's front page is the server-rendered dashboard (the Angular app is the hosted site's).
+    assert client.get("/", headers=browser, follow_redirects=False).headers["location"] == "/dashboard"
 
 
 def test_the_welcome_page_asks_for_the_wcl_client_checks_it_and_saves_it(registry, monkeypatch, tmp_path):

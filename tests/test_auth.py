@@ -3,9 +3,11 @@
 The storage functions are faked here, so these run everywhere without PostgreSQL; the real tables are exercised
 by tests/test_hosted_postgres.py when RAIDREVIEW_TEST_DATABASE_URL is set.
 """
+import contextlib
 import re
 from collections import Counter
 from html import unescape
+from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -139,6 +141,8 @@ def hosted(monkeypatch):
                  "officer_by_name", "officer_by_id", "admin_count", "add_officer", "update_officer",
                  "open_session", "find_session", "end_session", "end_sessions"):
         monkeypatch.setattr(store, name, getattr(fake, name))
+    # Hosted, asking whether the visitor is signed in to Warcraft Logs takes the storage's lock.
+    monkeypatch.setattr(store, "advisory_lock", lambda name: contextlib.nullcontext())
     monkeypatch.delenv("ACCESS_KEY", raising=False)
     monkeypatch.delenv("RR_GUILD", raising=False)
     guilds._cached, guilds._cached_at = [], 0.0
@@ -197,7 +201,7 @@ def test_the_access_key_guards_setup_until_the_first_officer_exists(hosted, monk
 
     made = client.post("/auth/setup", data={"username": "boss", "password": "Raidleader1", "again": "Raidleader1"},
                        follow_redirects=False)
-    assert made.status_code == 303 and made.headers["location"] == "/officers"
+    assert made.status_code == 303 and made.headers["location"] == "/live/#/officers"
     assert hosted.officer_by_name("boss")["is_admin"] is True
 
     # Once an officer exists the access key opens nothing and is not asked for: the sign-in page is the gate.
@@ -223,7 +227,7 @@ def test_the_first_admin_signs_up_and_lands_on_the_officers_page(hosted):
 
     made = client.post("/auth/setup", data={"username": "Boss", "password": "Raidleader1", "again": "Raidleader1"},
                        follow_redirects=False)
-    assert made.status_code == 303 and made.headers["location"] == "/officers"
+    assert made.status_code == 303 and made.headers["location"] == "/live/#/officers"
     cookie = made.headers["set-cookie"]
     assert cookie.startswith("rr_officer=") and "HttpOnly" in cookie and "Secure" in cookie
     assert "SameSite=lax" in cookie and f"Max-Age={store.SESSION_DAYS * 86400}" in cookie
@@ -258,15 +262,16 @@ def test_signing_in_and_out(hosted):
     assert hosted.officer_by_name("alice")["failed_attempts"] == 0
     assert hosted.officer_by_name("alice")["signed_in_at"] is not None
 
-    # Signed in, the sign-in page sends them on; the page shows who is signed in.
-    assert client.get("/auth/login", follow_redirects=False).headers["location"] == "/dashboard"
+    # Signed in, the sign-in page sends them on (home: with no guild tracked here, the welcome page); the page
+    # shows who is signed in.
+    assert client.get("/auth/login", follow_redirects=False).headers["location"] == "/welcome"
     assert "alice" in client.get("/auth/password").text
 
     # Only a page of this site is a next page.
     other = _client()
     for bad_next in ("//evil.example", "https://evil.example", "/auth/login"):
         left = _sign_in(other, "alice", "Raidleader1", next=bad_next)
-        assert left.status_code == 303 and left.headers["location"] == "/dashboard"
+        assert left.status_code == 303 and left.headers["location"] == "/welcome"
 
     token_hash = officers.token_hash(client.cookies.get("rr_officer"))
     assert token_hash in hosted.session_rows
@@ -276,6 +281,49 @@ def test_signing_in_and_out(hosted):
     assert token_hash not in hosted.session_rows
     landed = client.get("/auth/password", headers=HTML, follow_redirects=False)
     assert landed.status_code == 302 and landed.headers["location"] == "/auth/login?next=/auth/password"
+
+
+def _track_a_guild(monkeypatch):
+    """One guild tracked, as on the live site: then home is the application's front page, not the welcome page."""
+    monkeypatch.setattr(store, "list_guilds", lambda: [{"id": "main", "name": "Test"}])
+    guilds._cached, guilds._cached_at = [], 0.0
+
+
+def test_the_angular_app_is_where_a_signed_in_officer_lands(hosted, monkeypatch):
+    """Owner, 2026-12-24: the Angular app (/live/) is the hosted site's default interface. The sign-in, the first
+    admin, a saved password and the return from the Warcraft Logs sign-in all lead there; the sign-in, setup and
+    welcome pages stay server-rendered, as the way in."""
+    from app.services import wcl_auth
+    client, other = _client(), _client()
+    # Nothing tracked yet: the welcome page is the way in, and adding the first guild opens the app.
+    page = client.get("/welcome")
+    assert page.status_code == 200 and "location.href = '/live/'" in page.text
+    _track_a_guild(monkeypatch)
+    _officer(hosted, "alice", is_admin=True)
+
+    # Signed out, the front page is the sign-in page: signing in from there comes back to it, which is the app;
+    # signing in with no page asked for opens the app directly.
+    assert client.get("/", headers=HTML, follow_redirects=False).headers["location"] == "/auth/login?next=/"
+    assert _sign_in(client, "alice", "Raidleader1", next="/").headers["location"] == "/"
+    assert 'name="next" value="/live/"' in other.get("/auth/login").text
+    assert _sign_in(other, "alice", "Raidleader1").headers["location"] == "/live/"
+    assert client.get("/", headers=HTML, follow_redirects=False).headers["location"] == "/live/"
+    assert client.get("/auth/login", follow_redirects=False).headers["location"] == "/live/"
+    assert client.get("/welcome", follow_redirects=False).headers["location"] == "/live/"
+
+    # A page asked for still wins: a bookmark of a server-rendered page comes back there.
+    assert _sign_in(_client(), "alice", "Raidleader1", next="/bosses").headers["location"] == "/bosses"
+
+    # A saved password, and coming back from signing in to Warcraft Logs.
+    saved = client.post("/auth/password", data={"current": "Raidleader1", "password": "Anotherpass1",
+                                                "again": "Anotherpass1"}, follow_redirects=False)
+    assert saved.status_code == 303 and saved.headers["location"] == "/live/"
+    monkeypatch.setattr(wcl_auth, "new_state", lambda: "the-state")
+    client.get("/auth/wcl/login", follow_redirects=False)
+    with patch("app.routers.wcl.wcl_auth.exchange_code") as exchange:
+        back = client.get("/auth/wcl/callback?code=x&state=the-state", follow_redirects=False)
+    exchange.assert_called_once()
+    assert back.status_code == 302 and back.headers["location"] == "/live/"
 
 
 def test_a_visitor_who_is_not_signed_in_is_sent_to_the_sign_in_page_or_401(hosted):
@@ -312,7 +360,7 @@ def test_five_wrong_passwords_lock_the_account_for_fifteen_minutes(hosted):
 
     hosted.update_officer(1, locked_until=datetime.now(timezone.utc) - timedelta(seconds=1))
     after = _sign_in(client, "bob", "Raidleader1")
-    assert after.status_code == 303 and after.headers["location"] == "/dashboard"
+    assert after.status_code == 303 and after.headers["location"] == "/welcome"
     assert hosted.officer_by_name("bob")["locked_until"] is None
 
 
@@ -339,13 +387,13 @@ def test_a_temporary_password_must_be_changed_before_anything_else(hosted):
 
     saved = client.post("/auth/password", data={"current": "ignored", "password": "Newpassword1",
                                                 "again": "Newpassword1"}, follow_redirects=False)
-    assert saved.status_code == 303 and saved.headers["location"] == "/dashboard"
+    assert saved.status_code == 303 and saved.headers["location"] == "/welcome"
     row = hosted.officer_by_name("newbie")
     assert row["must_change_password"] is False and officers.check_password("Newpassword1", row["password_hash"])
 
     fresh = _client()
     assert _sign_in(fresh, "newbie", "Temporarypw1").status_code == 401
-    assert _sign_in(fresh, "newbie", "Newpassword1").headers["location"] == "/dashboard"
+    assert _sign_in(fresh, "newbie", "Newpassword1").headers["location"] == "/welcome"
 
 
 def test_changing_a_password_later_needs_the_current_one(hosted):
@@ -359,7 +407,7 @@ def test_changing_a_password_later_needs_the_current_one(hosted):
     assert wrong.status_code == 400 and "The current password is wrong." in wrong.text
     saved = client.post("/auth/password", data={"current": "Raidleader1", "password": "Anotherpass1",
                                                 "again": "Anotherpass1"}, follow_redirects=False)
-    assert saved.status_code == 303 and saved.headers["location"] == "/dashboard"
+    assert saved.status_code == 303 and saved.headers["location"] == "/welcome"
     assert officers.check_password("Anotherpass1", hosted.officer_by_name("carol")["password_hash"])
 
 
@@ -411,6 +459,8 @@ def test_only_admins_can_open_the_combat_log_watcher(hosted, monkeypatch):
                         lambda db=None: {"current": 5, "name": "Mythic", "options": []})
     guilds._cached, guilds._cached_at = [], 0.0
     assert 'data-ui="watcher-link"' in admin.get("/officers").text
+    # Opening the watcher's address as a page sends an officer who isn't an admin to the app.
+    assert officer.get("/wcl/live/pull-ended", headers=HTML, follow_redirects=False).headers["location"] == "/live/"
     assert 'data-ui="watcher-link"' not in officer.get("/auth/password").text
 
 

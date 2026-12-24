@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.death_limit import counted_casts, counted_deaths, death_limit, trigger_counts
 from app.templating import templates
-from app.dependencies import flash, pop_flash
+from app.dependencies import flash, home_path, pop_flash
 from app.mechanics import BOSS_MECHANICS, boss_order_key
 from app.models import CastEvent, Death, Fight, FightPlayer, Raider, Report, Tier, WipeBlame
 from app.routers.mechanics import _mechanic_rows
@@ -95,7 +95,7 @@ def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[
 
 @router.get("/", response_class=HTMLResponse)
 def root(request: Request):
-    return RedirectResponse(url="/dashboard", status_code=302)
+    return RedirectResponse(url=home_path(), status_code=302)
 
 
 def _tier_data(tier: Optional[Tier]) -> Optional[dict]:

@@ -86,7 +86,7 @@ document.getElementById('welcomeForm')?.addEventListener('submit', async (e) => 
   const resp = await fetch('/guilds/add', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url: document.getElementById('welcomeUrl').value }) });
   const data = await resp.json().catch(() => ({}));
-  if (resp.ok) { location.href = '/dashboard'; return; }
+  if (resp.ok) { location.href = '{{ front_path() }}'; return; }
   error.textContent = data.detail || `HTTP ${resp.status}`;
   btn.disabled = false; btn.textContent = 'Add guild';
 });
