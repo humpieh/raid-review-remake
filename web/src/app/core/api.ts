@@ -224,6 +224,11 @@ export class ApiService {
     return this.post('/bosses/blame/remove', { fight_id: fightId, raider_ids: raiderIds });
   }
 
+  /** Make another tier the one every page shows by default. */
+  setCurrentTier(tierId: number): Promise<void> {
+    return this.submitForm(`/tiers/${tierId}/set-current`);
+  }
+
   /** The Improve tab's state for one raider and boss (the server renders the result). */
   improveState<T>(raiderId: string | number, boss: string): Promise<T> {
     return this.get<T>(`/raiders/${encodeURIComponent(String(raiderId))}/improve?boss=${encodeURIComponent(boss)}`);

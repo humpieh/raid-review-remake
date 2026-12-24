@@ -1,0 +1,43 @@
+<section class="rr-tiers">
+  <header class="rr-page-header">
+    <div>
+      <h1 class="rr-page-title">Tiers</h1>
+      <p class="rr-page-subtitle">Created automatically per Warcraft Logs zone. The current tier is what every page shows by default.</p>
+    </div>
+  </header>
+
+  @if (error(); as err) {
+    <div class="rr-alert rr-alert--bad" role="alert">{{ err }}</div>
+  }
+
+  @if (!tiers().length) {
+    <div class="rr-empty">No tiers yet. Ingest a report to create the first tier automatically.</div>
+  } @else {
+    <div class="rr-table-wrap">
+      <table class="rr-table">
+        <thead><tr><th>Name</th><th class="text-center">Current?</th><th></th></tr></thead>
+        <tbody>
+          @for (tier of tiers(); track tier.id) {
+            <tr>
+              <td>{{ tier.name }}</td>
+              <td class="text-center">
+                @if (tier.is_current) {
+                  <span class="rr-badge rr-badge--success">Active</span>
+                } @else {
+                  <span class="rr-badge rr-badge--muted">—</span>
+                }
+              </td>
+              <td class="text-right">
+                @if (!tier.is_current) {
+                  <button type="button" class="rr-btn rr-btn--ghost" [disabled]="saving() === tier.id" (click)="setCurrent(tier.id)">
+                    {{ saving() === tier.id ? 'Setting…' : 'Set as current' }}
+                  </button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

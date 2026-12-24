@@ -9,6 +9,7 @@ import { MechanicsPage } from './mechanics/mechanics.page';
 import { OfficersPage } from './officers/officers.page';
 import { RaiderPage } from './raider/raider.page';
 import { ShellComponent } from './shell/shell.component';
+import { TiersPage } from './tiers/tiers.page';
 import { ToolsPage } from './tools/tools.page';
 
 export const routes: Routes = [
@@ -20,6 +21,7 @@ export const routes: Routes = [
       { path: 'dashboard', component: DashboardPage, data: { title: 'Dashboard' } },
       { path: 'ingest', component: IngestPage, data: { title: 'Ingest' } },
       { path: 'guilds', component: GuildsPage, data: { title: 'Guilds' } },
+      { path: 'tiers', component: TiersPage, data: { title: 'Tiers' } },
       { path: 'bosses', component: BossesPage, data: { title: 'Bosses' } },
       { path: 'mechanics', component: MechanicsPage, data: { title: 'Mechanics' } },
       { path: 'defensives', component: ToolsPage, data: { title: 'Defensives' } },

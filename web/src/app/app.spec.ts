@@ -449,6 +449,17 @@ describe('App', () => {
     expect(compiled.textContent).toContain('Character renames');
   });
 
+  it('renders the Tiers page from the context', async () => {
+    await TestBed.inject(Router).navigateByUrl('/tiers');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).toContain('Tiers');
+    expect(compiled.textContent).toContain('This Raid');
+  });
+
   it('toggles dark mode from the sidebar and remembers it', async () => {
     await TestBed.inject(Router).navigateByUrl('/dashboard');
     const fixture = TestBed.createComponent(App);
