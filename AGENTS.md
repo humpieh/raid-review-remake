@@ -4,6 +4,32 @@ Guidance for agents working in this repository. The long-form record of decision
 `docs/development.md`; the counting rules are `docs/data-rules.md`; adding a boss mechanic starts at
 `docs/adding-a-mechanic.md`. Read those before changing mechanics or rules: they hold the owner's calls.
 
+## Fast verification commands
+
+Run these from the repository root unless noted. Use the targeted form instead of the full suite or a whole-app
+build for a small change.
+
+```powershell
+# Python: one test file, or one test case
+uv run pytest tests/test_auth.py -q -p no:warnings
+uv run pytest tests/test_auth.py::test_signing_in_and_out -q -p no:warnings
+
+# Angular: one spec file
+cd web; ng test --watch=false --include src/app/app.spec.ts
+
+# Angular typecheck (whole app; no changed-files-only lint/typecheck is configured)
+cd web; npx tsc --noEmit -p tsconfig.app.json
+
+# Dev server: the pages and the built Angular app at /live/
+uv run uvicorn app.main:app --reload --port 8000
+
+# Angular watch build while that server runs (separate terminal)
+cd web; npm run watch
+```
+
+There is no ESLint config, no Prettier config and no Python linter, so there is no changed-files-only lint
+command; `ng build` and the Angular test build typecheck the app.
+
 ## What this is
 
 Raid Review, a Warcraft Logs analysis app for a guild's officers, in one Python package (`app/`):
@@ -60,6 +86,26 @@ The Angular app in `web/` has its own tests and build:
 ```powershell
 cd web; ng test --watch=false; ng build      # build output: web/dist/raid-review-web/browser
 ```
+
+## Context & token hygiene
+
+Keep input context small enough to work in. Rules:
+
+- Search or grep for symbols and paths before opening files; read targeted line ranges (`grep`, `read` with
+  `offset`/`limit`) instead of whole files when possible.
+- Filter noisy shell output at the source: use quiet flags, `--no-pager`, `-q`, targeted test paths, and
+  `head`/`tail`; do not dump full logs, build output or directory trees into context.
+- Prefer in-place edits and patches over rewriting whole files; use `git diff --stat` and focused diffs
+  before reading changes.
+
+## Response & workflow efficiency
+
+- Skip filler, preambles and step-by-step narration of obvious actions. Report conclusions, diffs and exact
+  errors concisely.
+- When delegating to subagents, ask for a concise summary or conclusion only: never raw file dumps or full
+  logs.
+- Do not spawn a subagent for single-file lookups or quick edits; each subagent costs an extra model loop.
+- When switching to an unrelated task, start fresh or ask the user to compact/reset the context.
 
 ## Parallel subagents
 
