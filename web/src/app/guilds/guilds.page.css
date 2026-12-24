@@ -44,6 +44,19 @@
   color: var(--rr-danger-ink);
 }
 
+/* The guild's name links to its page on Warcraft Logs and reads as text, as a link in a table does (rr-common.css:
+ * .rr-table a); left to the browser it would be the default link blue, which vanishes on an ink table. */
+.rr-guild-link {
+  color: var(--rr-ink-strong);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.rr-guild-link:hover {
+  color: var(--rr-link);
+  text-decoration: underline;
+}
+
 @media (max-width: 600px) {
   .rr-table {
     min-width: 32rem;

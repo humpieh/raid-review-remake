@@ -528,8 +528,12 @@ a:hover { color: var(--rr-link-hover); }
 @keyframes rr-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .rr-content { animation: rr-in 0.18s ease-out; }
 
-/* The page-reference helper: out of the way by its place and size, not by being faded. */
+/* The page-reference helper: out of the way by its place and size, not by being faded. In the light theme its
+   buttons sit on the sidebar over the page, where a quiet tint of the ink is too dark for their text (4.42:1):
+   there they take the card's surface and the strong ink. */
 #pageRef .btn { font-size: 0.75rem; padding: 0.2rem 0.5rem; }
+[data-bs-theme="light"] #pageRef .btn { --bs-btn-color: var(--rr-text-strong); --bs-btn-hover-color: var(--rr-text-strong);
+  --bs-btn-bg: var(--rr-surface); --bs-btn-hover-bg: var(--rr-bg-strong); }
 
 /* ---------- Bits ---------- */
 a { text-decoration: none; }

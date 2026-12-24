@@ -455,12 +455,17 @@
   border-bottom: 0;
 }
 
-.rr-table a {
+/* A plain link in a table (a boss, a night) reads as text and lights up on hover, as on the server-rendered pages
+ * (theme.css: .table a:not(.rr-player)). Its colour has to be said: left to the browser it is the default link
+ * blue, which vanishes on an ink table. Links with a class of their own (a class colour, a parse chip) keep it. */
+.rr-table a:not([class]) {
+  color: var(--rr-ink-strong);
   font-weight: 600;
   text-decoration: none;
 }
 
-.rr-table a:hover {
+.rr-table a:not([class]):hover {
+  color: var(--rr-link);
   text-decoration: underline;
 }
 
