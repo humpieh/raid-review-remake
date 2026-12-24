@@ -86,8 +86,8 @@
   font-size: 1.4rem;
 }
 
-/* The tier filter, at the right under the header, as the server-rendered page's filter bar. */
-.rr-tier-filter {
+/* The filter bar, at the right under the header and 16px above the tabs, as the server-rendered page's. */
+.rr-filter-row {
   display: flex;
   justify-content: flex-end;
   margin-bottom: 1rem;
@@ -228,9 +228,9 @@
     font-size: 1.35rem;
   }
 
-  .rr-tier-filter,
-  .rr-tier-filter .rr-filter,
-  .rr-tier-filter .rr-select {
+  /* The bar stacks its own selects full width here (its own rule for this width); the row only lets it take all of it. */
+  .rr-filter-row,
+  .rr-filter-row app-filter-bar {
     width: 100%;
   }
 

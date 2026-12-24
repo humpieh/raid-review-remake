@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raid Review: edges and outlines, now and as WCAG AA asks</title>
+<style>
+  /*
+   * A prototype for the owner (24 December 2026), not part of the site. It shows the app's fields, focus ring and
+   * theme switch as they are now, next to a version where their outlines reach the 3:1 that WCAG 2.2 AA asks of
+   * the boundaries of controls (1.4.11 Non-text Contrast), and next to a third version that also outlines cards,
+   * which WCAG does not ask for. Each panel uses the site's own values (web/src/styles.css).
+   */
+  :root {
+    --page: #f3ece0; --page-ink: #2a230a; --page-soft: #5e5437; --line: rgba(77, 64, 0, 0.13);
+    --yes: #12592f; --maybe: #7a5200;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 32px 48px; background: var(--page); color: var(--page-ink);
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 16px; line-height: 1.5;
+  }
+  h1, h2, h3 { font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.01em; }
+  h1 { font-size: 1.7rem; margin: 0; }
+  .lead { max-width: 62rem; color: var(--page-soft); margin: 6px 0 22px; }
+  .row { margin-bottom: 30px; }
+  .row > h2 { font-size: 1.15rem; margin: 0 0 10px; }
+  .panels { display: grid; grid-template-columns: repeat(3, minmax(300px, 1fr)); gap: 18px; }
+  @media (max-width: 1000px) { .panels { grid-template-columns: 1fr; } }
+  .panel { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #fffaf3; }
+  .panel > header { padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  .panel > header h3 { margin: 0; font-size: 1rem; }
+  .panel > header p { margin: 2px 0 0; font-size: 0.85rem; color: var(--page-soft); }
+  .yes h3::before, .maybe h3::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: #b3aa95; vertical-align: 1px; }
+  .yes h3::before { background: var(--yes); } .maybe h3::before { background: #a86f00; }
+  .scene { padding: 18px; background: var(--bg); color: var(--ink); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); padding: 16px 18px; }
+  .card + .card { margin-top: 14px; }
+  .card h4 { margin: 0 0 10px; font-size: 1.05rem; }
+  .label { display: block; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 4px; }
+  .input, .select {
+    box-sizing: border-box; padding: 6px 12px; font: inherit; font-size: 16px; line-height: 1.5; color: var(--ink);
+    background: var(--input-bg); border: 1px solid var(--input-border); border-radius: 6px;
+  }
+  .input::placeholder { color: var(--ink-soft); opacity: 1; }
+  .add { display: flex; gap: 10px; align-items: center; }
+  .add .input { flex: 1; min-width: 0; }
+  .select {
+    width: 200px; padding: 4px 36px 4px 8px; font-size: 14.4px; appearance: none;
+    background: var(--input-bg) url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3E") no-repeat right 12px center / 16px 12px;
+  }
+  .dark .select {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23e8e2d4' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3E");
+  }
+  .filters { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .focus { border-color: var(--accent); outline: 0; box-shadow: var(--focus); }
+  .fields { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+  .btn { padding: 6px 12px; border: 0; border-radius: 6px; background: #5865f2; color: #fff; font: inherit; font-size: 16px; font-weight: 500; white-space: nowrap; }
+  .switches { display: flex; gap: 22px; align-items: center; margin-top: 4px; }
+  .switch { display: inline-flex; align-items: center; gap: 10px; font-size: 14.4px; font-weight: 500; color: var(--ink-soft); }
+  .track { position: relative; width: 40px; height: 24px; border-radius: 999px; border: 1px solid var(--switch-edge); background: var(--switch-off); }
+  .on .track { border-color: transparent; background: #5865f2; }
+  .knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+  .on .knob { transform: translateX(16px); }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; font-variant-numeric: tabular-nums; }
+  th { text-align: left; white-space: nowrap; padding: 8.8px 13.6px; background: var(--head); color: var(--ink-soft); font-size: 11.2px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  td { padding: 8.8px 13.6px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: 0; }
+  .bar { display: inline-block; width: 110px; height: 6px; border-radius: 999px; background: var(--bar-track); vertical-align: middle; margin-right: 8px; }
+  .bar > span { display: block; height: 100%; width: 62%; border-radius: inherit; background: var(--danger); }
+  .badge { display: inline-block; min-width: 2.3em; padding: 0.3em 0.7em; border-radius: 999px; font-size: 12.5px; font-weight: 700; line-height: 1; text-align: center; }
+  .badge--success { background: #1b7a44; color: #fff; }
+  .badge--muted { background: var(--muted-bg); color: var(--ink); }
+  .note { margin-top: 12px; font-size: 13px; color: var(--ink-soft); }
+  .legend { max-width: 62rem; font-size: 0.9rem; color: var(--page-soft); }
+  .legend ul { margin: 6px 0 0; padding-left: 20px; }
+  code { font-size: 0.9em; color: var(--page-ink); }
+
+  /* The site's values (web/src/styles.css). */
+  .light {
+    --bg: linear-gradient(38.99deg, #e7dbd0 12.92%, #dfd0b2 32.92%, #e0d6a3 52.11%);
+    --ink: #3f3510; --ink-soft: #5e5437; --card: rgba(255, 250, 242, 0.72); --input-bg: #fff4e6;
+    --border: rgba(77, 64, 0, 0.13); --input-border: rgba(77, 64, 0, 0.13);
+    --accent: #5865f2; --focus: 0 0 0 3px rgba(88, 101, 242, 0.2);
+    --head: rgba(77, 64, 0, 0.06); --bar-track: rgba(77, 64, 0, 0.1); --muted-bg: rgba(77, 64, 0, 0.1); --danger: #d1383d;
+  }
+  .dark {
+    --bg: linear-gradient(38.99deg, #211d18 12.92%, #27231c 52%, #1c1915 100%);
+    --ink: #e8e2d4; --ink-soft: #b3aa95; --card: rgba(43, 39, 32, 0.82); --input-bg: #2b2721;
+    --border: rgba(255, 255, 255, 0.13); --input-border: rgba(255, 255, 255, 0.13);
+    --accent: #7c86ff; --focus: 0 0 0 3px rgba(88, 101, 242, 0.2);
+    --head: rgba(255, 255, 255, 0.06); --bar-track: rgba(255, 255, 255, 0.1); --muted-bg: rgba(255, 255, 255, 0.11); --danger: #f06b6f;
+  }
+  /* The switch is new today and already has its outline. */
+  .light { --switch-off: #dcd4bf; --switch-edge: #857c66; }
+  .dark { --switch-off: rgba(255, 255, 255, 0.14); --switch-edge: #8a8477; }
+  .dark .badge--success { background: rgba(76, 194, 123, 0.18); color: #8fe0ae; }
+
+  /* What WCAG AA asks: the outlines of fields and the focus ring at 3:1 against what surrounds them. */
+  .light.ask { --input-border: #8a7f66; --focus: 0 0 0 2px #fff4e6, 0 0 0 4px #5865f2; }
+  .dark.ask { --input-border: #7c7568; --focus: 0 0 0 2px #2b2721, 0 0 0 4px #7c86ff; }
+  /* The optional step on top of that: card and table edges at 3:1 too. */
+  .light.ask.more { --border: #7d735c; --head: rgba(77, 64, 0, 0.09); }
+  .dark.ask.more { --border: #757066; }
+</style>
+</head>
+<body>
+<h1>Edges and outlines: now, and as WCAG AA asks</h1>
+<p class="lead">
+  WCAG 2.2 AA asks 3:1 for the outline of a control that you need in order to see where the control is or that it has
+  the focus: text fields, dropdowns, the focus ring and switches. It does not ask it of card edges or table lines,
+  where a heading and the text already say what belongs together. Every panel below has the same content; only the
+  outlines differ. Text colours are the same in all three and already meet 4.5:1.
+</p>
+
+<div class="row">
+  <h2>Light theme</h2>
+  <div class="panels">
+    <section class="panel"><header><h3>Now</h3><p>Field outlines 1.2:1, focus ring a pale glow.</p></header><div class="scene light"></div></section>
+    <section class="panel yes"><header><h3>As WCAG AA asks</h3><p>Field outlines 3.4:1, a clear blue focus ring. Cards unchanged.</p></header><div class="scene light ask"></div></section>
+    <section class="panel maybe"><header><h3>The same, and card edges too</h3><p>Not asked for by WCAG. Card and table edges 3.1:1.</p></header><div class="scene light ask more"></div></section>
+  </div>
+</div>
+
+<div class="row">
+  <h2>Dark theme</h2>
+  <div class="panels">
+    <section class="panel"><header><h3>Now</h3><p>Field outlines 1.5:1, focus ring a pale glow.</p></header><div class="scene dark"></div></section>
+    <section class="panel yes"><header><h3>As WCAG AA asks</h3><p>Field outlines 3.3:1, a clear focus ring. Cards unchanged.</p></header><div class="scene dark ask"></div></section>
+    <section class="panel maybe"><header><h3>The same, and card edges too</h3><p>Not asked for by WCAG. Card and table edges at least 3:1.</p></header><div class="scene dark ask more"></div></section>
+  </div>
+</div>
+
+<p class="legend">
+  What changes in the middle column, in the site's own values:
+  <ul>
+    <li>Light theme: field and dropdown outlines from <code>rgba(77, 64, 0, 0.13)</code> to <code>#8a7f66</code>; the focus ring
+      from a 3px glow at 20% to a 2px gap and a 2px solid <code>#5865f2</code> ring.</li>
+    <li>Dark theme: outlines from <code>rgba(255, 255, 255, 0.13)</code> to <code>#7c7568</code>; the ring solid <code>#7c86ff</code>.</li>
+    <li>The right column adds, on top of that, card and table edges: light <code>#7d735c</code>, dark <code>#757066</code>.</li>
+    <li>Not changed in any column: buttons, badges, bars (their numbers stand next to them), text, the dropdown's arrow
+      (already above 3:1) and the theme switch (new today, already outlined).</li>
+  </ul>
+</p>
+
+<template id="piece">
+  <div class="card">
+    <h4>Add a guild</h4>
+    <label class="label" for="p-url">Warcraft Logs report</label>
+    <div class="add">
+      <input class="input" id="p-url" placeholder="https://www.warcraftlogs.com/reports/…">
+      <button class="btn" type="button">Add guild</button>
+    </div>
+  </div>
+  <div class="card">
+    <h4>Filters and focus</h4>
+    <div class="filters">
+      <div><label class="label">Tier</label><select class="select"><option>This Raid ★</option></select></div>
+      <div><label class="label">Raid night</label><select class="select"><option>All raid nights</option></select></div>
+      <div><label class="label">Report (focused)</label><input class="input focus" value="VkvAZaHzgNy4GtBm" style="width: 200px"></div>
+    </div>
+    <div class="switches">
+      <span class="switch"><span class="track"><span class="knob"></span></span>Dark mode, off</span>
+      <span class="switch on"><span class="track"><span class="knob"></span></span>Dark mode, on</span>
+    </div>
+  </div>
+  <div class="card">
+    <h4>Deaths per pull</h4>
+    <table>
+      <thead><tr><th>Name</th><th>Deaths / pull</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>Anna</td><td><span class="bar"><span></span></span>0.25</td><td><span class="badge badge--success">Imported</span></td></tr>
+        <tr><td>Bob</td><td><span class="bar"><span style="width: 30%"></span></span>0.11</td><td><span class="badge badge--muted">Queued</span></td></tr>
+      </tbody>
+    </table>
+    <p class="note">The card's edge is what the right column outlines; the middle one leaves it as it is.</p>
+  </div>
+</template>
+
+<script>
+  // The same content in every panel.
+  for (const scene of document.querySelectorAll('.scene')) scene.append(document.getElementById('piece').content.cloneNode(true));
+</script>
+</body>
+</html>

@@ -151,8 +151,8 @@ def test_context_is_what_the_sidebar_and_filter_bar_are_built_from(client, raid)
         "username": "bob", "is_admin": False}
     assert context["guild"] == {"id": "main", "label": "Testguild"}
     assert context["guilds"] == guild_nav()["guilds"] == [
-        {"id": "main", "label": "Testguild", "server": "", "region": "", "live": False, "auto": False},
-        {"id": "rival", "label": "Scout", "server": "Kazzak", "region": "EU", "live": False, "auto": True}]
+        {"id": "main", "label": "Testguild", "server": "", "region": "", "wcl_id": None, "live": False, "auto": False},
+        {"id": "rival", "label": "Scout", "server": "Kazzak", "region": "EU", "wcl_id": 42, "live": False, "auto": True}]
     # The switch: Mythic until the visitor picks. Each difficulty's pulls in the current tier, counted with the
     # route's own session (a session of its own would find no tables here, and count nothing); the last tier's
     # pull isn't in it.

@@ -196,4 +196,8 @@ and delete the pulled file at once. Mask the address and password of the databas
 - Every hit counts. Hits are not merged by time; only records of the same instant are one hit, plus a
   mechanic's own `application_gap_ms` rule (Outside Fester Burst: one per application of the debuff).
 - When offering the owner a choice, stop and wait for the answer; never act on an assumed one.
+- Class colours are the game's own exact values (`RAID_CLASS_COLORS`, warcraft.wiki.gg/wiki/Class_colors), in both
+  themes. Never darken, brighten or otherwise adjust one, not for contrast either (owner, 2026-12-24). The light
+  theme's Priest alone stays grey, because the exact colour, white, cannot be read on the light page.
+- Dark mode is the default on both interfaces; light mode is the alternative behind the sidebar's switch.
 - Commit messages list what was done.

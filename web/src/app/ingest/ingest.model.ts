@@ -1,15 +1,9 @@
 /** The Ingest page's data (app/routers/wcl.py). */
 
-export interface ImportJob {
-  code: string;
-  title: string;
-  status: 'queued' | 'running' | 'done' | 'failed';
-  message: string;
-  update: boolean;
-  live: boolean;
-  new_pulls: number;
-  guild: string;
-}
+import type { ImportJob } from '../core/import-queue.service';
+
+/** A log on the import queue, as ImportQueueService knows it: the page shows the same jobs the service does. */
+export type { ImportJob };
 
 export interface WclReport {
   code: string;
@@ -19,6 +13,7 @@ export interface WclReport {
   owner: string | null;
   guild: string | null;
   imported: boolean;
+  /** The log's job as the site had it when the list was read; ImportQueueService has the queue as it is now. */
   job: ImportJob | null;
 }
 
@@ -49,11 +44,4 @@ export interface AutoStatus {
   last_check?: string | null;
   last_queued?: string[];
   last_error?: string | null;
-}
-
-export interface QueueRun {
-  active: boolean;
-  jobs: ImportJob[];
-  waitingForWcl?: string | null;
-  importedPulls?: number;
 }

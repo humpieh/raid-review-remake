@@ -9,6 +9,8 @@ export interface GuildOption {
   label: string;
   server: string;
   region: string;
+  /** The guild's id on Warcraft Logs, when it is known: its page there is https://www.warcraftlogs.com/guild/id/<id>. */
+  wcl_id?: number | null;
   /** Live mode is on: the site watches Warcraft Logs on raid nights. */
   live: boolean;
   /** Auto-import is on: new logs of this guild are added on their own. */

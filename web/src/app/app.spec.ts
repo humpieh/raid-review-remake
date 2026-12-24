@@ -1,8 +1,11 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
 import { API_FETCH } from './core/api';
+import { ShellComponent } from './shell/shell.component';
+import { ImportQueueService } from './core/import-queue.service';
 
 const CONTEXT = {
   guild: { id: 'skitsamma', label: 'Skitsamma' },
@@ -308,10 +311,24 @@ const GUILD_RENAMES = { renames: [] };
 /** How many times a test's page has asked the API for the Dashboard's data. */
 let dashboardLoads = 0;
 
+/** A second guild, listed in the context only for the tests that switch guilds; its id on Warcraft Logs is known. */
+const RIVAL = { id: 'rival', label: 'Rival', server: 'Kazzak', region: 'EU', wcl_id: 42, live: false, auto: false };
+
+/** For the tests that pick a guild or a difficulty in the sidebar: the context then lists the rival too and shows
+ * this guild and this difficulty (null: the plain context, one guild, Mythic). */
+let shownGuild: string | null = null;
+let shownDifficulty: number | null = null;
+
+/** Logs on the import queue for the test that shows it in the sidebar (null: the queue is empty). */
+let queuedLogs: { code: string; title: string; status: string }[] | null = null;
+
 describe('App', () => {
   beforeEach(async () => {
     signedOut = false;
     dashboardLoads = 0;
+    shownGuild = null;
+    shownDifficulty = null;
+    queuedLogs = null;
     document.cookie = 'rr_deaths=; path=/; Max-Age=0';
     await TestBed.configureTestingModule({
       imports: [App],
@@ -322,10 +339,32 @@ describe('App', () => {
           useValue: async (input: RequestInfo | URL) => {
             const url = String(input);
             if (url.includes('/api/dashboard')) dashboardLoads += 1;
-            const body = url.includes('/raiders/1/improve')
+            const context = shownGuild
+              ? {
+                  ...CONTEXT,
+                  guild: { id: shownGuild, label: shownGuild === RIVAL.id ? RIVAL.label : CONTEXT.guild.label },
+                  guilds: [...CONTEXT.guilds, RIVAL],
+                  difficulty: {
+                    ...CONTEXT.difficulty,
+                    current: shownDifficulty ?? CONTEXT.difficulty.current,
+                    name: shownDifficulty === 4 ? 'Heroic' : 'Mythic',
+                  },
+                }
+              : CONTEXT;
+            const body = url.includes('/guilds/select')
+              ? { ok: true }
+              : url.includes('/raiders/1/improve')
               ? IMPROVE
-              : url.includes('/guilds/renames')
-                ? GUILD_RENAMES
+              : url.includes('/wcl/import/status') || url.includes('/wcl/import/run')
+                ? {
+                    active: !!queuedLogs?.some((job) => job.status === 'queued' || job.status === 'running'),
+                    jobs: queuedLogs ?? [],
+                    waitingForWcl: null,
+                  }
+                : url.includes('/wcl/import/finish')
+                  ? { done: 0, failed: 0, reload: false }
+                  : url.includes('/guilds/renames')
+                    ? GUILD_RENAMES
                 : url.includes('/wcl/reports')
                   ? (signedOut ? SIGNED_OUT : INGEST)
                   : url.includes('/wcl/live') || url.includes('/wcl/auto-import')
@@ -340,7 +379,7 @@ describe('App', () => {
                             ? RAIDER
                             : url.includes('/api/dashboard')
                               ? DASHBOARD
-                              : CONTEXT;
+                              : context;
             return new Response(JSON.stringify(body), {
               status: 200,
               headers: { 'Content-Type': 'application/json' },
@@ -514,19 +553,107 @@ describe('App', () => {
     expect(compiled.textContent).toContain('(zone 53)');
   });
 
-  it('toggles dark mode from the sidebar and remembers it', async () => {
+  it('is dark by default, and the switch above the signed-in officer turns on light mode and remembers it', async () => {
     await TestBed.inject(Router).navigateByUrl('/dashboard');
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
-    const toggle = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.rr-theme-toggle');
+    const toggle = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.rr-switch[role="switch"]');
     expect(toggle).toBeTruthy();
-    const before = document.documentElement.getAttribute('data-bs-theme');
+    expect(toggle!.textContent).toContain('Dark mode');
+    expect(toggle!.getAttribute('aria-checked')).toBe('true');
+    expect(document.documentElement.getAttribute('data-bs-theme')).toBe('dark');
+    expect(toggle!.compareDocumentPosition(fixture.nativeElement.querySelector('.rr-officer')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     toggle!.click();
     fixture.detectChanges();
-    const after = document.documentElement.getAttribute('data-bs-theme');
-    expect(after).not.toBe(before);
-    expect(localStorage.getItem('rr-theme')).toBe(after);
+    expect(toggle!.getAttribute('aria-checked')).toBe('false');
+    expect(document.documentElement.getAttribute('data-bs-theme')).toBe('light');
+    expect(localStorage.getItem('rr-theme-v2')).toBe('light');
+    toggle!.click();
+    fixture.detectChanges();
+    expect(document.documentElement.getAttribute('data-bs-theme')).toBe('dark');
+  });
+
+  it('loads the page again after a guild or a difficulty is picked in the sidebar, so the page shows the new choice', async () => {
+    shownGuild = 'skitsamma';
+    await TestBed.inject(Router).navigateByUrl('/dashboard');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const shell = fixture.debugElement.query(By.directive(ShellComponent)).componentInstance as unknown as {
+      reloadPage: () => void;
+    };
+    let reloads = 0;
+    shell.reloadPage = () => {
+      reloads += 1;
+    };
+    const select = element.querySelector<HTMLSelectElement>('select.rr-guild-toggle')!;
+    expect([...select.options].map((option) => option.value)).toEqual(['skitsamma', 'rival']);
+    shownGuild = 'rival';
+    select.value = 'rival';
+    select.dispatchEvent(new Event('change'));
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    expect(select.value).toBe('rival');
+    expect(reloads).toBe(1);
+    const heroic = [...element.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent!.includes('Heroic'),
+    )!;
+    shownDifficulty = 4;
+    heroic.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    expect(reloads).toBe(2);
+  });
+
+  it('links a tracked guild to its page on Warcraft Logs when its id there is known', async () => {
+    shownGuild = 'skitsamma';
+    await TestBed.inject(Router).navigateByUrl('/guilds');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const links = [...element.querySelectorAll<HTMLAnchorElement>('a.rr-guild-link')].map((link) => [
+      link.textContent!.trim(),
+      link.href,
+      link.target,
+    ]);
+    expect(links).toEqual([['Rival', 'https://www.warcraftlogs.com/guild/id/42', '_blank']]);
+    expect(element.textContent).toContain('Skitsamma');
+  });
+
+  it('shows the import queue live under the Ingest link, with the log of the moment', async () => {
+    queuedLogs = [
+      { code: 'a', title: 'Rival - Mythic - night 1', status: 'running' },
+      { code: 'b', title: 'Rival - Mythic - night 2', status: 'queued' },
+      { code: 'c', title: 'Rival - Heroic - night 3', status: 'queued' },
+    ];
+    await TestBed.inject(Router).navigateByUrl('/dashboard');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    await TestBed.inject(ImportQueueService).check();
+    fixture.detectChanges();
+    const sidebar = (fixture.nativeElement as HTMLElement).querySelector('aside')!;
+    expect(sidebar.querySelector('.rr-nav-count')?.textContent?.trim()).toBe('3');
+    expect(sidebar.textContent).toContain('Importing 1 of 3');
+    expect(sidebar.textContent).toContain('Rival - Mythic - night 1');
+  });
+
+  it('shows the guild the site shows in the dropdown, even when it is not the first one', async () => {
+    shownGuild = 'rival';
+    await TestBed.inject(Router).navigateByUrl('/dashboard');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('select.rr-guild-toggle')!;
+    expect([...select.options].map((option) => option.value)).toEqual(['skitsamma', 'rival']);
+    expect(select.value).toBe('rival');
   });
 });

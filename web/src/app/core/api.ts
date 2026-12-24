@@ -157,18 +157,21 @@ export class ApiService {
 
   private readonly request = inject(API_FETCH);
 
-  /** GET, with the visitor's cookies. */
-  get<T>(path: string): Promise<T> {
-    return this.send<T>(path, { method: 'GET' });
+  /**
+   * `background` marks a request of the app's own that nobody sits waiting for (the import queue's checks): it
+   * isn't counted in `pending`, so the shell's "Loading…" doesn't come and go with every check.
+   */
+  get<T>(path: string, background = false): Promise<T> {
+    return this.send<T>(path, { method: 'GET' }, background);
   }
 
   /** POST a JSON body, with the visitor's cookies. */
-  post<T>(path: string, body: unknown): Promise<T> {
+  post<T>(path: string, body: unknown, background = false): Promise<T> {
     return this.send<T>(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    });
+    }, background);
   }
 
   /** What the site shows this visitor: the guild, the guilds, the difficulty and the tiers. */
@@ -249,14 +252,30 @@ export class ApiService {
     return this.post('/wcl/import', { logs });
   }
 
-  /** Let this request work on the import queue for a while (the page asks again while it is active). */
-  runImportQueue<T>(): Promise<T> {
-    return this.post<T>('/wcl/import/run', {});
+  /**
+   * The import queue as it stands: `{active, jobs, waitingForWcl}`. It is read again and again while the app is
+   * open, so it is given up after 20 s rather than left to hang (ImportQueueService).
+   */
+  importStatus<T>(): Promise<T> {
+    return this.send<T>('/wcl/import/status', { method: 'GET', signal: AbortSignal.timeout(20000) }, true);
   }
 
-  /** Turn finished imports into the page's flash message and clear them. */
-  finishImports(): Promise<{ done: number; failed: number; reload: boolean }> {
-    return this.post('/wcl/import/finish', {});
+  /**
+   * Let this request work on the import queue for a while (the page asks again while it is active). Hosted, it
+   * does the work in this request, so it can last minutes: it is never given up on.
+   */
+  runImportQueue<T>(background = false): Promise<T> {
+    return this.post<T>('/wcl/import/run', {}, background);
+  }
+
+  /** Turn finished imports into the page's flash message and clear them. Read again if it doesn't answer in 20 s. */
+  finishImports(background = false): Promise<{ done: number; failed: number; reload: boolean }> {
+    return this.send<{ done: number; failed: number; reload: boolean }>('/wcl/import/finish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(20000),
+    }, background);
   }
 
   /** Live mode's state for the shown guild. */
@@ -369,8 +388,10 @@ export class ApiService {
     return this.submitForm(`/raiders/${encodeURIComponent(String(raiderId))}/update`, { role, spec_name: specName });
   }
 
-  private async send<T>(path: string, init: RequestInit): Promise<T> {
-    this.pending.update((count) => count + 1);
+  private async send<T>(path: string, init: RequestInit, background = false): Promise<T> {
+    if (!background) {
+      this.pending.update((count) => count + 1);
+    }
     try {
       let response: Response;
       try {
@@ -393,7 +414,9 @@ export class ApiService {
         throw new ApiError('http', response.status, "Raid Review's answer couldn't be read.");
       }
     } finally {
-      this.pending.update((count) => count - 1);
+      if (!background) {
+        this.pending.update((count) => count - 1);
+      }
     }
   }
 }

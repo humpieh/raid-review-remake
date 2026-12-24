@@ -50,7 +50,12 @@
                   <button type="button" class="rr-link-button" (click)="saveRename()">Save</button>
                   <button type="button" class="rr-link-button" (click)="renaming.set(null)">Cancel</button>
                 } @else {
-                  <strong>{{ guild.label }}</strong>
+                  @if (guild.wcl_id) {
+                    <!-- The guild's own page on Warcraft Logs, in a new tab. -->
+                    <a class="rr-guild-link" [href]="'https://www.warcraftlogs.com/guild/id/' + guild.wcl_id" target="_blank" rel="noopener">{{ guild.label }}</a>
+                  } @else {
+                    <strong>{{ guild.label }}</strong>
+                  }
                 }
               </td>
               <td class="rr-muted">{{ guild.server }}{{ guild.region ? ' · ' + guild.region : '' }}</td>

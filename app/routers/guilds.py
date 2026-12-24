@@ -38,6 +38,7 @@ def guild_nav() -> dict:
     current = guilds.current_id()
     return {"current": current, "label": names.get(current, current) or "No guild",
             "guilds": [{"id": g.id, "label": names[g.id], "server": g.server, "region": g.region.upper(),
+                        "wcl_id": g.wcl_id,   # the guild's id on Warcraft Logs: its page there is /guild/id/<id>
                         "live": g.id in live, "auto": g.auto_import} for g in guilds.all_guilds()]}
 
 

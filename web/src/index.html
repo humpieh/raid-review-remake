@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-bs-theme="light">
+<html lang="en" data-bs-theme="dark">
   <head>
     <meta charset="utf-8" />
     <title>Raid Review</title>
@@ -11,12 +11,15 @@
     <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180x180.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <script>
-      // Apply the saved light/dark choice before the page paints.
+      // Apply the saved light/dark choice before the page paints. Dark is the default (since 24 December 2026), and
+      // the choice lives under its own key: one saved before that was made with light as the default, and is dropped.
+      // The server-rendered pages do the same in app/templates/_theme_head.html.
       (function () {
         try {
-          var theme = localStorage.getItem('rr-theme');
-          if (theme !== 'dark' && theme !== 'light') theme = 'light';
+          var theme = localStorage.getItem('rr-theme-v2');
+          if (theme !== 'dark' && theme !== 'light') theme = 'dark';
           document.documentElement.setAttribute('data-bs-theme', theme);
+          localStorage.removeItem('rr-theme');
         } catch (e) {}
       })();
     </script>

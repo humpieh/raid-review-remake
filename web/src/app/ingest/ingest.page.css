@@ -45,6 +45,51 @@
   color: var(--rr-danger-ink);
 }
 
+.rr-ingest-queue {
+  margin-bottom: 1rem;
+}
+
+.rr-ingest-queue-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* The shared bar is a share of deaths inside a table cell; here it is the run's progress, the whole width. */
+.rr-ingest-queue .rr-bar {
+  display: block;
+  width: 100%;
+  margin: 0.5rem 0 0;
+}
+
+.rr-ingest-queue .rr-bar > span {
+  background: var(--rr-accent);
+  opacity: 1;
+}
+
+/* A run can hold every log of a newly added guild: the list scrolls rather than pushing the page's own list away. */
+.rr-ingest-jobs {
+  max-height: 12rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.rr-ingest-job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+}
+
+.rr-ingest-job--running .rr-ingest-job-title {
+  font-weight: 600;
+}
+
 @media (max-width: 600px) {
   .rr-ingest-toolbar {
     align-items: flex-start;

@@ -1,11 +1,14 @@
 <meta name="color-scheme" content="light dark">
 <script>
-  // Apply the saved light/dark choice before the page paints, so there is no flash of the other theme.
+  // Apply the saved light/dark choice before the page paints, so there is no flash of the other theme. Dark is the
+  // default (since 24 December 2026), and the choice lives under its own key: one saved before that was made with
+  // light as the default, and is dropped. The Angular app does the same in web/src/index.html.
   (function () {
     try {
-      var theme = localStorage.getItem('rr-theme');
-      if (theme !== 'dark' && theme !== 'light') theme = 'light';
+      var theme = localStorage.getItem('rr-theme-v2');
+      if (theme !== 'dark' && theme !== 'light') theme = 'dark';
       document.documentElement.setAttribute('data-bs-theme', theme);
+      localStorage.removeItem('rr-theme');
     } catch (e) {}
   })();
 </script>

@@ -6,6 +6,45 @@
     </div>
   </header>
 
+  @if (queuePanel()) {
+    <div class="rr-card rr-ingest-queue">
+      <div class="rr-ingest-queue-head">
+        <span class="rr-ingest-headline" aria-live="polite">{{ queueHeadline() }}</span>
+        @if (queue.total() > 0) {
+          <span class="rr-muted rr-small">{{ queue.settled() }} / {{ queue.total() }}</span>
+        }
+      </div>
+      @if (queue.total() > 0) {
+        <div
+          class="rr-bar"
+          role="progressbar"
+          aria-label="Logs imported of this run"
+          aria-valuemin="0"
+          [attr.aria-valuemax]="queue.total()"
+          [attr.aria-valuenow]="queue.settled()"
+        >
+          <span [style.width.%]="(queue.settled() / queue.total()) * 100"></span>
+        </div>
+      }
+      @if (queue.error(); as err) {
+        <div class="rr-small rr-danger">Imports are held up: {{ err.message }}</div>
+      }
+      @if (queueJobs().length) {
+        <ul class="rr-ingest-jobs">
+          @for (job of queueJobs(); track jobKey(job)) {
+            <li class="rr-ingest-job" [class.rr-ingest-job--running]="job.status === 'running'">
+              <span [class]="'rr-badge ' + jobClass(job)">{{ jobStatus(job) }}</span>
+              <span class="rr-ingest-job-title">{{ jobTitle(job) }}</span>
+              @if (job.status === 'failed' && job.message) {
+                <span class="rr-small rr-danger">{{ job.message }}</span>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  }
+
   @if (notice(); as note) {
     <div class="rr-alert" role="status" [class.rr-alert--bad]="note.bad" [class.rr-alert--ok]="!note.bad">{{ note.text }}</div>
   }
@@ -70,7 +109,6 @@
         <div class="rr-ingest-actions">
           <button type="button" class="rr-btn rr-btn--ghost" (click)="refresh()" [disabled]="loading()">Refresh</button>
           <button type="button" class="rr-btn rr-btn--ghost" (click)="signOut()">Sign out</button>
-          @if (progressText()) { <span class="rr-hint">{{ progressText() }}</span> }
         </div>
       </div>
 

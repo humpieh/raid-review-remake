@@ -32,6 +32,8 @@
   --rr-success-ink: #12592f; /* success, warning and danger written as text: 5:1 on their tints */
   --rr-warning-ink: #7a5200;
   --rr-danger-ink: #a3262c;
+  --rr-switch-off: #dcd4bf;     /* the theme switch while off (light mode) */
+  --rr-switch-edge: #857c66;    /* its outline: 3:1 on the sidebar, so the control can be seen */
   --rr-radius: 10px;
   --rr-sidebar-width: 236px;
 
@@ -81,6 +83,8 @@
   --rr-success-ink: #8fe0ae;
   --rr-warning-ink: #f0c66a;
   --rr-danger-ink: #ffb3b5;
+  --rr-switch-off: rgba(255, 255, 255, 0.14);   /* the theme switch while off (light mode) */
+  --rr-switch-edge: #8a8477;                    /* its outline: 3:1 on the sidebar, so the control can be seen */
 
   --bs-body-color: var(--rr-text);
   --bs-secondary-color: var(--rr-muted);
@@ -208,10 +212,31 @@ body {
 #wclLogsMenu.show { display: flex; flex-direction: column; }
 #wclLogsMenu > * { flex-shrink: 0; }
 #wclLogsMenu > #wclLogsBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.rr-theme-toggle { cursor: pointer; margin-top: 4px; }
-.rr-theme-toggle .rr-icon-sun { display: none; }
-[data-bs-theme="dark"] .rr-theme-toggle .rr-icon-sun { display: block; }
-[data-bs-theme="dark"] .rr-theme-toggle .rr-icon-moon { display: none; }
+/* The theme switch (app/templates/base.html): an iOS-style toggle at the bottom of the sidebar, right above who is
+ * signed in. Dark is the default, so it reads as on in the dark theme. Its auto margin is the one that pushes the
+ * bottom group down: the update notice above and the signed-in block below have theirs taken away when they sit
+ * next to it. The Angular app has the same switch in web/src/app/shell/shell.component.css. */
+.rr-switch {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; margin: auto 0 0; padding: 8px 10px; border: 0; border-radius: 6px;
+  font: inherit; font-size: 0.9rem; font-weight: 500; color: var(--rr-muted);
+  background: none; cursor: pointer; transition: background-color 0.12s ease, color 0.12s ease;
+}
+.rr-switch:hover { background: var(--rr-hover); color: var(--rr-text); }
+.rr-switch + .rr-officer { margin-top: 0; }
+.rr-update + .rr-switch { margin-top: 0; }
+.rr-switch-track {
+  position: relative; flex: none; box-sizing: border-box; width: 40px; height: 24px;
+  border: 1px solid var(--rr-switch-edge); border-radius: 999px; background: var(--rr-switch-off);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+.rr-switch[aria-checked="true"] .rr-switch-track { border-color: transparent; background: var(--rr-accent-fill); }
+.rr-switch-knob {
+  position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); transition: transform 0.2s ease;
+}
+.rr-switch[aria-checked="true"] .rr-switch-knob { transform: translateX(16px); }
+@media (prefers-reduced-motion: reduce) { .rr-switch-track, .rr-switch-knob { transition: none; } }
 /* Never wider than its share of the sidebar link: a long text is cut here and told in full by its tooltip. */
 .rr-nav-link .rr-progress { margin-left: auto; font-size: 0.75rem; color: var(--rr-text); display: inline-flex;
   align-items: center; max-width: 7.5rem; min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis;
@@ -329,7 +354,8 @@ th.sortable:hover { color: var(--rr-text); }
 
 /* ---------- Badges: soft "pill" tints ---------- */
 .badge { border-radius: 999px; font-weight: 700; font-size: 0.78rem; padding: 0.3em 0.7em; min-width: 2.3em; }
-.badge.bg-success, .badge.text-bg-success { background: rgba(31, 138, 76, 0.15) !important; color: var(--rr-success-ink) !important; }
+/* Success is the one solid badge in the light theme: a dark green with white in it (5.35:1), as the owner asked. */
+.badge.bg-success, .badge.text-bg-success { background: #1b7a44 !important; color: #fff !important; }
 .badge.bg-warning { background: rgba(214, 150, 0, 0.18) !important; color: var(--rr-warning-ink) !important; }
 .badge.bg-danger, .badge.text-bg-danger { background: rgba(209, 56, 61, 0.14) !important; color: var(--rr-danger-ink) !important; }
 .badge.bg-secondary, .badge.text-bg-secondary { background: rgba(77, 64, 0, 0.1) !important; color: var(--rr-text) !important; }
@@ -512,21 +538,24 @@ a { text-decoration: none; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------- WoW class colours ----------
-   Warcraft Logs' class colours, deepened where the originals (made for dark
-   backgrounds) would be unreadable on khaki, and far enough for names to read at 4.5:1 on the cards. */
+   The game's own values (RAID_CLASS_COLORS, warcraft.wiki.gg/wiki/Class_colors), exactly, in both themes, by
+   the owner's choice (24 December 2026): neither deepened nor lifted for contrast, so a name in a pale class
+   colour reads less well on the light page. One exception: the exact Priest colour is white, which cannot be
+   read on the light page at all, so the light theme keeps the grey it always had (the dark one, below, its
+   near-white). web/src/styles.css holds the same values for the Angular app. */
 .cls-death-knight { color: #c41e3a !important; }
 .cls-demon-hunter { color: #a330c9 !important; }
-.cls-druid { color: #a04c00 !important; }
-.cls-evoker { color: #23705f !important; }
-.cls-hunter { color: #45691b !important; }
-.cls-mage { color: #0e6484 !important; }
-.cls-monk { color: #006e45 !important; }
-.cls-paladin { color: #a2356d !important; }
+.cls-druid { color: #ff7c0a !important; }
+.cls-evoker { color: #33937f !important; }
+.cls-hunter { color: #aad372 !important; }
+.cls-mage { color: #3fc7eb !important; }
+.cls-monk { color: #00ff98 !important; }
+.cls-paladin { color: #f48cba !important; }
 .cls-priest { color: #5c5c66 !important; }
-.cls-rogue { color: #756600 !important; }
-.cls-shaman { color: #0062c4 !important; }
-.cls-warlock { color: #5153c2 !important; }
-.cls-warrior { color: #7b5530 !important; }
+.cls-rogue { color: #fff468 !important; }
+.cls-shaman { color: #0070dd !important; }
+.cls-warlock { color: #8788ee !important; }
+.cls-warrior { color: #c69b6d !important; }
 a[class*="cls-"]:hover { text-decoration: underline; }
 
 
@@ -538,7 +567,7 @@ a[class*="cls-"]:hover { text-decoration: underline; }
 [data-bs-theme="dark"] .alert-danger { background: rgba(240, 107, 111, 0.14); color: #ffb3b5; border-color: rgba(240, 107, 111, 0.34); }
 [data-bs-theme="dark"] .alert-warning { background: rgba(224, 176, 74, 0.15); color: #f0c66a; border-color: rgba(224, 176, 74, 0.36); }
 [data-bs-theme="dark"] .alert-info { background: rgba(124, 134, 255, 0.15); color: #b9c0ff; border-color: rgba(124, 134, 255, 0.34); }
-[data-bs-theme="dark"] .badge.bg-success, [data-bs-theme="dark"] .badge.text-bg-success { color: #8fe0ae !important; }
+[data-bs-theme="dark"] .badge.bg-success, [data-bs-theme="dark"] .badge.text-bg-success { background: rgba(76, 194, 123, 0.18) !important; color: #8fe0ae !important; }
 [data-bs-theme="dark"] .badge.bg-warning { color: #f0c66a !important; }
 [data-bs-theme="dark"] .badge.bg-danger, [data-bs-theme="dark"] .badge.text-bg-danger { color: #ffb3b5 !important; }
 [data-bs-theme="dark"] .badge.bg-secondary, [data-bs-theme="dark"] .badge.text-bg-secondary { background: rgba(255, 255, 255, 0.12) !important; color: var(--rr-text) !important; }
@@ -562,20 +591,8 @@ a[class*="cls-"]:hover { text-decoration: underline; }
 [data-bs-theme="dark"] .rr-role-dps { color: #f09a86; background: rgba(230, 120, 95, 0.15); }
 [data-bs-theme="dark"] ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.24); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
 [data-bs-theme="dark"] .rr-brand img { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
-/* WoW class colours on a dark background: Warcraft Logs' bright shades, the darkest four lifted to 4.5:1. */
-[data-bs-theme="dark"] .cls-death-knight { color: #ff5c75 !important; }
-[data-bs-theme="dark"] .cls-demon-hunter { color: #dd6ff7 !important; }
-[data-bs-theme="dark"] .cls-druid { color: #ff7c0a !important; }
-[data-bs-theme="dark"] .cls-evoker { color: #44b499 !important; }
-[data-bs-theme="dark"] .cls-hunter { color: #aad372 !important; }
-[data-bs-theme="dark"] .cls-mage { color: #3fc7eb !important; }
-[data-bs-theme="dark"] .cls-monk { color: #00ff98 !important; }
-[data-bs-theme="dark"] .cls-paladin { color: #f48cba !important; }
+/* The one class colour the dark theme changes: Priest, white in the game, as its near-white. */
 [data-bs-theme="dark"] .cls-priest { color: #f0f0f0 !important; }
-[data-bs-theme="dark"] .cls-rogue { color: #fff468 !important; }
-[data-bs-theme="dark"] .cls-shaman { color: #55a2ff !important; }
-[data-bs-theme="dark"] .cls-warlock { color: #8788ee !important; }
-[data-bs-theme="dark"] .cls-warrior { color: #c69b6d !important; }
 [data-bs-theme="dark"] .pc-gold { color: #e2bf55; } [data-bs-theme="dark"] .pc-pink { color: #f08cbc; }
 [data-bs-theme="dark"] .pc-orange { color: #f59a4a; } [data-bs-theme="dark"] .pc-purple { color: #c48cff; }
 [data-bs-theme="dark"] .pc-blue { color: #6db4ff; } [data-bs-theme="dark"] .pc-green { color: #78d478; }

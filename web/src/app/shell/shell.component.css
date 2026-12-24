@@ -253,17 +253,153 @@
   background: var(--rr-accent);
 }
 
-/* The theme switch is one of the links, with the moon or the sun. */
-.rr-theme-toggle {
-  margin-top: 4px;
+/* The import queue, live under the Ingest link: how many logs are still to come on the link itself, and while
+ * they are imported a small panel with the log of the moment (the server-rendered pages' Ingest menu showed as
+ * much on its button, app/static/wcl-logs.js). ImportQueueService, started by this shell, works on the queue
+ * from every page and keeps these numbers. */
+.rr-nav-count {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 18px;
+  color: #fff;
+  background: var(--rr-accent-fill);
 }
 
-/* Which of the two it shows, and the brand image's shadow in the dark theme: rr-common.css holds those rules,
- * since a component's own styles cannot look at the theme attribute on <html>. */
+.rr-nav-imports {
+  margin: 2px 10px 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--rr-border);
+  border-radius: 8px;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--rr-ink-soft);
+}
+
+.rr-nav-imports-head {
+  font-weight: 600;
+  color: var(--rr-ink);
+}
+
+.rr-nav-imports-bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin: 6px 0 4px;
+}
+
+.rr-nav-imports-bar > span {
+  background: var(--rr-accent-fill);
+  opacity: 1;
+}
+
+.rr-nav-imports-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rr-nav-imports-note {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rr-nav-imports-failed {
+  color: var(--rr-danger-ink);
+  font-weight: 600;
+}
+
+.rr-nav-imports-close {
+  flex: none;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.rr-nav-imports-close:hover {
+  color: var(--rr-ink);
+}
+
+/* The theme switch: an iOS-style toggle at the bottom of the sidebar, right above who is signed in. Dark is the
+ * default, so it reads as on in the dark theme. The track's colours are the two switch variables that each theme
+ * sets in styles.css (a component's own styles cannot look at the theme attribute on <html>). The auto margin is the
+ * one that pushes the bottom group down; the signed-in block below has none of its own. */
+.rr-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin: auto 0 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--rr-ink-soft);
+  background: none;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.rr-switch:hover {
+  background: var(--rr-hover);
+  color: var(--rr-ink);
+}
+
+.rr-switch-track {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 40px;
+  height: 24px;
+  border: 1px solid var(--rr-switch-edge);
+  border-radius: 999px;
+  background: var(--rr-switch-off);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.rr-switch[aria-checked='true'] .rr-switch-track {
+  border-color: transparent;
+  background: var(--rr-accent-fill);
+}
+
+.rr-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform 0.2s ease;
+}
+
+.rr-switch[aria-checked='true'] .rr-switch-knob {
+  transform: translateX(16px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rr-switch-track,
+  .rr-switch-knob {
+    transition: none;
+  }
+}
 
 /* ---------- Who is signed in, at the bottom ---------- */
 .rr-officer {
-  margin-top: auto;
+  margin-top: 0;
   padding: 8px 10px 0;
   border-top: 1px solid var(--rr-border);
   font-size: 0.78rem;

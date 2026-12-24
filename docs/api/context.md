@@ -38,7 +38,7 @@ What every page's sidebar and filter bar are built from. Tested in `tests/test_a
 {
   "guild": {"id": "skitsamma", "label": "Skitsamma"},
   "guilds": [
-    {"id": "skitsamma", "label": "Skitsamma", "server": "Tarren Mill", "region": "EU", "live": true, "auto": false}
+    {"id": "skitsamma", "label": "Skitsamma", "server": "Tarren Mill", "region": "EU", "wcl_id": 584911, "live": true, "auto": false}
   ],
   "difficulty": {
     "current": 5, "name": "Mythic",
@@ -54,6 +54,9 @@ What every page's sidebar and filter bar are built from. Tested in `tests/test_a
 
 - `guild` is `null` when no guild is shown (only reachable without the request gate, e.g. in a builder
   test). `guilds[].live` and `guilds[].auto` are the live-mode and auto-import switches.
+- `guilds[].wcl_id` is the guild's id on Warcraft Logs (`null` when it is not known), as it is stored when
+  the guild is added: the guild's page there is `https://www.warcraftlogs.com/guild/id/<wcl_id>`, which the
+  app's Guilds page links each guild's name to.
 - `difficulty.options[].pulls` counts the shown guild's pulls in its current tier for each tracked
   difficulty, whichever one the visitor is looking at; 0 when there is no tier or database.
 - `tiers` lists every tier, oldest first, each with its Warcraft Logs zone id (`wcl_zone_id`); the pages' own

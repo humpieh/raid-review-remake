@@ -307,9 +307,11 @@
   background: rgba(214, 150, 0, 0.18);
 }
 
+/* Success is the one solid badge in the light theme: a dark green with white in it (5.35:1), which the owner asked
+ * for in place of the pale tint. The dark theme keeps the soft tint with light green ink. */
 .rr-badge--success {
-  color: var(--rr-success-ink);
-  background: rgba(31, 138, 76, 0.15);
+  color: #fff;
+  background: #1b7a44;
 }
 
 [data-bs-theme='dark'] .rr-badge--danger {
@@ -321,6 +323,7 @@
 }
 
 [data-bs-theme='dark'] .rr-badge--success {
+  color: var(--rr-success-ink);
   background: rgba(76, 194, 123, 0.18);
 }
 
@@ -492,21 +495,6 @@
 
 .rr-link-button:hover {
   text-decoration: underline;
-}
-
-/* The sidebar's theme switch shows the sun in the dark theme and the moon in the light one, and the brand image's
- * shadow deepens in the dark theme (theme.css). They live here, outside the shell's own styles: a component's
- * styles cannot look at the theme attribute on <html>. */
-.rr-theme-toggle .rr-icon-sun {
-  display: none;
-}
-
-[data-bs-theme='dark'] .rr-theme-toggle .rr-icon-sun {
-  display: block;
-}
-
-[data-bs-theme='dark'] .rr-theme-toggle .rr-icon-moon {
-  display: none;
 }
 
 /* With the shell's own classes in front: Angular tags every part of a component's selector, so the shell's rule for
