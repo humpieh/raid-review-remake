@@ -59,19 +59,21 @@
               <td class="text-center">{{ officer.sessions }}</td>
               <td class="rr-muted rr-small">{{ dateText(officer.signed_in_at) }}</td>
               <td class="rr-muted rr-small">{{ dateText(officer.created_at) }}</td>
-              <td class="text-right rr-actions">
-                <button type="button" class="rr-link-button" [disabled]="busy() === officer.id" (click)="newPassword(officer)">New temporary password</button>
-                <button type="button" class="rr-link-button" [disabled]="busy() === officer.id" (click)="toggleAdmin(officer)">
-                  {{ officer.is_admin ? 'Remove admin' : 'Make admin' }}
-                </button>
-                @if (me()?.id !== officer.id) {
-                  <button type="button" class="rr-link-button" [disabled]="busy() === officer.id" (click)="toggleDisabled(officer)">
-                    {{ officer.disabled ? 'Enable' : 'Disable' }}
+              <td class="text-right">
+                <div class="rr-actions">
+                  <button type="button" class="rr-btn rr-btn--ghost" title="Make a new temporary password and end all sign-ins" [disabled]="busy() === officer.id" (click)="newPassword(officer)">New temporary password</button>
+                  <button type="button" class="rr-btn rr-btn--ghost" [disabled]="busy() === officer.id" (click)="toggleAdmin(officer)">
+                    {{ officer.is_admin ? 'Remove admin' : 'Make admin' }}
                   </button>
-                }
-                @if (officer.sessions) {
-                  <button type="button" class="rr-link-button" [disabled]="busy() === officer.id" (click)="endSessions(officer)">End sign-ins</button>
-                }
+                  @if (me()?.id !== officer.id) {
+                    <button type="button" class="rr-btn" [class.rr-btn--danger]="!officer.disabled" [class.rr-btn--ghost]="officer.disabled" [disabled]="busy() === officer.id" (click)="toggleDisabled(officer)">
+                      {{ officer.disabled ? 'Enable' : 'Disable' }}
+                    </button>
+                  }
+                  @if (officer.sessions) {
+                    <button type="button" class="rr-btn rr-btn--ghost" title="Sign this officer out everywhere" [disabled]="busy() === officer.id" (click)="endSessions(officer)">End sign-ins</button>
+                  }
+                </div>
               </td>
             </tr>
           }

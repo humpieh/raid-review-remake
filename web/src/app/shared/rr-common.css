@@ -4,19 +4,23 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
+  gap: 16px;
+  margin-bottom: 22px;
 }
 
+/* Titles in the old pages' title font (theme.css), as on every server-rendered page. */
 .rr-page-title {
   margin: 0;
-  color: var(--rr-ink);
-  font-size: 1.55rem;
+  color: var(--rr-ink-strong);
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  font-size: 1.7rem;
   font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 .rr-page-subtitle {
-  margin: 0.15rem 0 0;
+  margin: 2px 0 0;
   color: var(--rr-ink-soft);
 }
 
@@ -113,43 +117,6 @@
   font-weight: 700;
 }
 
-.rr-account {
-  margin-top: auto;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--rr-border);
-  font-size: 0.78rem;
-  color: var(--rr-ink-soft);
-}
-
-.rr-account-name {
-  color: var(--rr-ink);
-  font-weight: 600;
-}
-
-.rr-account-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  margin-top: 0.2rem;
-}
-
-.rr-account-links a,
-.rr-account-links button {
-  padding: 0;
-  font: inherit;
-  color: var(--rr-ink-soft);
-  background: none;
-  border: 0;
-  cursor: pointer;
-  text-decoration: none;
-}
-
-.rr-account-links a:hover,
-.rr-account-links button:hover {
-  color: var(--rr-ink);
-  text-decoration: underline;
-}
-
 .rr-loading {
   padding: 0.35rem 0;
   color: var(--rr-ink-soft);
@@ -168,26 +135,58 @@
   border: 1px solid var(--rr-danger-border);
 }
 
+/* Buttons, as the server-rendered pages' small ones (theme.css: .btn-sm): 31px tall, 14px medium-weight text. */
 .rr-btn {
-  appearance: none;
-  padding: 0.35rem 0.7rem;
-  font: inherit;
-  font-weight: 600;
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
+  vertical-align: middle;
   color: #fff;
   background: var(--rr-accent);
-  border: 1px solid var(--rr-accent-strong);
-  border-radius: 0.4rem;
+  border: 1px solid var(--rr-accent);
+  border-radius: 6px;
   cursor: pointer;
+  appearance: none;
 }
 
 .rr-btn:hover {
   background: var(--rr-accent-hover);
+  border-color: var(--rr-accent-hover);
 }
 
+/* The quiet one (btn-outline-secondary there): the text's colour on a soft tint, no visible border. */
 .rr-btn--ghost {
   color: var(--rr-ink);
-  background: var(--rr-hover);
-  border-color: var(--rr-border);
+  background: var(--rr-btn-bg);
+  border-color: transparent;
+}
+
+.rr-btn--ghost:hover {
+  color: var(--rr-ink-strong);
+  background: var(--rr-btn-bg-hover);
+  border-color: transparent;
+}
+
+/* A destructive one (btn-outline-danger there): a red outline, filled red on hover. */
+.rr-btn--danger {
+  color: var(--rr-danger);
+  background: transparent;
+  border-color: var(--rr-danger);
+}
+
+.rr-btn--danger:hover {
+  color: #fff;
+  background: var(--rr-danger);
+  border-color: var(--rr-danger);
+}
+
+.rr-btn:disabled {
+  opacity: 0.65;
+  pointer-events: none;
 }
 
 .rr-alert .rr-btn {
@@ -404,8 +403,18 @@
   text-align: center;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 900px) {
+  .rr-page-header {
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
   .rr-page-title {
     font-size: 1.35rem;
+  }
+
+  .rr-page-subtitle {
+    font-size: 0.88rem;
   }
 }

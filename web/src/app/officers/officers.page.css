@@ -6,43 +6,47 @@
   margin-bottom: 1rem;
 }
 
+/* The heading of the add form reads like the old page's field label. */
+.rr-subtitle {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--rr-ink-strong);
+}
+
 .rr-add-form {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
   margin-top: 0.65rem;
 }
 
+/* As the old page's small input (form-control-sm). */
 .rr-input {
   flex: 1 1 14rem;
-  padding: 0.35rem 0.45rem;
-  font: inherit;
+  padding: 0.25rem 0.5rem;
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.5;
   color: var(--rr-ink);
   background: var(--rr-input-bg);
   border: 1px solid var(--rr-input-border);
-  border-radius: 0.35rem;
+  border-radius: 6px;
 }
 
+.rr-input:focus {
+  border-color: var(--rr-accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(88, 101, 242, 0.2);
+}
+
+/* One officer's actions: small buttons side by side, as on the old page. */
 .rr-actions {
-  white-space: nowrap;
-}
-
-.rr-link-button {
-  padding: 0 0.15rem;
-  font: inherit;
-  color: var(--rr-accent);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.rr-link-button:hover {
-  text-decoration: underline;
-}
-
-.rr-link-button:disabled {
-  opacity: 0.5;
-  cursor: wait;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
 }
 
 @media (max-width: 600px) {

@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter, map } from 'rxjs';
 import { ApiService } from '../core/api';
 import { ContextService } from '../core/context.service';
 import { ThemeService } from '../core/theme.service';
@@ -21,6 +23,20 @@ export class ShellComponent implements OnInit {
   protected readonly api = inject(ApiService);
   protected readonly theme = inject(ThemeService);
   protected readonly menuOpen = signal(false);
+
+  private readonly router = inject(Router);
+
+  /** The Dashboard link is lit on a raider's page too, as it is on the server-rendered pages. */
+  protected readonly onDashboard = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map(() => {
+        const path = this.router.url.split('?')[0].replace(/\/$/, '');
+        return path === '/dashboard' || path.startsWith('/raiders/');
+      }),
+    ),
+    { initialValue: false },
+  );
 
   ngOnInit(): void {
     void this.context.load();

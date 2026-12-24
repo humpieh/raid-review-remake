@@ -1,44 +1,65 @@
+/*
+ * The sidebar mirrors the server-rendered pages' (app/templates/base.html and theme.css), rule for rule, so
+ * that the app opens looking the way those pages do. Bootstrap's small buttons are reproduced here by hand:
+ * the app loads no Bootstrap. Class names follow theme.css.
+ */
+
+/* Those pages count padding and borders inside an element's width (Bootstrap's rule for every element); here
+ * it holds for the frame's own elements, so the ported measures come out the same. */
+.rr-shell,
+.rr-shell *,
+.rr-shell *::before,
+.rr-shell *::after,
+.rr-mobilebar,
+.rr-mobilebar *,
+.rr-sidebar-backdrop {
+  box-sizing: border-box;
+}
+
 .rr-shell {
-  display: flex;
   min-height: 100vh;
 }
 
-.rr-mobilebar {
-  display: none;
-}
-
-.rr-sidebar-backdrop {
-  display: none;
-}
-
-.rr-sidebar-close {
-  display: none;
-}
-
+/* ---------- Layout: a fixed sidebar, the page beside it ---------- */
 .rr-sidebar {
-  width: 15rem;
-  flex: none;
-  padding: 1rem;
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 236px;
+  padding: 14px 10px 24px;
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
   background: var(--rr-sidebar-bg);
   border-right: 1px solid var(--rr-border);
   backdrop-filter: blur(6px);
+  z-index: 1030;
+}
+
+.rr-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 100vh;
+  margin-left: 236px;
+}
+
+.rr-content {
+  padding: 28px 32px 48px;
 }
 
 .rr-brand {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  gap: 10px;
+  padding: 6px 8px 16px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--rr-border);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--rr-ink-strong);
+  text-decoration: none;
 }
 
-.rr-brand__name {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  min-width: 0;
+.rr-brand:hover {
+  color: var(--rr-ink-strong);
 }
 
 .rr-brand img {
@@ -48,128 +69,269 @@
   border-radius: 12px;
   background: var(--rr-active);
   padding: 3px;
+  box-shadow: 0 2px 6px rgba(77, 64, 0, 0.25);
   flex-shrink: 0;
 }
 
-.rr-brand h1 {
-  margin: 0;
-  font-size: 1.3rem;
-  letter-spacing: 0.01em;
+[data-bs-theme='dark'] .rr-brand img {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.rr-brand-name {
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
 }
 
 .rr-loading {
+  margin-left: auto;
   font-size: 0.75rem;
   color: var(--rr-ink-soft);
 }
 
-.rr-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.8rem;
-  color: var(--rr-ink-soft);
+/* ---------- Guild: the guild every page shows ---------- */
+/* The old pages' dropdown button, with a browser dropdown list inside it; the caret is drawn beside it. */
+.rr-guild {
+  position: relative;
+  margin: 0 0 6px;
+  font-size: 0.9rem;
+  color: var(--rr-ink-strong);
 }
 
-.rr-field select {
-  padding: 0.35rem 0.4rem;
-  font: inherit;
-  color: var(--rr-ink);
-  background: var(--rr-input-bg);
-  border: 1px solid var(--rr-input-border);
-  border-radius: 0.3rem;
+.rr-guild::after {
+  content: '';
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  margin-top: -0.15em;
+  border-top: 0.3em solid;
+  border-right: 0.3em solid transparent;
+  border-left: 0.3em solid transparent;
+  pointer-events: none;
 }
 
-.rr-switch {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.rr-switch__option {
-  flex: 1;
-  padding: 0.35rem 0.4rem;
-  font: inherit;
-  color: var(--rr-ink);
-  background: var(--rr-input-bg);
-  border: 1px solid var(--rr-input-border);
-  border-radius: 0.3rem;
+.rr-guild-toggle {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 28px 7px 10px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--rr-ink-strong);
+  background: var(--rr-card-bg);
+  border: 1px solid var(--rr-border);
+  border-radius: 6px;
+  text-overflow: ellipsis;
   cursor: pointer;
+  appearance: none;
 }
 
-.rr-switch__option small {
-  color: var(--rr-ink-soft);
-}
-
-.rr-switch__option--on {
-  background: var(--rr-active-bg);
-  color: var(--rr-active-fg);
-}
-
-.rr-switch__option--on small {
-  color: var(--rr-active-muted);
-}
-
-.rr-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  margin-top: 0.5rem;
-}
-
-.rr-nav a {
-  padding: 0.4rem 0.5rem;
-  color: var(--rr-ink);
-  text-decoration: none;
-  border-radius: 0.3rem;
-}
-
-.rr-nav a:hover {
+.rr-guild-toggle:hover {
   background: var(--rr-hover);
 }
 
-.rr-nav__link--on {
+/* ---------- Difficulty: Heroic | Mythic with their pull counts ---------- */
+.rr-difficulty {
+  display: flex;
+  margin: 2px 0 10px;
+}
+
+.rr-difficulty-btn {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  /* Nudge the text a pixel up: lowercase letters sit low in the line box, so it reads as centred. */
+  padding: calc(0.25rem - 1px) 0.5rem calc(0.25rem + 1px);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--rr-ink);
+  background: var(--rr-btn-bg);
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.rr-difficulty-btn:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.rr-difficulty-btn:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.rr-difficulty-btn + .rr-difficulty-btn {
+  margin-left: -1px;    /* one shared edge, as a joined pair */
+}
+
+.rr-difficulty-btn:hover {
+  color: var(--rr-ink-strong);
+  background: var(--rr-btn-bg-hover);
+}
+
+.rr-difficulty-btn--on,
+.rr-difficulty-btn--on:hover {
+  color: #fff;
+  background: var(--rr-accent);
+  border-color: var(--rr-accent);
+}
+
+.rr-difficulty-count {
+  font-size: 0.72rem;
+  opacity: 0.7;
+}
+
+/* ---------- Page links ---------- */
+/* A column of links, as direct children of the old sidebar: their margins don't collapse, so the rows sit
+ * exactly where those pages' do. */
+.rr-sidebar nav {
+  display: flex;
+  flex-direction: column;
+}
+
+.rr-nav-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rr-ink-soft);
+  padding: 14px 10px 6px;
+}
+
+.rr-nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  margin: 1px 0;
+  border: 0;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--rr-ink-soft);
+  text-align: left;
+  text-decoration: none;
+  background: none;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.rr-nav-link svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.rr-nav-link:hover {
+  background: var(--rr-hover);
+  color: var(--rr-ink);
+}
+
+.rr-nav-link.active {
   background: var(--rr-active);
+  color: var(--rr-ink-strong);
   font-weight: 600;
 }
 
+/* The page shown: an accent bar on its link, as on the old pages. */
+.rr-nav-link.active::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: 8px;
+  bottom: 8px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--rr-accent);
+}
+
+/* The theme switch is one of the links, with the moon or the sun. */
 .rr-theme-toggle {
-  margin-top: 0.25rem;
-  padding: 0.4rem 0.5rem;
+  margin-top: 4px;
+}
+
+.rr-theme-toggle .rr-icon-sun {
+  display: none;
+}
+
+[data-bs-theme='dark'] .rr-theme-toggle .rr-icon-sun {
+  display: block;
+}
+
+[data-bs-theme='dark'] .rr-theme-toggle .rr-icon-moon {
+  display: none;
+}
+
+/* ---------- Who is signed in, at the bottom ---------- */
+.rr-officer {
+  margin-top: auto;
+  padding: 8px 10px 0;
+  border-top: 1px solid var(--rr-border);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--rr-ink-soft);
+}
+
+.rr-officer-name {
+  font-weight: 600;
+  color: var(--rr-ink-strong);
+  margin-bottom: 2px;
+}
+
+.rr-officer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+}
+
+.rr-officer-links a {
+  color: var(--rr-ink-soft);
+  text-decoration: none;
+}
+
+.rr-officer-links a:hover {
+  color: var(--rr-ink-strong);
+  text-decoration: underline;
+}
+
+.rr-officer-signout-form {
+  display: inline;
+}
+
+.rr-officer-signout {
+  padding: 0;
+  border: 0;
+  background: none;
   font: inherit;
-  text-align: left;
-  color: var(--rr-ink);
-  background: transparent;
-  border: 1px solid var(--rr-border);
-  border-radius: 0.3rem;
+  color: var(--rr-ink-soft);
   cursor: pointer;
 }
 
-.rr-theme-toggle:hover {
-  background: var(--rr-hover);
+.rr-officer-signout:hover {
+  color: var(--rr-danger);
+  text-decoration: underline;
 }
 
-.rr-content {
-  flex: 1;
-  min-width: 0;
-  padding: 1.25rem 1.5rem;
+/* ---------- Phones and narrow tablets: the sidebar becomes a drawer behind the top bar ---------- */
+.rr-mobilebar,
+.rr-sidebar-backdrop,
+.rr-sidebar-close {
+  display: none;
 }
 
-.rr-alert--bad {
-  padding: 0.5rem 0.6rem;
-  font-size: 0.8rem;
-  background: var(--rr-danger-bg);
-  border: 1px solid var(--rr-danger-border);
-  color: var(--rr-danger-text);
-  border-radius: 0.3rem;
-}
-
-.rr-btn {
-  margin-top: 0.35rem;
-  padding: 0.25rem 0.55rem;
-  font: inherit;
-  cursor: pointer;
-}
-
-/* Phones and narrow tablets: the sidebar becomes a drawer behind the mobile top bar. */
 @media (max-width: 900px) {
   .rr-mobilebar {
     display: flex;
@@ -210,7 +372,7 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
-    color: var(--rr-ink);
+    color: var(--rr-ink-strong);
     font-weight: 700;
     text-decoration: none;
   }
@@ -223,12 +385,17 @@
     flex-shrink: 0;
   }
 
+  .rr-mobile-brand span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .rr-sidebar {
-    position: fixed;
-    inset: 0 auto 0 0;
     width: min(84vw, 300px);
     padding: 14px 10px 24px;
     overflow-y: auto;
+    overscroll-behavior: contain;
     transform: translateX(-105%);
     transition: transform 0.2s ease;
     box-shadow: 8px 0 28px rgba(0, 0, 0, 0.28);
@@ -270,8 +437,12 @@
     background: rgba(0, 0, 0, 0.45);
   }
 
+  .rr-main {
+    margin-left: 0;
+  }
+
   .rr-content {
-    padding: 1rem 0.75rem 2.5rem;
+    padding: 16px 12px 40px;
     overflow-wrap: break-word;
   }
 }
