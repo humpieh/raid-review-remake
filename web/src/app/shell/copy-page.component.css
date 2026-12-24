@@ -1,0 +1,33 @@
+:host {
+  display: block;
+}
+
+/* Above the theme switch in the sidebar, where the server-rendered pages keep their page-reference buttons. */
+.rr-copypage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 10px;
+}
+
+.rr-copypage-btn {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.rr-copypage-markdown {
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.rr-copypage-status {
+  flex-basis: 100%;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--rr-ink-soft);
+}
+
+.rr-copypage-status:empty {
+  display: none;
+}

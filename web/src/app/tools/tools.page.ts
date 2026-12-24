@@ -4,7 +4,21 @@ import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { ApiError, ApiService, toApiError } from '../core/api';
 import { FilterBarComponent } from '../shared/filter-bar.component';
 import { RoleIconComponent } from '../shared/role-icon.component';
+import { compareValues, sizeOf, type SortValue } from '../shared/table-sort';
 import type { ToolsData, ToolsFilter, UsageRow, UtilityRow } from './tools.model';
+
+/** What the tables sort by when a header is clicked; a key of the other table is ignored. */
+type SortKey =
+  | 'raider'
+  | 'role'
+  | 'class'
+  | 'total'
+  | 'perFight'
+  | 'totalHeal'
+  | 'avgHeal'
+  | 'pulls'
+  | 'interrupts'
+  | 'dispels';
 
 /** The Defensives page: defensive cooldowns, HP pots, or interrupts and dispels, from GET /api/tools. */
 @Component({
@@ -24,6 +38,9 @@ export class ToolsPage implements OnInit {
   protected readonly loading = signal(false);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly filters: ToolsFilter[] = ['defensives', 'hp_pots', 'utility'];
+  /** The header clicked last, and its direction. */
+  protected readonly sortKey = signal<SortKey | null>(null);
+  protected readonly sortAsc = signal(true);
 
   ngOnInit(): void {
     this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => void this.load(params));
@@ -82,12 +99,71 @@ export class ToolsPage implements OnInit {
     void this.load(this.route.snapshot.queryParams);
   }
 
-  protected usageRows(data: ToolsData): UsageRow[] {
-    return data.rows as UsageRow[];
+  protected toggleSort(key: SortKey): void {
+    if (this.sortKey() === key) {
+      this.sortAsc.update((asc) => !asc);
+    } else {
+      this.sortKey.set(key);
+      this.sortAsc.set(true);
+    }
   }
 
+  protected sortIcon(key: SortKey): string {
+    if (this.sortKey() !== key) {
+      return '⇅';
+    }
+    return this.sortAsc() ? '↑' : '↓';
+  }
+
+  /** The rows in the order the header clicked last asks for. */
+  private sorted<T>(rows: T[], value: (row: T) => SortValue): T[] {
+    const asc = this.sortAsc();
+    return rows
+      .slice()
+      .sort((a, b) => {
+        const compared = compareValues(value(a), value(b));
+        return asc ? compared : -compared;
+      });
+  }
+
+  /** The defensive-cooldown and HP-pot table's rows. */
+  protected usageRows(data: ToolsData): UsageRow[] {
+    const rows = data.rows as UsageRow[];
+    switch (this.sortKey()) {
+      case 'raider':
+        return this.sorted(rows, (row) => row.raider.toLowerCase());
+      case 'role':
+        return this.sorted(rows, (row) => row.role ?? '');
+      case 'class':
+        return this.sorted(rows, (row) => row.class_name ?? '');
+      case 'total':
+        return this.sorted(rows, (row) => row.total);
+      case 'perFight':
+        return this.sorted(rows, (row) => sizeOf(row.per_fight));
+      case 'totalHeal':
+        return this.sorted(rows, (row) => sizeOf(row.total_heal));
+      case 'avgHeal':
+        return this.sorted(rows, (row) => sizeOf(row.avg_heal));
+      default:
+        return rows;
+    }
+  }
+
+  /** The interrupts-and-dispels table's rows. */
   protected utilityRows(data: ToolsData): UtilityRow[] {
-    return data.rows as UtilityRow[];
+    const rows = data.rows as UtilityRow[];
+    switch (this.sortKey()) {
+      case 'raider':
+        return this.sorted(rows, (row) => row.raider.name.toLowerCase());
+      case 'pulls':
+        return this.sorted(rows, (row) => row.pulls);
+      case 'interrupts':
+        return this.sorted(rows, (row) => row.interrupts);
+      case 'dispels':
+        return this.sorted(rows, (row) => row.dispels);
+      default:
+        return rows;
+    }
   }
 
   protected classSlug(name: string | null): string {

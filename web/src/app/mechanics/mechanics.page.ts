@@ -3,7 +3,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { ApiError, ApiService, toApiError } from '../core/api';
 import { FilterBarComponent } from '../shared/filter-bar.component';
+import { compareValues } from '../shared/table-sort';
 import type { MechanicRow, MechanicsData, MechanicsSection } from './mechanics.model';
+
+/** What a boss card's table can be sorted by: its fixed columns, or one mechanic's column (`mech:<key>`). */
+type SortKey = 'player' | 'pulls' | 'total' | 'perPull' | 'damage' | `mech:${string}`;
 
 /**
  * The Mechanics page: every hit each raider took from the tracked boss mechanics, from GET /api/mechanics.
@@ -27,12 +31,19 @@ export class MechanicsPage implements OnInit {
   protected readonly error = signal<ApiError | null>(null);
   protected readonly openBosses = signal<Set<string>>(new Set());
   protected readonly selectedMechanic = signal<string | null>(null);
+  /** The header clicked last in each boss card, and its direction (the old page's tables sort each on their own). */
+  protected readonly sortKeys = signal<Record<string, SortKey>>({});
+  protected readonly sortAscs = signal<Record<string, boolean>>({});
+  /** Set before the list is read again because a chip was clicked: `load` then leaves the open cards open. */
+  private keepOpen = false;
 
   ngOnInit(): void {
     this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => void this.load(params));
   }
 
   protected async load(params: Params): Promise<void> {
+    const keepOpen = this.keepOpen;   // a chip click reads the list again: the cards stay as they are
+    this.keepOpen = false;
     this.loading.set(true);
     this.error.set(null);
     try {
@@ -42,7 +53,9 @@ export class MechanicsPage implements OnInit {
         boss: param(params, 'boss'),
       });
       this.data.set(data);
-      this.openBosses.set(new Set(data.selected_boss ? [data.selected_boss] : []));
+      this.openBosses.set(new Set(keepOpen
+        ? [...this.openBosses()].filter((boss) => data.sections.some((section) => section.boss === boss))
+        : data.selected_boss ? [data.selected_boss] : []));
       this.selectedMechanic.set(param(params, 'mech') ?? null);
     } catch (error) {
       this.error.set(toApiError(error));
@@ -94,6 +107,9 @@ export class MechanicsPage implements OnInit {
   protected toggleMechanic(key: string): void {
     const next = this.selectedMechanic() === key ? null : key;
     this.selectedMechanic.set(next);
+    if (next !== param(this.route.snapshot.queryParams, 'mech')) {
+      this.keepOpen = true;   // the list is read again for the chip: leave the open cards open
+    }
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { ...this.route.snapshot.queryParams, mech: next },
@@ -166,14 +182,69 @@ export class MechanicsPage implements OnInit {
     return row.pulls ? (row.damage_by[selected] ?? 0) / row.pulls : null;
   }
 
+  /** A mechanic's column, as the sort key of it. */
+  protected mechKey(key: string): SortKey {
+    return `mech:${key}`;
+  }
+
+  protected toggleSort(boss: string, key: SortKey): void {
+    if (this.sortKeys()[boss] === key) {
+      this.sortAscs.update((ascs) => ({ ...ascs, [boss]: !(ascs[boss] ?? true) }));
+    } else {
+      this.sortKeys.update((keys) => ({ ...keys, [boss]: key }));
+      this.sortAscs.update((ascs) => ({ ...ascs, [boss]: true }));
+    }
+  }
+
+  protected sortIcon(boss: string, key: SortKey): string {
+    if (this.sortKeys()[boss] !== key) {
+      return '⇅';
+    }
+    return this.sortAscs()[boss] === false ? '↓' : '↑';
+  }
+
+  /** A boss card's rows: by the header clicked last (as long as that column is showing), else by the mechanic
+   * chip picked (most hits first), else as they came. */
   protected sortedRows(section: MechanicsSection): MechanicRow[] {
     const selected = this.selectedMechanic();
+    const key = this.sortKeys()[section.boss];
+    const showing = key && (!key.startsWith('mech:') || this.visibleMechanics(section).some((mechanic) => `mech:${mechanic.key}` === key));
+    if (key && showing) {
+      const asc = this.sortAscs()[section.boss] ?? true;
+      return section.rows
+        .slice()
+        .sort((a, b) => {
+          const compared = compareValues(this.sortValue(a, key), this.sortValue(b, key));
+          return asc ? compared : -compared;
+        });
+    }
     if (!selected) {
       return section.rows;
     }
     return section.rows
       .slice()
       .sort((a, b) => (b.counts[selected] ?? -1) - (a.counts[selected] ?? -1));
+  }
+
+  /** What a column shows for a row, as a number or a word to sort by. */
+  private sortValue(row: MechanicRow, key: SortKey): string | number {
+    if (key.startsWith('mech:')) {
+      return row.counts[key.slice('mech:'.length)] ?? -1;
+    }
+    switch (key) {
+      case 'player':
+        return row.raider.name.toLowerCase();
+      case 'pulls':
+        return row.pulls;
+      case 'total':
+        return this.total(row);
+      case 'perPull':
+        return this.perPull(row) ?? -1;
+      case 'damage':
+        return this.damage(row);
+      default:
+        return -1;
+    }
   }
 
   protected badgeClass(count: number): string {

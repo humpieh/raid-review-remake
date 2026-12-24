@@ -2,23 +2,8 @@
   display: block;
 }
 
-/* The stat tiles and the table come from rr-common.css, shaped like the server-rendered dashboard's. */
-
-.rr-sort {
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  text-transform: inherit;
-  letter-spacing: inherit;
-}
-
-.rr-sort span {
-  display: inline-block;
-  min-width: 1em;
-}
+/* The stat tiles, the table and the sort buttons (.rr-sort) come from rr-common.css, shaped like the
+ * server-rendered dashboard's. */
 
 .rr-hidden {
   margin-top: 1rem;

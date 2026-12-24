@@ -7,6 +7,7 @@ import { ApiService } from '../core/api';
 import { ContextService } from '../core/context.service';
 import { ImportQueueService, clockText, waitingForWarcraftLogs } from '../core/import-queue.service';
 import { ThemeService } from '../core/theme.service';
+import { CopyPageComponent } from './copy-page.component';
 
 /**
  * The frame every page sits in: the sidebar with the guild dropdown, the difficulty switch and the page links
@@ -16,7 +17,7 @@ import { ThemeService } from '../core/theme.service';
  */
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, CopyPageComponent],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

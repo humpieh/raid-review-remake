@@ -71,14 +71,14 @@
                 <table class="rr-table rr-table--hover">
                   <thead>
                     <tr>
-                      <th>Player</th>
-                      <th class="text-center">Pulls</th>
+                      <th><button type="button" class="rr-sort" (click)="toggleSort(section.boss, 'player')">Player <span>{{ sortIcon(section.boss, 'player') }}</span></button></th>
+                      <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort(section.boss, 'pulls')">Pulls <span>{{ sortIcon(section.boss, 'pulls') }}</span></button></th>
                       @for (mechanic of visibleMechanics(section); track mechanic.key) {
-                        <th class="text-center" [title]="mechanic.note">{{ mechanic.label }}</th>
+                        <th class="text-center" [title]="mechanic.note"><button type="button" class="rr-sort" (click)="toggleSort(section.boss, mechKey(mechanic.key))">{{ mechanic.label }} <span>{{ sortIcon(section.boss, mechKey(mechanic.key)) }}</span></button></th>
                       }
-                      <th class="text-center">Total</th>
-                      <th class="text-center" title="Total hits per pull they were in">Hits / pull</th>
-                      <th class="text-right" title="Damage taken from the tracked damage mechanics, and per pull">Avoidable damage</th>
+                      <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort(section.boss, 'total')">Total <span>{{ sortIcon(section.boss, 'total') }}</span></button></th>
+                      <th class="text-center" title="Total hits per pull they were in"><button type="button" class="rr-sort" (click)="toggleSort(section.boss, 'perPull')">Hits / pull <span>{{ sortIcon(section.boss, 'perPull') }}</span></button></th>
+                      <th class="text-right" title="Damage taken from the tracked damage mechanics, and per pull"><button type="button" class="rr-sort" (click)="toggleSort(section.boss, 'damage')">Avoidable damage <span>{{ sortIcon(section.boss, 'damage') }}</span></button></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -128,8 +128,8 @@
       <p class="rr-hint">
         Hits per player this tier. Every hit counts (only records of the same instant are one hit, plus each
         mechanic's own application-gap rule); anything after a pull's wipe-limit death is ignored. Hits taken
-        while tanking aren't counted (— = only tanked). Hover a column header for details; click a mechanic
-        chip to show only that mechanic.
+        while tanking aren't counted (— = only tanked). Hover a column header for details, click it to sort; click a
+        mechanic chip to show only that mechanic.
       </p>
     }
   }

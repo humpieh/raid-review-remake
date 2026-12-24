@@ -69,7 +69,13 @@
         <div class="rr-table-wrap">
           <table class="rr-table rr-table--hover">
             <thead>
-              <tr><th>Raider</th><th class="text-center">Pulls</th><th class="text-center">Interrupts</th><th class="text-center">Dispels</th><th>Most interrupted</th><th>Most dispelled</th></tr>
+              <tr>
+                <th><button type="button" class="rr-sort" (click)="toggleSort('raider')">Raider <span>{{ sortIcon('raider') }}</span></button></th>
+                <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('pulls')">Pulls <span>{{ sortIcon('pulls') }}</span></button></th>
+                <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('interrupts')">Interrupts <span>{{ sortIcon('interrupts') }}</span></button></th>
+                <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('dispels')">Dispels <span>{{ sortIcon('dispels') }}</span></button></th>
+                <th>Most interrupted</th><th>Most dispelled</th>
+              </tr>
             </thead>
             <tbody>
               @for (row of utilityRows(d); track row.raider.id) {
@@ -109,14 +115,14 @@
           <table class="rr-table rr-table--hover">
             <thead>
               <tr>
-                <th>Raider</th>
-                <th>Role</th>
-                <th>Class</th>
-                <th class="text-center">Total Uses</th>
-                <th class="text-center">Per Fight (avg)</th>
+                <th><button type="button" class="rr-sort" (click)="toggleSort('raider')">Raider <span>{{ sortIcon('raider') }}</span></button></th>
+                <th><button type="button" class="rr-sort" (click)="toggleSort('role')">Role <span>{{ sortIcon('role') }}</span></button></th>
+                <th><button type="button" class="rr-sort" (click)="toggleSort('class')">Class <span>{{ sortIcon('class') }}</span></button></th>
+                <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('total')">Total Uses <span>{{ sortIcon('total') }}</span></button></th>
+                <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('perFight')">Per Fight (avg) <span>{{ sortIcon('perFight') }}</span></button></th>
                 @if (d.filter === 'hp_pots') {
-                  <th class="text-center">Total Healed</th>
-                  <th class="text-center">Avg per Use</th>
+                  <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('totalHeal')">Total Healed <span>{{ sortIcon('totalHeal') }}</span></button></th>
+                  <th class="text-center"><button type="button" class="rr-sort" (click)="toggleSort('avgHeal')">Avg per Use <span>{{ sortIcon('avgHeal') }}</span></button></th>
                 }
                 <th>Top Abilities</th>
               </tr>

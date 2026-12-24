@@ -585,6 +585,24 @@
   text-decoration: underline;
 }
 
+/* A table header that sorts by its column (click it again to reverse): the label, then the arrow. The Dashboard,
+ * Mechanics and Defensives pages use it. */
+.rr-sort {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
+
+.rr-sort span {
+  display: inline-block;
+  min-width: 1em;
+}
+
 /* With the shell's own classes in front: Angular tags every part of a component's selector, so the shell's rule for
  * this image carries three, and would win a tie. */
 [data-bs-theme='dark'] .rr-shell .rr-sidebar .rr-brand img {
