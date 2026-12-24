@@ -13,13 +13,14 @@
     .rr-cookie-consent{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;
       padding:1rem;background:rgba(0,0,0,.55);backdrop-filter:blur(2px)}
     .rr-cookie-card{max-width:34rem;width:100%;padding:1.1rem 1.2rem;border-radius:12px;
-      background:#fffaf3;color:#3f3510;box-shadow:0 18px 50px rgba(0,0,0,.35);border:1px solid rgba(77,64,0,.18)}
+      background:var(--rr-bg-strong,#fffaf3);color:var(--rr-text,#3f3510);box-shadow:0 18px 50px rgba(0,0,0,.35);
+      border:1px solid var(--rr-edge,rgba(77,64,0,.18))}
     .rr-cookie-card h2{margin:0 0 .45rem;font-size:1.1rem}
     .rr-cookie-card p{margin:0 0 .9rem;font-size:.9rem;line-height:1.45}
     .rr-cookie-actions{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:flex-end}
     .rr-cookie-actions button{padding:.4rem .8rem;font:inherit;font-weight:600;border-radius:7px;cursor:pointer;
-      border:1px solid rgba(77,64,0,.25);background:rgba(77,64,0,.08);color:inherit}
-    .rr-cookie-actions button[data-choice="all"]{background:#5865f2;border-color:#5865f2;color:#fff}
+      border:1px solid transparent;background:var(--rr-btn-bg,rgba(77,64,0,.08));color:inherit}
+    .rr-cookie-actions button[data-choice="all"]{background:var(--rr-accent-fill,#5865f2);border-color:var(--rr-accent-fill,#5865f2);color:#fff}
     .rr-cookie-actions button:hover{filter:brightness(.97)}
     @media (max-width:600px){.rr-cookie-card{padding:1rem}.rr-cookie-actions{justify-content:stretch}
       .rr-cookie-actions button{flex:1 1 auto}}

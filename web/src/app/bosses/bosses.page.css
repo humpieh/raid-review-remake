@@ -73,7 +73,7 @@
 }
 
 .rr-chart-band--int {
-  fill: rgba(120, 110, 90, 0.14);
+  fill: rgba(16, 24, 33, 0.13);
 }
 
 .rr-chart-grid,
@@ -112,7 +112,7 @@
 }
 
 .rr-chart-point {
-  fill: #6b4f22;
+  fill: #2c3a4a;
   stroke: var(--rr-input-bg);
   stroke-width: 1.2;
 }

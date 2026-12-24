@@ -5,62 +5,74 @@
  * names the app's pages use, so that the app and those pages look the same; the dark theme likewise.
  *
  * Every colour that text is written in (text, links, badges, names) meets WCAG 2.2 AA contrast (4.5:1) on
- * each surface it sits on, the darkest stop of the page background included. Fills keep their vividness; where
+ * each surface it sits on, the darkest stop of the page background included, except the game's class colours
+ * and Warcraft Logs' parse colours, which are exact by the owner's choice. Fills keep their vividness; where
  * a hue needed a darker (light theme) or a brighter (dark theme) shade to be read, that shade is its own
  * variable: --rr-link beside --rr-accent, --rr-*-ink beside --rr-success / --rr-warning / --rr-danger.
+ *
+ * The light theme is "Mist" (owner, 24 December 2026): a cool blue-grey page, light cards and ink tables.
+ * rr-common.css turns every table and the raider's header into the ink in that theme.
  */
 :root,
 [data-bs-theme='light'] {
-  --rr-ink: #3f3510;                                   /* text */
-  --rr-ink-strong: #2a230a;                            /* text-strong: headings, names */
-  --rr-ink-soft: #5e5437;                              /* muted: 4.9:1 on the page background, 6.5:1 on cards */
-  --rr-bg: linear-gradient(38.99deg, #e7dbd0 12.92%, #dfd0b2 32.92%, #e0d6a3 52.11%);
-  --rr-html-bg: #e3d6bd;
-  --rr-sidebar-bg: rgba(255, 244, 228, 0.55);
-  --rr-mobilebar-bg: rgba(255, 246, 232, 0.92);
-  --rr-border: rgba(77, 64, 0, 0.13);
-  --rr-input-bg: #fff4e6;                              /* inputs, dropdowns */
-  --rr-input-border: #8a7f66;                          /* a field's outline: 3:1 against the field and the card (WCAG 1.4.11) */
-  --rr-edge: #7d735c;                                  /* cards, tables, menus: 3:1 against the page; the shell switches --rr-border to it inside the page (owner, 2026-12-24) */
-  --rr-line: rgba(77, 64, 0, 0.13);                    /* lines that stay quiet inside the page: a chart's grid */
-  --rr-card-bg: rgba(255, 250, 242, 0.72);             /* cards, tables */
-  --rr-hover: rgba(77, 64, 0, 0.05);
-  --rr-active: rgba(77, 64, 0, 0.1);
-  --rr-btn-bg: rgba(77, 64, 0, 0.08);                  /* a quiet button's tint */
-  --rr-btn-bg-hover: rgba(77, 64, 0, 0.14);
-  --rr-accent: #5865f2;                                /* bars, focus, the active page's marker */
-  --rr-accent-strong: #5865f2;
-  --rr-accent-hover: #4752c4;
-  --rr-accent-fill: #5865f2;                           /* filled buttons: white reads on it (4.6:1) */
+  --rr-tint: 16, 24, 33;                              /* the ink, for shadows */
+  --rr-ink: #101821;                                  /* text */
+  --rr-ink-strong: #070b0f;                           /* text-strong: headings, names */
+  --rr-ink-soft: #2a3542;                             /* muted: 5:1 on the page background, 8:1 on cards */
+  --rr-bg: linear-gradient(38.99deg, #a3b5c9 12.92%, #92a6bd 32.92%, #99adc3 52.11%);
+  --rr-html-bg: #8fa3ba;
+  --rr-sidebar-bg: rgba(248, 251, 255, 0.36);
+  --rr-mobilebar-bg: rgba(248, 251, 255, 0.92);
+  --rr-border: rgba(16, 24, 33, 0.16);
+  --rr-input-bg: #bcc8d6;                             /* inputs, dropdowns */
+  --rr-input-border: #43556b;                         /* a field's outline: 3:1 against the field and the card (WCAG 1.4.11) */
+  --rr-edge: #43556b;                                 /* cards, tables, menus: 3:1 against the page and against the card; the shell switches --rr-border to it inside the page (owner, 2026-12-24) */
+  --rr-line: rgba(16, 24, 33, 0.16);                  /* lines that stay quiet inside the page: a chart's grid */
+  --rr-card-bg: #c6d1de;                              /* cards */
+  --rr-hover: rgba(16, 24, 33, 0.06);
+  --rr-active: rgba(16, 24, 33, 0.11);
+  --rr-btn-bg: rgba(16, 24, 33, 0.08);                /* a quiet button's tint */
+  --rr-btn-bg-hover: rgba(16, 24, 33, 0.14);
+  --rr-accent: #4752c4;                               /* indicators on light surfaces: bars, focus, the active page's marker (3.6:1 and more) */
+  --rr-accent-strong: #4752c4;
+  --rr-accent-hover: #3a44c4;
+  --rr-accent-fill: #5865f2;                          /* filled buttons: white reads on it (4.6:1) */
   --rr-accent-fill-hover: #4752c4;
-  --rr-link: #414bb8;                                  /* links, outline buttons: 4.7:1 on the page background */
-  --rr-link-hover: #2f3aa8;
-  --rr-chip-bg: rgba(77, 64, 0, 0.06);
-  --rr-table-border: rgba(77, 64, 0, 0.13);
-  --rr-mythic-bg: #fff4d6;
-  --rr-code-bg: rgba(77, 64, 0, 0.06);
-  --rr-success-bg: rgba(31, 138, 76, 0.12);          /* messages */
-  --rr-success-border: rgba(31, 138, 76, 0.3);
-  --rr-danger-bg: rgba(209, 56, 61, 0.1);
-  --rr-danger-border: rgba(209, 56, 61, 0.3);
-  --rr-danger-text: #8f2226;
+  --rr-link: #232a85;                                 /* links, outline buttons: 4.8:1 on the page background */
+  --rr-link-hover: #1b2275;
+  --rr-chip-bg: rgba(16, 24, 33, 0.07);
+  --rr-table-border: rgba(16, 24, 33, 0.16);
+  --rr-mythic-bg: #dfe7f0;
+  --rr-code-bg: rgba(16, 24, 33, 0.06);
+  --rr-success-bg: #a9c8c6;                           /* messages: opaque tints, as the server-rendered pages' alerts */
+  --rr-success-border: rgba(31, 138, 76, 0.5);
+  --rr-danger-bg: #cdbcc3;
+  --rr-danger-border: rgba(209, 56, 61, 0.5);
+  --rr-danger-text: #8a171d;
   --rr-success: #1f8a4c;
   --rr-warning: #a86f00;
   --rr-danger: #d1383d;
-  --rr-success-ink: #12592f;                           /* success, warning and danger written as text: 5:1 on their tints */
-  --rr-warning-ink: #7a5200;
-  --rr-danger-ink: #a3262c;
+  --rr-success-ink: #0e4d26;                          /* success, warning and danger written as text: 5:1 and more on cards and messages */
+  --rr-warning-ink: #6a4700;
+  --rr-danger-ink: #8a171d;
   --rr-role-tank: #2f5f96;                            /* the role icons (theme.css: .rr-role-*) */
   --rr-role-tank-bg: rgba(47, 95, 150, 0.13);
   --rr-role-healer: #1f7a45;
   --rr-role-healer-bg: rgba(31, 122, 69, 0.13);
   --rr-role-dps: #a8402f;
   --rr-role-dps-bg: rgba(168, 64, 47, 0.12);
+  /* The ink: every table and the raider's header in the light theme (rr-common.css, "Ink tables"). The owner's
+   * choice of 24 December 2026, from scripts/dev/prototypes/ink-tables.html: Mist, the darkest of the four pages
+   * shown and the second-lightest of its five inks, so a table stands out less than on a bright page while all
+   * thirteen class colours still show on it (the weakest, the Death Knight's red, 2.4:1). */
+  --rr-ink-table: #232b37;
+  --rr-ink-table-head: rgba(255, 255, 255, 0.07);
+  --rr-ink-table-line: rgba(255, 255, 255, 0.12);
   /* Parse chips (theme.css: .pc-*): Warcraft Logs' own colours, exactly, in both themes, by the owner's choice
-   * (24 December 2026), so a chip does not reach 4.5:1 on the light page. Kept for reference, in case they are
-   * wanted again: darkened for khaki, gold #a8801a, pink #c2407f, orange #d96a00, purple #8a2be2, blue #0060d0,
-   * green #1a8a1a, grey #8a8170; darkened to 4.5:1 on the light page, gold #7d5f0e, pink #a32f68, orange #9e4d00,
-   * purple #8a2be2, blue #0060d0, green #167016, grey #655e51. */
+   * (24 December 2026). Kept for reference, in case they are wanted again: darkened for khaki, gold #a8801a,
+   * pink #c2407f, orange #d96a00, purple #8a2be2, blue #0060d0, green #1a8a1a, grey #8a8170; darkened to 4.5:1
+   * on the light page, gold #7d5f0e, pink #a32f68, orange #9e4d00, purple #8a2be2, blue #0060d0, green #167016,
+   * grey #655e51. */
   --rr-parse-gold: #e2bf55;
   --rr-parse-pink: #f08cbc;
   --rr-parse-orange: #f59a4a;
@@ -68,9 +80,9 @@
   --rr-parse-blue: #6db4ff;
   --rr-parse-green: #78d478;
   --rr-parse-grey: #b8b1a0;
-  --rr-card-shadow: 0 1px 2px rgba(77, 64, 0, 0.06);
-  --rr-switch-off: #dcd4bf;                           /* the theme switch while off (light mode) */
-  --rr-switch-edge: #857c66;                          /* its outline: 3:1 on the sidebar, so the control can be seen */
+  --rr-card-shadow: 0 1px 2px rgba(16, 24, 33, 0.1);
+  --rr-switch-off: #c9d3de;                          /* the theme switch while off (light mode) */
+  --rr-switch-edge: #43556b;                         /* its outline: 3:1 on the sidebar, so the control can be seen */
   color-scheme: light;
 }
 
@@ -123,13 +135,14 @@
   --rr-switch-off: rgba(255, 255, 255, 0.14);          /* the theme switch while off (light mode) */
   --rr-switch-edge: #8a8477;                          /* its outline: 3:1 on the sidebar, so the control can be seen */
   --rr-card-shadow: none;
+  --rr-tint: 0, 0, 0;                                 /* the ink, for shadows */
   color-scheme: dark;
 }
 
 /* WoW class colours: the game's own values (RAID_CLASS_COLORS, warcraft.wiki.gg/wiki/Class_colors), exactly, in both
- * themes, by the owner's choice (24 December 2026): they are neither deepened nor lifted for contrast, so a name in a
- * pale class colour reads less well on the light page. One exception: the exact Priest colour is white, which cannot
- * be read on the light page at all, so the light theme keeps the grey it always had. */
+ * themes, by the owner's choice (24 December 2026): they are neither deepened nor lifted for contrast, and there is
+ * no exception, the Priest's white included. In the light theme names stand on the ink (rr-common.css, "Ink tables"),
+ * where all thirteen show; the weakest there is the Death Knight's red at 2.4:1, which the owner saw and chose. */
 .cls-death-knight { color: #c41e3a; }
 .cls-demon-hunter { color: #a330c9; }
 .cls-druid { color: #ff7c0a; }
@@ -138,13 +151,11 @@
 .cls-mage { color: #3fc7eb; }
 .cls-monk { color: #00ff98; }
 .cls-paladin { color: #f48cba; }
-.cls-priest { color: #5c5c66; }
+.cls-priest { color: #ffffff; }
 .cls-rogue { color: #fff468; }
 .cls-shaman { color: #0070dd; }
 .cls-warlock { color: #8788ee; }
 .cls-warrior { color: #c69b6d; }
-
-[data-bs-theme='dark'] .cls-priest { color: #f0f0f0; }
 
 html {
   margin: 0;

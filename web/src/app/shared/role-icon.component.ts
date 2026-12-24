@@ -58,7 +58,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
       width: 56px;
       height: 56px;
       border-radius: 16px;
-      box-shadow: 0 2px 8px rgba(77, 64, 0, 0.15);
+      box-shadow: 0 2px 8px rgba(16, 24, 33, 0.25);
     }
     .rr-role-tank { color: var(--rr-role-tank); background: var(--rr-role-tank-bg); }
     .rr-role-healer { color: var(--rr-role-healer); background: var(--rr-role-healer-bg); }

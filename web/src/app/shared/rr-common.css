@@ -310,10 +310,12 @@
 }
 
 /* Success is the one solid badge in the light theme: a dark green with white in it (5.35:1), which the owner asked
- * for in place of the pale tint. The dark theme keeps the soft tint with light green ink. */
+ * for in place of the pale tint, and with a fine outline of its own, so it keeps its shape on an ink table too. The
+ * dark theme keeps the soft tint with light green ink. */
 .rr-badge--success {
   color: #fff;
   background: #1b7a44;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32);
 }
 
 [data-bs-theme='dark'] .rr-badge--danger {
@@ -479,6 +481,85 @@
   border-radius: 50%;
   background: currentColor;
   opacity: 0.85;
+}
+
+/* ---------- Ink tables and the ink header (light theme) ----------
+ * As the server-rendered pages' (theme.css, "Ink tables and the ink header"): in the light theme every table and the
+ * raider's header are the ink, a dark blue-grey, and the cards around them stay light (owner, 24 December 2026,
+ * scripts/dev/prototypes/ink-tables.html). On that ground all thirteen class colours show exactly as the game has
+ * them, the Priest's white included. Inside an ink surface the palette's variables take the dark theme's values, so
+ * text, links, badges and role icons read as they do there. The Improve result is the server-rendered fragment
+ * (app/templates/_improve.html), whose tables carry Bootstrap's .table-responsive. */
+[data-bs-theme='light'] .rr-table-wrap,
+[data-bs-theme='light'] .rr-hero,
+[data-bs-theme='light'] .rr-improve .table-responsive {
+  --rr-card-bg: var(--rr-ink-table);
+  --rr-border: var(--rr-ink-table);
+  --rr-table-border: var(--rr-ink-table-line);
+  --rr-ink: #e4ebf3;
+  --rr-ink-strong: #f3f6fa;
+  --rr-ink-soft: #a8b6c6;
+  --rr-link: #9aa4ff;
+  --rr-link-hover: #b9c0ff;
+  --rr-accent-hover: #8d96ff;
+  --rr-success-ink: #8fe0ae;
+  --rr-warning-ink: #f0c66a;
+  --rr-danger-ink: #ffb3b5;
+  --rr-danger-text: #ffb3b5;
+  --rr-hover: rgba(255, 255, 255, 0.07);
+  --rr-active: rgba(255, 255, 255, 0.11);
+  --rr-chip-bg: rgba(255, 255, 255, 0.07);
+  --rr-btn-bg: rgba(255, 255, 255, 0.08);
+  --rr-btn-bg-hover: rgba(255, 255, 255, 0.14);
+  --rr-mythic-bg: rgba(224, 176, 74, 0.16);
+  --rr-detail-bg: #1c232d;
+  --rr-role-tank: #8dbcf0;
+  --rr-role-tank-bg: rgba(120, 170, 230, 0.16);
+  --rr-role-healer: #7bd6a0;
+  --rr-role-healer-bg: rgba(90, 200, 130, 0.15);
+  --rr-role-dps: #f09a86;
+  --rr-role-dps-bg: rgba(230, 120, 95, 0.15);
+  color: var(--rr-ink);
+}
+
+[data-bs-theme='light'] .rr-improve .table-responsive {
+  border-radius: 10px;
+}
+
+/* The raider's tiles are lighter panels of the ink itself. */
+[data-bs-theme='light'] .rr-hero .rr-stats .rr-stat {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* The soft badges take the dark theme's tints on the ink; the solid green success badge keeps its own. */
+[data-bs-theme='light'] .rr-table-wrap .rr-badge--danger,
+[data-bs-theme='light'] .rr-improve .table-responsive .rr-badge--danger,
+[data-bs-theme='light'] .rr-improve .table-responsive .bg-danger {
+  background: rgba(240, 107, 111, 0.18);
+}
+
+[data-bs-theme='light'] .rr-table-wrap .rr-badge--warning,
+[data-bs-theme='light'] .rr-improve .table-responsive .rr-badge--warning,
+[data-bs-theme='light'] .rr-improve .table-responsive .bg-warning {
+  background: rgba(224, 176, 74, 0.18);
+}
+
+[data-bs-theme='light'] .rr-table-wrap .rr-badge--primary,
+[data-bs-theme='light'] .rr-improve .table-responsive .rr-badge--primary {
+  background: rgba(124, 134, 255, 0.15);
+}
+
+[data-bs-theme='light'] .rr-improve .table-responsive .bg-success {
+  background: rgba(76, 194, 123, 0.18);
+}
+
+/* A field that sits in a table reads as a field of the ink, not a light box in it. */
+[data-bs-theme='light'] .rr-table-wrap .rr-input,
+[data-bs-theme='light'] .rr-table-wrap .rr-select {
+  color: var(--rr-ink);
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.32);
 }
 
 .rr-link {

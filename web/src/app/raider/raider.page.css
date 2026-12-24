@@ -119,7 +119,7 @@
 
 .rr-tab:hover {
   color: var(--rr-ink);
-  border-bottom-color: rgba(77, 64, 0, 0.25);
+  border-bottom-color: rgba(16, 24, 33, 0.35);
 }
 
 .rr-tab--on,
@@ -186,10 +186,12 @@
   background: var(--rr-hover);
 }
 
+/* A detail row is set back from the table around it: the field colour there, or in the light theme a darker panel
+ * of the ink (rr-common.css, "Ink tables"). */
 .rr-mech-detail > td,
 .rr-cast-detail > td {
   padding: 0;
-  background: var(--rr-input-bg);
+  background: var(--rr-detail-bg, var(--rr-input-bg));
 }
 
 .rr-mech-detail .rr-table,

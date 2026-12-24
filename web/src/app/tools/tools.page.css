@@ -3,7 +3,8 @@
 }
 
 /* Three joined outline buttons, as the server-rendered page's btn-group of btn-outline-primary (theme.css): the
- * link blue on nothing, a 50% edge of the accent, filled with the accent on hover and while on. */
+ * link blue on nothing, an outline of the accent (3:1 and more against the card), filled with the accent on hover
+ * and while on. */
 .rr-filter-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -19,7 +20,7 @@
   line-height: 1.5;
   color: var(--rr-link);
   background: none;
-  border: 1px solid rgba(88, 101, 242, 0.5);
+  border: 1px solid var(--rr-accent);
   border-radius: 0;
   cursor: pointer;
 }
