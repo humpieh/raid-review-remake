@@ -5,6 +5,8 @@
 // queue is done the page reloads with a summary. "Update" on an imported log imports only
 // the pulls added since (a log still being written to during the raid). "Live mode" does that
 // Update every 20 seconds while a page is open (app/services/live_import.py); the page reloads on each new pull.
+// "Import Mythic logs" and "Import Heroic logs" queue the logs by what they hold, and a waiting log can be taken
+// back out of the queue, as on the app's Ingest page (owner, 2026-12-24).
 (function () {
   const toggle = document.getElementById('wclLogsToggle');
   if (!toggle) return;
@@ -17,8 +19,15 @@
   const importBtn = document.getElementById('wclImportSelected');
   const selectNewBtn = document.getElementById('wclSelectNew');
   const progress = document.getElementById('wclLogsProgress');
+  const importMythicBtn = document.getElementById('wclImportMythic');
+  const importHeroicBtn = document.getElementById('wclImportHeroic');
+  const cancelAllBtn = document.getElementById('wclCancelAll');
+  const queueNote = document.getElementById('wclQueueNote');
   let pollTimer = null;      // the next poll, asked for when the last one answered
   let polling = false;       // a poll's request is in flight
+  let reports = [];          // the listed logs as the server sent them
+  let queueJobs = [];        // the queue as it was last heard of, every guild's
+  const shownJobs = new Set();   // listed logs whose row shows a job
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,6 +44,8 @@
   };
 
   function setMessage(html) {
+    reports = [];
+    shownJobs.clear();
     body.innerHTML = `<div class="px-3 py-3 small">${html}</div>`;
     footer.hidden = true;
     updateMenu();
@@ -62,7 +73,8 @@
 
   function statusHtml(imported, job) {
     if (job) {
-      if (job.status === 'queued') return '<span class="badge text-bg-secondary">Queued</span>';
+      if (job.status === 'queued') return '<span class="badge text-bg-secondary">Queued</span>' +
+        '<button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline wcl-cancel" title="Take this log out of the queue">Cancel</button>';
       if (job.status === 'running') return '<span class="spinner-border spinner-border-sm text-primary" title="Importing…"></span>';
       if (job.status === 'done') return `<span class="badge text-bg-success" title="${esc(job.message)}">${job.update ? 'Updated ✓' : 'Imported ✓'}</span>`;
       if (job.status === 'failed') return `<span class="badge text-bg-danger" title="${esc(job.message)}">Failed</span>`;
@@ -82,11 +94,14 @@
       return;
     }
     if (!data.reports.length) { setMessage('<span class="text-muted">No logs found.</span>'); return; }
+    reports = data.reports;
+    shownJobs.clear();
     body.innerHTML = '<div class="list-group list-group-flush">' + data.reports.map((r) => {
       const date = dayAndTime(r.start_time);
       // With a guild filter the guild name is redundant — show who uploaded it instead.
       const meta = [r.zone, data.guild ? r.owner : (r.guild || r.owner)].filter(Boolean).map(esc).join(' · ');
-      const inQueue = r.job && (r.job.status === 'queued' || r.job.status === 'running');
+      const inQueue = queued(r);
+      if (r.job) shownJobs.add(r.code);
       return `<label class="list-group-item list-group-item-action d-flex gap-2 py-2" data-code="${esc(r.code)}"
                      data-title="${esc(r.title)}" data-imported="${r.imported ? 1 : 0}">
         <input class="form-check-input flex-shrink-0 mt-1" type="checkbox" ${inQueue ? 'disabled' : ''}>
@@ -96,22 +111,152 @@
             <span class="wcl-status flex-shrink-0">${statusHtml(r.imported, r.job)}</span>
           </span>
           <span class="d-block small text-muted">${esc(date)}${meta ? ' · ' + meta : ''}</span>
+          <span class="wcl-kind d-block small text-muted">${esc(kindLabel(r))}</span>
           <span class="wcl-error d-block small text-danger">${r.job && r.job.status === 'failed' ? esc(r.job.message) : ''}</span>
         </span>
       </label>`;
     }).join('') + '</div>';
     footer.hidden = false;
     updateImportButton();
+    updateKindButtons();
+    updateCancelAll();
     updateMenu();
+    checkKinds();
   }
 
   function checkboxes() { return [...body.querySelectorAll('label[data-code] input[type=checkbox]')]; }
   function selectedItems() { return checkboxes().filter((c) => c.checked && !c.disabled).map((c) => c.closest('label')); }
+  const reportOf = (item) => reports.find((r) => r.code === item.dataset.code);
+  const rowOf = (code) => body.querySelector(`label[data-code="${CSS.escape(code)}"]`);
 
   function updateImportButton() {
     const n = selectedItems().length;
     importBtn.disabled = n === 0;
     importBtn.textContent = n ? `Import selected (${n})` : 'Import selected';
+  }
+
+  // --- What the logs hold, and the two buttons (owner, 2026-12-24) ---
+  // "Import Mythic logs" takes every log with a Mythic pull, "Import Heroic logs" every log with a Heroic pull
+  // or one below it. A log with pulls of both kinds belongs to both: it is imported whole, and on the site
+  // every pull is stored and counted under its own difficulty, so a Heroic fail is never a Mythic fail.
+  const known = (kinds) => !!kinds && !kinds.missing;
+  const queued = (r) => !!r.job && (r.job.status === 'queued' || r.job.status === 'running');
+  const free = (r) => !r.imported && !queued(r);
+  const needsMythic = (r) => free(r) && known(r.kinds) && r.kinds.mythic === true;
+  const needsHeroic = (r) => free(r) && known(r.kinds) && (r.kinds.heroic || r.kinds.lower);
+
+  function kindText(kinds) {
+    if (!known(kinds)) return '';
+    const m = kinds.mythic, h = kinds.heroic, lower = kinds.lower;
+    if (m && h) return lower ? 'Mythic, Heroic and lower pulls' : 'Mythic and Heroic pulls';
+    if (m) return lower ? 'Mythic and lower pulls' : 'Mythic pulls';
+    if (h) return lower ? 'Heroic and lower pulls' : 'Heroic pulls';
+    return lower ? 'Normal or Raid Finder pulls' : 'no boss pulls';
+  }
+
+  // Under a log's date: what it holds. Until the site has read it, that it is being read.
+  let waitingForKinds = null;
+  function kindLabel(r) {
+    if (!free(r)) return '';
+    if (known(r.kinds)) return kindText(r.kinds);
+    return waitingForKinds ? `Difficulties not read yet: Warcraft Logs allows requests again at ${clock(waitingForKinds)}`
+      : 'Reading difficulties…';
+  }
+
+  function updateKindButtons() {
+    const mythic = reports.filter(needsMythic).length;
+    const heroic = reports.filter(needsHeroic).length;
+    importMythicBtn.textContent = mythic ? `Import Mythic logs (${mythic})` : 'Import Mythic logs';
+    importHeroicBtn.textContent = heroic ? `Import Heroic logs (${heroic})` : 'Import Heroic logs';
+    importMythicBtn.disabled = mythic === 0;
+    importHeroicBtn.disabled = heroic === 0;
+  }
+
+  function renderKinds() {
+    for (const item of body.querySelectorAll('label[data-code]')) {
+      item.querySelector('.wcl-kind').textContent = kindLabel(reportOf(item));
+    }
+    updateKindButtons();
+  }
+
+  async function postJson(url, body) {
+    const resp = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}),
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return resp.json();
+  }
+
+  // The difficulties of the listed logs the site does not know yet are read from Warcraft Logs behind the
+  // list: each log once, for 1 point, and remembered (owner, 2026-12-24: automatic, every time the list loads,
+  // with no cap). Until they are read, the buttons count without those logs, as the app's Ingest page does.
+  async function checkKinds() {
+    if (!reports.some((r) => free(r) && !known(r.kinds))) return;
+    waitingForKinds = null;
+    try {
+      const data = await postJson('/wcl/reports/check');
+      for (const r of reports) if (data.kinds[r.code]) r.kinds = data.kinds[r.code];
+      waitingForKinds = data.waitingForWcl || null;
+    } catch (err) {
+      /* the buttons stay without those logs' counts until the list is loaded again */
+    }
+    renderKinds();
+  }
+
+  // About three minutes a log, and no faster than Warcraft Logs' hourly allowance allows: about 18 logs an
+  // hour, as measured on 2026-12-24. The "Are you sure?" of the two buttons says the result.
+  const MINUTES_A_LOG = 3;
+  const LOGS_AN_HOUR = 18;
+  const roughMinutes = (logs) => Math.max(logs * MINUTES_A_LOG, Math.ceil((logs * 60) / LOGS_AN_HOUR));
+  function durationText(minutes) {
+    if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+    const hours = Math.floor(minutes / 60);
+    return `${hours} hour${hours === 1 ? '' : 's'}${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+  }
+
+  // The two buttons: a window asks first, saying how many logs and roughly how long. The imports then go on
+  // in the queue; the list's note says the page can be closed.
+  async function importKind(kind) {
+    const items = reports.filter(kind === 'mythic' ? needsMythic : needsHeroic);
+    if (!items.length) return;
+    const question = `Import ${items.length} log${items.length === 1 ? '' : 's'} with `
+      + `${kind === 'mythic' ? 'Mythic' : 'Heroic'} pulls? Roughly ${durationText(roughMinutes(items.length))}, and no `
+      + 'faster than Warcraft Logs’ hourly allowance allows. Are you sure?';
+    if (!confirm(question)) return;
+    importMythicBtn.disabled = importHeroicBtn.disabled = true;
+    await queue(items.map((r) => ({ code: r.code, title: r.title })));
+  }
+
+  // A waiting log taken back out of the queue (owner, 2026-12-24: a way to interrupt a guild's imports). The
+  // one being imported right now always finishes: a log is imported in one go.
+  async function cancelOne(code) {
+    const job = queueJobs.find((j) => j.code === code);
+    try {
+      const data = await postJson('/wcl/import/cancel', { code, guild: job ? job.guild : undefined });
+      applyStatus(data.jobs, data.waitingForWcl);
+    } catch (err) {
+      alert(`Could not take the log out of the queue: ${err.message}`);
+    }
+  }
+
+  // Every waiting log, of every guild, taken back out, as the app's Ingest page's button does.
+  async function cancelAll() {
+    const n = queueJobs.filter((j) => j.status === 'queued').length;
+    if (!n) return;
+    if (!confirm(`Take ${n} waiting log${n === 1 ? '' : 's'} out of the queue? `
+                 + 'The one being imported right now finishes.')) return;
+    try {
+      const data = await postJson('/wcl/import/cancel');
+      applyStatus(data.jobs, data.waitingForWcl);
+    } catch (err) {
+      alert(`Could not take the logs out of the queue: ${err.message}`);
+    }
+  }
+
+  function updateCancelAll() {
+    const n = queueJobs.filter((j) => j.status === 'queued').length;
+    cancelAllBtn.hidden = n === 0;
+    cancelAllBtn.textContent = `Cancel all queued (${n})`;
   }
 
   // Warcraft Logs limits how much is asked of it in an hour. When it says to wait, that time is when the
@@ -164,15 +309,24 @@
 
   // Reflect queue state in the open list and on the Ingest tab.
   function applyStatus(jobs, waitingFor) {
+    queueJobs = jobs;
+    let back = false;   // a listed log came back out of the queue
+    for (const code of [...shownJobs]) {
+      if (!jobs.some((job) => job.code === code)) { resetStatus(code); back = true; }
+    }
     for (const job of jobs) {
-      const item = body.querySelector(`label[data-code="${CSS.escape(job.code)}"]`);
+      const item = rowOf(job.code);
       if (!item) continue;
+      shownJobs.add(job.code);
+      const report = reportOf(item);
+      if (report) report.job = job;
       item.querySelector('.wcl-status').innerHTML = statusHtml(item.dataset.imported === '1', job);
       item.querySelector('.wcl-error').textContent = job.status === 'failed' ? job.message : '';
       const box = item.querySelector('input[type=checkbox]');
       const inQueue = job.status === 'queued' || job.status === 'running';
       box.disabled = inQueue;
       if (inQueue) box.checked = false;
+      if (inQueue) item.querySelector('.wcl-kind').textContent = '';   // on the queue: what it holds no longer matters
     }
     const finished = jobs.filter((j) => j.status === 'done' || j.status === 'failed').length;
     const active = jobs.length - finished;
@@ -181,7 +335,32 @@
       : '';
     // The sidebar is narrow: next to the button only "Waiting" shows, the whole sentence is its tooltip.
     progress.title = waitingFor ? waitingText(waitingFor) : '';
+    // While the queue works, the list says the page can be closed (owner, 2026-12-24).
+    queueNote.hidden = !active;
+    queueNote.textContent = active
+      ? (waitingFor ? `Waiting for Warcraft Logs (allows requests again at ${clock(waitingFor)}). ` : '')
+        + 'You can keep using the site and close this page: the imports go on while any page of the site is open.'
+      : '';
     updateImportButton();
+    updateKindButtons();
+    updateCancelAll();
+    // A log that came back may be one whose difficulties were never read (it was already waiting when the
+    // list opened): read them now, as the app's page does when it reads its list again.
+    if (back) checkKinds();
+  }
+
+  // A row whose job is gone from the queue (taken out, or finished without the page reloading) shows the log
+  // as it stands.
+  function resetStatus(code) {
+    shownJobs.delete(code);
+    const item = rowOf(code);
+    if (!item) return;
+    const report = reportOf(item);
+    if (report) report.job = null;
+    item.querySelector('.wcl-status').innerHTML = statusHtml(item.dataset.imported === '1', null);
+    item.querySelector('.wcl-error').textContent = '';
+    item.querySelector('input[type=checkbox]').disabled = false;
+    item.querySelector('.wcl-kind').textContent = report ? kindLabel(report) : '';
   }
 
   // One request at a time, the next asked for when this one answered: hosted, the request does the queue's
@@ -303,13 +482,17 @@
   });
   body.addEventListener('change', updateImportButton);
   body.addEventListener('click', (e) => {
-    const btn = e.target.closest('.wcl-update');
+    const btn = e.target.closest('.wcl-update, .wcl-cancel');
     if (!btn) return;
     e.preventDefault();   // it sits inside the row's label: don't tick the box
     const item = btn.closest('label');
-    queue([{ code: item.dataset.code, title: item.dataset.title, update: true }]);
+    if (btn.classList.contains('wcl-cancel')) cancelOne(item.dataset.code);
+    else queue([{ code: item.dataset.code, title: item.dataset.title, update: true }]);
   });
   importBtn.addEventListener('click', importSelected);
+  importMythicBtn.addEventListener('click', () => importKind('mythic'));
+  importHeroicBtn.addEventListener('click', () => importKind('heroic'));
+  cancelAllBtn.addEventListener('click', cancelAll);
   selectNewBtn.addEventListener('click', () => {
     checkboxes().forEach((c) => {
       if (!c.disabled) c.checked = c.closest('label').dataset.imported !== '1';

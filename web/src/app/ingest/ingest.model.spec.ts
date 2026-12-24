@@ -48,7 +48,9 @@ describe('the Ingest page\'s two import buttons', () => {
   it('give a rough time: three minutes a log, and no faster than about 18 logs an hour', () => {
     expect(roughMinutes(5)).toBe(17);   // no faster than 18 logs an hour
     expect(roughMinutes(38)).toBe(127);
-    expect(durationText(17)).toBe('about 17 minutes');
-    expect(durationText(127)).toBe('about 2 hours 7 min');
+    expect(durationText(17)).toBe('17 minutes');
+    expect(durationText(127)).toBe('2 hours 7 min');
+    expect(durationText(1)).toBe('1 minute');
+    expect(durationText(60)).toBe('1 hour');
   });
 });

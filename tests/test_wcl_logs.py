@@ -1,5 +1,6 @@
 """Tests for the "your logs" dropdown endpoints (WCL mocked, no network)."""
 from datetime import datetime
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -170,3 +171,14 @@ def test_signing_in_from_the_app_comes_back_to_its_page_and_says_how_it_went_the
 def test_the_sign_in_never_comes_back_to_another_site(client):
     _start_sign_in(client, "https://evil.example")
     assert _finish(client, "code=x&state=the-state").headers["location"] == "/dashboard"   # home: the desktop app
+
+
+def test_dropdown_offers_the_two_buttons_and_cancel():
+    """The server-rendered pages' Ingest dropdown offers what the app's Ingest page does (owner, 2026-12-24):
+    the two buttons that import by what the logs hold, a cancel per waiting log, and "Cancel all queued"."""
+    app_dir = Path(__file__).parent.parent / "app"
+    page = (app_dir / "templates" / "base.html").read_text(encoding="utf-8")
+    script = (app_dir / "static" / "wcl-logs.js").read_text(encoding="utf-8")
+    for name in ("wclImportMythic", "wclImportHeroic", "wclCancelAll", "wclQueueNote"):
+        assert f'id="{name}"' in page
+        assert f"'{name}" in script

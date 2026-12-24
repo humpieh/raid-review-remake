@@ -71,13 +71,14 @@ export function roughMinutes(logs: number): number {
   return Math.max(logs * MINUTES_A_LOG, Math.ceil((logs * 60) / LOGS_AN_HOUR));
 }
 
+/** How long, for the "Are you sure?" of the two buttons: "17 minutes", "2 hours 7 min". */
 export function durationText(minutes: number): string {
   if (minutes < 60) {
-    return `about ${minutes} minute${minutes === 1 ? '' : 's'}`;
+    return `${minutes} minute${minutes === 1 ? '' : 's'}`;
   }
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return `about ${hours} hour${hours === 1 ? '' : 's'}${rest ? ` ${rest} min` : ''}`;
+  return `${hours} hour${hours === 1 ? '' : 's'}${rest ? ` ${rest} min` : ''}`;
 }
 
 export interface ReportsData {

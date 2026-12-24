@@ -116,9 +116,19 @@
           </div>
           <div class="small text-muted" id="wclLiveStatus">Imports tonight's new pulls every 20 seconds while a page is open (every minute otherwise). Turns off after an hour without a new pull.</div>
         </div>
-        <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom" id="wclLogsFooter" hidden>
-          <button type="button" class="btn btn-sm btn-link p-0" id="wclSelectNew">Select all new</button>
-          <button type="button" class="btn btn-sm btn-primary" id="wclImportSelected" disabled>Import selected</button>
+        <div class="px-3 py-2 border-bottom small text-muted" id="wclQueueNote" hidden></div>
+        <div class="px-3 py-2 border-bottom" id="wclLogsFooter" hidden>
+          <div class="d-flex gap-2 mb-2">
+            <button type="button" class="btn btn-sm btn-outline-primary flex-grow-1" id="wclImportMythic" disabled>Import Mythic logs</button>
+            <button type="button" class="btn btn-sm btn-outline-primary flex-grow-1" id="wclImportHeroic" disabled>Import Heroic logs</button>
+          </div>
+          <div class="d-flex align-items-center justify-content-between gap-3">
+            <span class="d-flex gap-3">
+              <button type="button" class="btn btn-sm btn-link p-0" id="wclSelectNew">Select all new</button>
+              <button type="button" class="btn btn-sm btn-link p-0" id="wclCancelAll" hidden>Cancel all queued</button>
+            </span>
+            <button type="button" class="btn btn-sm btn-primary" id="wclImportSelected" disabled>Import selected</button>
+          </div>
         </div>
         <div id="wclLogsBody"></div>
         <div class="px-3 py-2 border-top" id="wclAutoRow" hidden>
