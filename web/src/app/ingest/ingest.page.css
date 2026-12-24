@@ -37,6 +37,18 @@
   margin-bottom: 0.75rem;
 }
 
+/* "Select all new" and the two import buttons (owner, 2026-12-24) sit together at the left; "Import selected" at the right. */
+.rr-ingest-toolbar-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.rr-log-kind {
+  margin-top: 2px;
+}
+
 .rr-log-title {
   font-weight: 600;
 }

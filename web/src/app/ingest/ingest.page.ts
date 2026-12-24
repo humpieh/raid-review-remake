@@ -9,6 +9,9 @@ import {
 } from '../core/import-queue.service';
 import type { ImportJob } from '../core/import-queue.service';
 import type { AutoStatus, LiveStatus, ReportsData, WclReport } from './ingest.model';
+import {
+  durationText, kindText, needsHeroicImport, needsMythicImport, roughMinutes,
+} from './ingest.model';
 
 /** What the Ingest page says for how a signing in to Warcraft Logs went. */
 type SignInOutcome = { text: string; bad: boolean };
@@ -236,6 +239,7 @@ export class IngestPage implements OnInit {
         return; // a later reading answers for the page
       }
       this.data.set(this.withListKept(data));
+      void this.checkKinds();   // the difficulties of the logs the site does not know yet, behind the list
     } catch (error) {
       if (load === this.latestLoad) {
         this.reportsFailed = true;
@@ -348,6 +352,75 @@ export class IngestPage implements OnInit {
     try {
       await this.api.cancelImports();
       await this.loadReports();
+      void this.queue.check();
+    } catch (error) {
+      this.error.set(toApiError(error));
+    }
+  }
+
+  /**
+   * The difficulties of the page's logs that the site does not know yet, read from Warcraft Logs behind the list
+   * (owner, 2026-12-24: automatic, every time the list loads, with no cap). The site asks each log once, for 1
+   * point, and remembers; the buttons count what it learned.
+   */
+  protected async checkKinds(): Promise<void> {
+    const current = this.data();
+    if (!current?.signed_in || !this.uncheckedCount()) {
+      return;
+    }
+    try {
+      const answer = await this.api.checkLogKinds();
+      const kinds = answer.kinds ?? {};
+      this.data.update((d) => d && {
+        ...d,
+        waiting_for_wcl: answer.waiting_for_wcl ?? d.waiting_for_wcl,
+        reports: (d.reports ?? []).map((report) => (kinds[report.code] ? { ...report, kinds: kinds[report.code] } : report)),
+      });
+    } catch {
+      // The buttons stay without those logs' counts until the list is loaded again.
+    }
+  }
+
+  /** The logs whose difficulties the site has not read yet: neither imported nor on the queue. */
+  protected readonly uncheckedCount = computed(
+    () => this.reports().filter((report) => !report.kinds && !report.imported && !this.jobActive(report)).length,
+  );
+
+  /** What the two buttons would import (owner, 2026-12-24). A log with pulls of both kinds counts in both. */
+  protected readonly mythicCount = computed(() => this.reports().filter(needsMythicImport).length);
+  protected readonly heroicCount = computed(() => this.reports().filter(needsHeroicImport).length);
+
+  /** What a log holds, under its title; the site is still reading it until it knows. */
+  protected kindLabel(report: WclReport): string {
+    if (report.imported || this.jobActive(report)) {
+      return '';
+    }
+    return report.kinds ? kindText(report.kinds) : 'Reading difficulties…';
+  }
+
+  protected countText(count: number): string {
+    return count ? ` (${count})` : '';
+  }
+
+  /**
+   * "Import Mythic logs" and "Import Heroic logs": a window asks first, saying how many logs and roughly how long
+   * (owner, 2026-12-24). The imports then go on in the queue; the page can be closed.
+   */
+  protected async importKind(kind: 'mythic' | 'heroic'): Promise<void> {
+    const items = this.reports().filter((report) => (kind === 'mythic' ? needsMythicImport(report) : needsHeroicImport(report)));
+    if (!items.length) {
+      return;
+    }
+    const question = `Import ${items.length} log${items.length === 1 ? '' : 's'} with `
+      + `${kind === 'mythic' ? 'Mythic' : 'Heroic'} pulls? Roughly ${durationText(roughMinutes(items.length))}, and no `
+      + 'faster than Warcraft Logs’ hourly allowance allows. Are you sure?';
+    if (!confirm(question)) {
+      return;
+    }
+    try {
+      await this.api.importLogs(items.map((item) => ({ code: item.code, title: item.title })));
+      this.selected.set(new Set());
+      // The queue is read now rather than at the next check, so the work starts from this click.
       void this.queue.check();
     } catch (error) {
       this.error.set(toApiError(error));

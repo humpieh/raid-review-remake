@@ -49,6 +49,7 @@
             </li>
           }
         </ul>
+        <p class="rr-hint">You can keep using the site and close this page: the imports go on while any page of the site is open.</p>
       }
     </div>
   }
@@ -125,11 +126,24 @@
       } @else {
         <div class="rr-card">
           <div class="rr-ingest-toolbar">
-            <button type="button" class="rr-link-button" (click)="selectNew()">Select all new</button>
+            <div class="rr-ingest-toolbar-links">
+              <button type="button" class="rr-link-button" (click)="selectNew()">Select all new</button>
+              <button type="button" class="rr-btn rr-btn--ghost" [disabled]="mythicCount() === 0" (click)="importKind('mythic')"
+                      title="Every log with a Mythic pull; a log with Heroic pulls too is imported whole">
+                Import Mythic logs{{ countText(mythicCount()) }}
+              </button>
+              <button type="button" class="rr-btn rr-btn--ghost" [disabled]="heroicCount() === 0" (click)="importKind('heroic')"
+                      title="Every log with a Heroic pull or one below it; a log with Mythic pulls too is imported whole">
+                Import Heroic logs{{ countText(heroicCount()) }}
+              </button>
+            </div>
             <button type="button" class="rr-btn" [disabled]="selectedCount() === 0" (click)="importSelected()">
               Import selected{{ selectedCount() ? ' (' + selectedCount() + ')' : '' }}
             </button>
           </div>
+          @if (uncheckedCount() > 0) {
+            <div class="rr-loading" aria-live="polite">Reading the difficulties of {{ uncheckedCount() }} log{{ uncheckedCount() === 1 ? '' : 's' }}…</div>
+          }
 
           <div class="rr-table-wrap">
             <table class="rr-table">
@@ -148,6 +162,9 @@
                     <td>
                       <div class="rr-log-title">{{ report.title }}</div>
                       <div class="rr-muted rr-small">{{ dateText(report.start_time) }}@if (meta(report)) { · {{ meta(report) }}}</div>
+                      @if (kindLabel(report); as kind) {
+                        <div class="rr-muted rr-small rr-log-kind">{{ kind }}</div>
+                      }
                       @if (report.job?.status === 'failed' && report.job.message) {
                         <div class="rr-small rr-danger">{{ report.job.message }}</div>
                       }

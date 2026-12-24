@@ -9,10 +9,11 @@ import httpx
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app import guilds, store
-from app.database import get_db
+from app.database import get_db, session_for
 from app.dependencies import flash, safe_next
 from app.models import Report
 from app.services import wcl_auth
@@ -94,6 +95,35 @@ def wcl_logout():
     return JSONResponse({"ok": True})
 
 
+def _stored_logs(gid: str) -> tuple[set, list]:
+    """The guild's imported logs and its pulls' difficulties, read in the guild's own session, which sees both
+    difficulties (a page's session sees one). Empty for a guild whose database has no tables yet."""
+    from app.models import Fight
+    try:
+        with session_for(gid) as own:
+            imported = {code for (code,) in own.query(Report.wcl_code)}
+            pulls = own.query(Report.wcl_code, Fight.difficulty).join(Fight, Fight.report_id == Report.id).distinct().all()
+    except OperationalError:
+        return set(), []
+    return imported, pulls
+
+
+def _log_kinds(gid: str, codes: list[str]) -> dict:
+    """Each listed log's difficulties as the site knows them without asking Warcraft Logs: remembered from the
+    difficulty check (app/services/log_kinds.py), or, for an imported log, from its stored pulls (Heroic and Mythic;
+    lower ones are not stored). A log that is neither is None: the page then asks (POST /wcl/reports/check)."""
+    from app import difficulty
+    from app.services import log_kinds
+    known = log_kinds.load(gid)
+    for code, pull_difficulty in _stored_logs(gid)[1]:
+        kind = known.setdefault(code, {"mythic": False, "heroic": False, "lower": False})
+        if pull_difficulty == difficulty.MYTHIC:
+            kind["mythic"] = True
+        elif pull_difficulty == difficulty.HEROIC:
+            kind["heroic"] = True
+    return {code: known.get(code) for code in codes}
+
+
 @router.get("/wcl/reports")
 def wcl_reports(refresh: bool = False, db: Session = Depends(get_db)):
     token = wcl_auth.get_user_token()
@@ -118,6 +148,7 @@ def wcl_reports(refresh: bool = False, db: Session = Depends(get_db)):
     imported = {code for (code,) in db.query(Report.wcl_code).all()}
     job_status = {j["code"]: j for j in import_queue.jobs(gid)}
     data = cached["data"]
+    kinds = _log_kinds(gid, [r["code"] for r in data["reports"]])
     return {
         "signed_in": True,
         "user": data["user"],
@@ -133,10 +164,56 @@ def wcl_reports(refresh: bool = False, db: Session = Depends(get_db)):
                 "guild": (r.get("guild") or {}).get("name"),
                 "imported": r["code"] in imported,
                 "job": job_status.get(r["code"]),
+                "kinds": kinds.get(r["code"]),
             }
             for r in data["reports"]
         ],
     }
+
+
+_checking: dict = {}   # guild id -> when its difficulty check began, in this server process
+
+
+@router.post("/wcl/reports/check")
+def wcl_reports_check():
+    """Read the difficulties of the listed logs that are not known yet (owner, 2026-12-24: automatic, every time
+    the list loads, with no cap): 1 Warcraft Logs point a log, remembered for good. Imported logs and logs with a
+    job are left out: theirs follow from their pulls. Two pages asking at once read once, as far as this server
+    sees. Answers with what it learned."""
+    from app.services import log_kinds
+    from app.services.guild_logs import client_for
+    gid = guilds.current_id()
+    token = wcl_auth.get_user_token()
+    cached = _reports_cache.get(gid)
+    if not token or not cached:
+        return {"kinds": {}, "checked": 0, "waitingForWcl": None}
+    if time.time() - _checking.get(gid, 0) < 20:
+        return {"kinds": {}, "checked": 0, "waitingForWcl": None}
+    _checking[gid] = time.time()
+    try:
+        imported = _stored_logs(gid)[0]
+        active = {j["code"] for j in import_queue.jobs(gid) if j["status"] in ("queued", "running")}
+        known = log_kinds.load(gid)
+        todo = [r["code"] for r in cached["data"]["reports"]
+                if r["code"] not in known and r["code"] not in imported and r["code"] not in active]
+        if not todo:
+            return {"kinds": {}, "checked": 0, "waitingForWcl": None}
+        try:
+            fights = client_for(token).fetch_fight_difficulties(todo)
+        except WCLRateLimited as waiting:
+            # Hosted, Warcraft Logs said to wait: say when, as the list does.
+            return {"kinds": {}, "checked": 0, "waitingForWcl":
+                    datetime.fromtimestamp(waiting.until, tz=timezone.utc).isoformat(timespec="seconds")}
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 401:
+                wcl_auth.sign_out()
+                return {"kinds": {}, "checked": 0, "waitingForWcl": None}
+            raise
+        kinds = {code: log_kinds.kind_of(f) for code, f in fights.items()}
+        log_kinds.record(gid, kinds)
+        return {"kinds": kinds, "checked": len(todo), "waitingForWcl": None}
+    finally:
+        _checking.pop(gid, None)
 
 
 class ImportRequest(BaseModel):

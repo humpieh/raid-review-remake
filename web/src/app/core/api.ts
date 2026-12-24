@@ -1,5 +1,6 @@
 import { InjectionToken, Injectable, inject, signal } from '@angular/core';
 import type { AppContext } from './context';
+import type { LogKinds } from '../ingest/ingest.model';
 
 /**
  * How the app reaches the site: the same origin as the page, so the visitor's cookies go along (the session
@@ -258,6 +259,11 @@ export class ApiService {
    */
   cancelImports(target: { guild?: string; code?: string } = {}): Promise<{ cancelled: number; active: boolean; jobs: unknown[] }> {
     return this.post('/wcl/import/cancel', target);
+  }
+
+  /** Read the difficulties of the listed logs the site does not know yet (behind the two import buttons). */
+  checkLogKinds(): Promise<{ kinds: Record<string, LogKinds | null>; checked: number; waiting_for_wcl?: string | null }> {
+    return this.post('/wcl/reports/check', {});
   }
 
   /**

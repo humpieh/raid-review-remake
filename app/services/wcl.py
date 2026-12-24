@@ -527,6 +527,9 @@ query GetReportGuild($code: String!) {
 }
 """
 
+# Which difficulties a log's boss pulls have: the difficulty check behind the Ingest page's import buttons.
+FIGHT_DIFFICULTIES = "fights { difficulty kill }"
+
 # A guild by its id on Warcraft Logs: the lookup behind adding a guild by the address of its page there.
 GET_GUILD_QUERY = """
 query GetGuild($id: Int!) {
@@ -716,6 +719,20 @@ class WCLClient:
         """A guild's id, name and server, by its id on Warcraft Logs (None if there is no such guild). Used when a
         guild is added by the address of its page there (…/guild/id/<n>)."""
         return self.query(GET_GUILD_QUERY, {"id": guild_id})["guildData"]["guild"]
+
+    def fetch_fight_difficulties(self, codes: List[str]) -> dict:
+        """Each log's fights as {difficulty, kill}, by code, up to 25 logs in one request; None for a log Warcraft
+        Logs would not show. The difficulty check behind the Ingest page's import buttons (app/services/
+        log_kinds.py): 1 point a log and 0.15 s a log, measured on 2026-12-24."""
+        found = {}
+        for start in range(0, len(codes), 25):
+            part = codes[start:start + 25]
+            reports = ", ".join(f'r{i}: report(code: "{code}") {{ {FIGHT_DIFFICULTIES} }}'
+                                for i, code in enumerate(part))
+            data = self.query("{ reportData { " + reports + " } }")["reportData"]
+            for i, code in enumerate(part):
+                found[code] = data[f"r{i}"]["fights"] if data.get(f"r{i}") else None
+        return found
 
     def fetch_all_deaths(self, code: str, fight_ids: List[int]) -> List[dict]:
         """WCL's own death events (dataType Deaths) — the authoritative "who died, when".

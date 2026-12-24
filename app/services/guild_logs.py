@@ -38,6 +38,11 @@ def guild_reports(token: str, guild_id: str) -> dict:
             "reports": sorted(reports, key=lambda r: r["startTime"], reverse=True)}
 
 
+def client_for(token: Optional[str] = None) -> WCLClient:
+    """The site's client for a Warcraft Logs request made outside the ingestion (the difficulty check)."""
+    return _client(token)
+
+
 def report_guild(code: str) -> dict:
     """{"title", "zone": {"id", "name"}, "guild": {...} or None} for a log."""
     return _client().fetch_report_guild(code)
