@@ -6,6 +6,10 @@
     </div>
   </header>
 
+  @if (pointsText(); as text) {
+    <p class="rr-hint rr-ingest-points">{{ text }}</p>
+  }
+
   @if (queuePanel()) {
     <div class="rr-card rr-ingest-queue">
       <div class="rr-ingest-queue-head">

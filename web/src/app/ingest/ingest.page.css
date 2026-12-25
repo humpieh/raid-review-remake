@@ -7,6 +7,11 @@
   font-size: 1.1rem;
 }
 
+/* Warcraft Logs' count of the hour's points, right under the page's title. */
+.rr-ingest-points {
+  margin: -0.6rem 0 1rem;
+}
+
 .rr-ingest-controls {
   display: flex;
   flex-direction: column;

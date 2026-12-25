@@ -23,6 +23,7 @@
   const importHeroicBtn = document.getElementById('wclImportHeroic');
   const cancelAllBtn = document.getElementById('wclCancelAll');
   const queueNote = document.getElementById('wclQueueNote');
+  const pointsLine = document.getElementById('wclPoints');
   let pollTimer = null;      // the next poll, asked for when the last one answered
   let polling = false;       // a poll's request is in flight
   let reports = [];          // the listed logs as the server sent them
@@ -46,6 +47,7 @@
   function setMessage(html) {
     reports = [];
     shownJobs.clear();
+    pointsLine.hidden = true;
     body.innerHTML = `<div class="px-3 py-3 small">${html}</div>`;
     footer.hidden = true;
     updateMenu();
@@ -259,6 +261,22 @@
     cancelAllBtn.textContent = `Cancel all queued (${n})`;
   }
 
+  // --- Warcraft Logs' own count of the hour's points (owner, 2026-12-25) ---
+  // "78 of 1,000 used this hour · resets 01:30". The site asks Warcraft Logs at most once a minute, whoever asks.
+  const number = (n) => Number(n).toLocaleString('en-GB');
+  async function loadPoints() {
+    try {
+      const p = await (await fetch('/wcl/points')).json();
+      const resets = p.resets_at ? ` · resets ${clock(p.resets_at)}` : '';
+      pointsLine.textContent = p.spent == null || p.limit == null
+        ? (resets ? `Warcraft Logs points: none left this hour${resets}` : '')
+        : `Warcraft Logs points: ${number(p.spent)} of ${number(p.limit)} used this hour${resets}`;
+      pointsLine.hidden = !pointsLine.textContent;
+    } catch (err) {
+      /* the line stays as it was */
+    }
+  }
+
   // Warcraft Logs limits how much is asked of it in an hour. When it says to wait, that time is when the
   // imports go on; the page shows it and asks again then, instead of every second meanwhile.
   function clock(iso) { return timeOfDay(new Date(iso)); }
@@ -463,6 +481,7 @@
   toggle.addEventListener('show.bs.dropdown', () => load(false).then(() => {
     autoRow.hidden = liveRow.hidden = footer.hidden;   // only when the log list (i.e. signed in) is showing
     if (!autoRow.hidden) { loadAuto(); loadLive(); }
+    if (!footer.hidden) loadPoints();
     updateMenu();
   }));
 

@@ -8,9 +8,9 @@ import {
   ImportQueueService, clockText, importJobKey, waitingForWarcraftLogs,
 } from '../core/import-queue.service';
 import type { ImportJob } from '../core/import-queue.service';
-import type { AutoStatus, LiveStatus, ReportsData, WclReport } from './ingest.model';
+import type { AutoStatus, LiveStatus, PointsData, ReportsData, WclReport } from './ingest.model';
 import {
-  durationText, kindText, needsHeroicImport, needsMythicImport, roughMinutes,
+  durationText, kindText, needsHeroicImport, needsMythicImport, pointsText as pointsLineOf, roughMinutes,
 } from './ingest.model';
 
 /** What the Ingest page says for how a signing in to Warcraft Logs went. */
@@ -77,6 +77,14 @@ export class IngestPage implements OnInit {
   protected readonly data = signal<ReportsData | null>(null);
   protected readonly live = signal<LiveStatus | null>(null);
   protected readonly auto = signal<AutoStatus | null>(null);
+
+  /**
+   * Warcraft Logs' own count of the hour's points (owner, 2026-12-25), as the site read it: when the page
+   * opens, when the list is refreshed, and when a run of imports ends. The site asks Warcraft Logs at most once
+   * a minute, whoever asks.
+   */
+  protected readonly points = signal<PointsData | null>(null);
+  protected readonly pointsText = computed(() => pointsLineOf(this.points(), clockText));
   protected readonly loading = signal(false);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly selected = signal<Set<string>>(new Set());
@@ -186,6 +194,7 @@ export class IngestPage implements OnInit {
   ngOnInit(): void {
     this.readSignInOutcome();
     void this.loadReports();
+    void this.loadPoints();
     void this.loadLive();
     void this.loadAuto();
     // The service drives the queue from whichever page is open; this page is where its work is shown.
@@ -208,10 +217,10 @@ export class IngestPage implements OnInit {
     void this.router.navigate([], { queryParams: { wcl: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
-  /** The run's logs are in: the reports say which logs are imported now, and the context holds the pull counts on the Heroic and Mythic buttons. */
+  /** The run's logs are in: the reports say which logs are imported now, the context holds the pull counts on the Heroic and Mythic buttons, and the points were used. */
   private async runEnded(): Promise<void> {
     try {
-      await Promise.all([this.loadReports(), this.context.load()]);
+      await Promise.all([this.loadReports(), this.context.load(), this.loadPoints()]);
     } finally {
       this.queue.acknowledge();
     }
@@ -444,7 +453,16 @@ export class IngestPage implements OnInit {
   }
 
   protected async refresh(): Promise<void> {
-    await this.loadReports(true);
+    await Promise.all([this.loadReports(true), this.loadPoints()]);
+  }
+
+  /** The count of the hour's points; when it can't be read, the line stays as it was. */
+  protected async loadPoints(): Promise<void> {
+    try {
+      this.points.set(await this.api.wclPoints());
+    } catch {
+      // nothing to stop for
+    }
   }
 
   protected async signOut(): Promise<void> {

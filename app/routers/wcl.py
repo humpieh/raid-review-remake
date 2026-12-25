@@ -19,13 +19,16 @@ from app.models import Report
 from app.services import wcl_auth
 from app.services.import_queue import import_queue
 from app.services.guild_logs import guild_reports
-from app.services.wcl import WCLRateLimited, wcl_waiting_until
+from app.services.wcl import WCLRateLimited, WCLTimeoutError, wcl_waiting_until
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _REPORTS_CACHE_SECONDS = 60
 _reports_cache: dict = {}   # guild id -> {"at": time, "data": ...}
+POINTS_QUERY = "{ rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn } }"
+POINTS_EVERY_S = 60
+_points_read: dict = {}   # {"at": when read, "data": the answer}: the read is a request, so once a minute at most
 
 
 def _waiting_for_wcl() -> Optional[str]:
@@ -244,6 +247,35 @@ def wcl_import_cancel(body: CancelRequest):
     cancelled = import_queue.cancel(guild, body.code)
     return {"cancelled": cancelled, "active": import_queue.active(), "jobs": import_queue.jobs(),
             "waitingForWcl": _waiting_for_wcl()}
+
+
+@router.get("/wcl/points")
+def wcl_points():
+    """Warcraft Logs' own count of this hour's points (owner, 2026-12-25: shown on Ingest): how many are used,
+    and when the hour's allowance comes back. Asked with the credentials the imports use (the officer's sign-in
+    when there is one). While Warcraft Logs said to wait, that time is the answer and nothing is asked. The read
+    is a request itself, so it is made at most once a minute, whoever asks."""
+    from app.services.guild_logs import client_for
+    until = wcl_waiting_until()
+    if until:
+        return {"limit": None, "spent": None, "resets_at": until.isoformat(timespec="seconds")}
+    if _points_read and time.time() - _points_read["at"] < POINTS_EVERY_S:
+        return _points_read["data"]
+    try:
+        rate = client_for().query(POINTS_QUERY)["rateLimitData"]
+        data = {
+            "limit": rate.get("limitPerHour"),
+            "spent": rate.get("pointsSpentThisHour"),
+            "resets_at": datetime.fromtimestamp(time.time() + float(rate.get("pointsResetIn") or 0),
+                                                tz=timezone.utc).isoformat(timespec="seconds"),
+        }
+    except WCLRateLimited as waiting:
+        data = {"limit": None, "spent": None,
+                "resets_at": datetime.fromtimestamp(waiting.until, tz=timezone.utc).isoformat(timespec="seconds")}
+    except (httpx.HTTPError, WCLTimeoutError):
+        data = {"limit": None, "spent": None, "resets_at": None, "error": "Warcraft Logs did not answer."}
+    _points_read.update(at=time.time(), data=data)
+    return data
 
 
 class AutoImportRequest(BaseModel):

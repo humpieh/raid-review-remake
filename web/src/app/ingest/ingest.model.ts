@@ -109,3 +109,32 @@ export interface AutoStatus {
   last_queued?: string[];
   last_error?: string | null;
 }
+
+/** Warcraft Logs' own count of this hour's points (GET /wcl/points); the numbers are null while it is out of them. */
+export interface PointsData {
+  limit: number | null;
+  spent: number | null;
+  /** When the hour's points come back. */
+  resets_at: string | null;
+  /** Why there are no numbers, when Warcraft Logs did not answer. */
+  error?: string;
+}
+
+/**
+ * The line for Ingest (owner, 2026-12-25): "Warcraft Logs points: 78 of 1,000 used this hour · resets 01:30". The
+ * clock is the page's (European time on a 24-hour clock).
+ */
+export function pointsText(points: PointsData | null | undefined, clock: (iso: string) => string): string {
+  if (!points) {
+    return '';
+  }
+  if (points.error) {
+    return `Warcraft Logs points: not known right now (${points.error})`;
+  }
+  const resets = points.resets_at ? ` · resets ${clock(points.resets_at)}` : '';
+  if (points.spent == null || points.limit == null) {
+    return resets ? `Warcraft Logs points: none left this hour${resets}` : '';
+  }
+  const count = (value: number): string => value.toLocaleString('en-GB');
+  return `Warcraft Logs points: ${count(points.spent)} of ${count(points.limit)} used this hour${resets}`;
+}

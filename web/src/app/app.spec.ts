@@ -365,6 +365,8 @@ describe('App', () => {
                   ? { done: 0, failed: 0, reload: false }
                   : url.includes('/guilds/renames')
                     ? GUILD_RENAMES
+                : url.includes('/wcl/points')
+                  ? { limit: 1000, spent: 78, resets_at: '2026-12-25T00:30:00Z' }
                 : url.includes('/wcl/reports')
                   ? (signedOut ? SIGNED_OUT : INGEST)
                   : url.includes('/wcl/live') || url.includes('/wcl/auto-import')
@@ -513,6 +515,8 @@ describe('App', () => {
     expect(compiled.textContent).toContain('Raid - 2026-12-20');
     expect(compiled.textContent).toContain('Live mode');
     expect(compiled.textContent).toContain('Auto-import new logs');
+    // Warcraft Logs' count of the hour's points (owner, 2026-12-25), the time in Stockholm's clock.
+    expect(compiled.textContent).toContain('Warcraft Logs points: 78 of 1,000 used this hour · resets 01:30');
   });
 
   it('says how signing in to Warcraft Logs went, and starts it from Ingest', async () => {

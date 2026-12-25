@@ -1,8 +1,9 @@
 """Tests for the "your logs" dropdown endpoints (WCL mocked, no network)."""
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -179,6 +180,42 @@ def test_dropdown_offers_the_two_buttons_and_cancel():
     app_dir = Path(__file__).parent.parent / "app"
     page = (app_dir / "templates" / "base.html").read_text(encoding="utf-8")
     script = (app_dir / "static" / "wcl-logs.js").read_text(encoding="utf-8")
-    for name in ("wclImportMythic", "wclImportHeroic", "wclCancelAll", "wclQueueNote"):
+    for name in ("wclImportMythic", "wclImportHeroic", "wclCancelAll", "wclQueueNote", "wclPoints"):
         assert f'id="{name}"' in page
         assert f"'{name}" in script
+
+
+def test_points_are_warcraft_logs_own_count_of_the_hour(client):
+    """GET /wcl/points (owner, 2026-12-25: shown on Ingest): Warcraft Logs' own count of the hour's points and
+    when they come back, asked at most once a minute whoever asks (the read is a request itself)."""
+    wcl_router._points_read.clear()
+    answer = {"rateLimitData": {"limitPerHour": 1000, "pointsSpentThisHour": 78, "pointsResetIn": 1500}}
+    with patch("app.services.guild_logs.client_for") as make:
+        make.return_value.query.return_value = answer
+        first = client.get("/wcl/points").json()
+        again = client.get("/wcl/points").json()
+    assert (first["limit"], first["spent"]) == (1000, 78)
+    comes_back = datetime.fromisoformat(first["resets_at"]) - datetime.now(timezone.utc)
+    assert timedelta(seconds=1490) < comes_back <= timedelta(seconds=1510)
+    assert again == first
+    assert make.return_value.query.call_count == 1
+
+
+def test_points_tell_when_warcraft_logs_allows_requests_again_while_the_site_waits(client):
+    """Nothing is asked of Warcraft Logs while it said to wait: that time is the answer."""
+    wcl_router._points_read.clear()
+    until = datetime.now(timezone.utc) + timedelta(minutes=20)
+    with patch("app.services.guild_logs.client_for") as make, \
+            patch("app.routers.wcl.wcl_waiting_until", return_value=until):
+        data = client.get("/wcl/points").json()
+    assert data == {"limit": None, "spent": None, "resets_at": until.isoformat(timespec="seconds")}
+    assert make.call_count == 0
+
+
+def test_points_answer_a_failure_without_numbers(client):
+    wcl_router._points_read.clear()
+    with patch("app.services.guild_logs.client_for") as make:
+        make.return_value.query.side_effect = httpx.ConnectError("no line")
+        data = client.get("/wcl/points").json()
+    assert (data["limit"], data["spent"], data["resets_at"]) == (None, None, None)
+    assert data["error"] == "Warcraft Logs did not answer."

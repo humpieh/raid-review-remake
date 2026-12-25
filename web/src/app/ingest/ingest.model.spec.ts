@@ -1,5 +1,5 @@
 ﻿import {
-  durationText, isActive, kindText, needsHeroicImport, needsMythicImport, roughMinutes,
+  durationText, isActive, kindText, needsHeroicImport, needsMythicImport, pointsText, roughMinutes,
 } from './ingest.model';
 import type { LogKinds, WclReport } from './ingest.model';
 
@@ -52,5 +52,16 @@ describe('the Ingest page\'s two import buttons', () => {
     expect(durationText(127)).toBe('2 hours 7 min');
     expect(durationText(1)).toBe('1 minute');
     expect(durationText(60)).toBe('1 hour');
+  });
+
+  it("say how many of the hour's Warcraft Logs points are used, and when they come back", () => {
+    const clock = (iso: string): string => iso.slice(11, 16);
+    expect(pointsText(null, clock)).toBe('');
+    expect(pointsText({ limit: 1000, spent: 78, resets_at: '2026-12-25T00:30:00Z' }, clock))
+      .toBe('Warcraft Logs points: 78 of 1,000 used this hour · resets 00:30');
+    expect(pointsText({ limit: null, spent: null, resets_at: '2026-12-25T00:30:00Z' }, clock))
+      .toBe('Warcraft Logs points: none left this hour · resets 00:30');
+    expect(pointsText({ limit: null, spent: null, resets_at: null, error: 'Warcraft Logs did not answer.' }, clock))
+      .toBe('Warcraft Logs points: not known right now (Warcraft Logs did not answer.)');
   });
 });
