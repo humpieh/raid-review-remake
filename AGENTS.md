@@ -220,5 +220,12 @@ and delete the pulled file at once. Mask the address and password of the databas
 - Cards, tables, menus and fields carry an outline of at least 3:1 (`--rr-edge`, and a field's `--rr-input-border`
   on the app, `--rr-input-edge` on the server-rendered pages). The sidebar's own lines and a chart's grid stay
   quiet by design.
+- Check a theme change with `scripts/dev/theme_audit.js` (text: `contrast_audit.js`), pasted into the console on
+  each page and tab of both interfaces, in both themes, cards and menus opened (owner, 2026-12-25). Two rules it
+  caught the lack of: a colour that differs per theme is a variable in `web/src/styles.css` and `theme.css`, never
+  a literal in a component's own styles or a script (the app's chart lost its dots in the dark theme, and its
+  cookie dialog fell back to fixed cream reading a name only the other interface defines); and HTML inserted into
+  the app (the Improve result) carries no styles of its own, so every surface in it needs a rule that paints it —
+  the ink rule changes variables, it paints nothing.
 - Dark mode is the default on both interfaces; light mode is the alternative behind the sidebar's switch.
 - Commit messages list what was done.

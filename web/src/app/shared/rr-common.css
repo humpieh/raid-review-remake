@@ -383,7 +383,8 @@
 .rr-improve .text-end { text-align: right; }
 .rr-improve .text-muted { color: var(--rr-ink-soft); }
 .rr-improve .text-nowrap { white-space: nowrap; }
-.rr-improve .text-success { color: var(--rr-success); }
+/* The tick that says you have an effect is text, so it takes the shade success is written in, as the badges do. */
+.rr-improve .text-success { color: var(--rr-success-ink); }
 .rr-improve .badge { display: inline-block; padding: 0.15em 0.5em; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
 .rr-improve .bg-success { color: var(--rr-success-ink); background: rgba(31, 138, 76, 0.15); }
 .rr-improve .bg-warning { color: var(--rr-warning-ink); background: rgba(214, 150, 0, 0.18); }
@@ -394,9 +395,57 @@
 .rr-improve .bg-secondary { color: var(--rr-ink-soft); background: var(--rr-chip-bg); }
 .rr-improve .table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
 .rr-improve .table th, .rr-improve .table td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--rr-table-border); text-align: left; }
+/* Their header row, as every table's (.rr-table th; theme.css: .table thead th): a band, small caps. */
+.rr-improve .table th {
+  color: var(--rr-ink-soft);
+  background: var(--rr-chip-bg);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
 .rr-improve .table-sm { font-size: 0.82rem; }
-.rr-improve .table-responsive { overflow-x: auto; }
-.rr-improve .btn { padding: 0.25rem 0.55rem; font: inherit; border-radius: 0.35rem; border: 1px solid var(--rr-border); background: var(--rr-hover); color: var(--rr-ink); cursor: pointer; }
+/* Their box is the one every table of the app has (.rr-table-wrap, below). */
+.rr-improve .btn {
+  padding: 0.25rem 0.55rem;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--rr-ink);
+  background: var(--rr-btn-bg);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.rr-improve .btn:hover {
+  color: var(--rr-ink-strong);
+  background: var(--rr-btn-bg-hover);
+}
+
+/* A link in the result (a spell on Wowhead, a report on Warcraft Logs) has no class of its own: left to the
+ * browser it takes its default blue, which vanishes on an ink table. In a table it reads as text and lights up
+ * on hover, as the app's other table links do; outside one it is a link. */
+.rr-improve a:not([class]) {
+  color: var(--rr-link);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.rr-improve a:not([class]):hover {
+  color: var(--rr-link-hover);
+  text-decoration: underline;
+}
+
+.rr-improve .table a:not([class]) {
+  color: var(--rr-ink-strong);
+}
+
+.rr-improve .table a:not([class]):hover {
+  color: var(--rr-link);
+}
 .rr-improve .improve-build-split { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 0; }
 .rr-improve .improve-build-split > section { flex: 1 1 28rem; min-width: 0; }
 .rr-improve .improve-build { margin-bottom: 1rem; }
@@ -408,8 +457,11 @@
 
 /* Tables sit in a card, as the server-rendered pages' do (theme.css: .table-responsive): the same surface, border
  * and corner, a band behind the header, cells padded 0.55rem by 0.85rem and centred on their row. Their small
- * tables differ only by name (the class stays as a handle for the pages), so .rr-table--small sets nothing. */
-.rr-table-wrap {
+ * tables differ only by name (the class stays as a handle for the pages), so .rr-table--small sets nothing. The
+ * Improve result's tables (.rr-improve .table-responsive) have the same box: without it the ink rule below only
+ * changed their text to the ink's, and in the light theme that stood on the light card around them. */
+.rr-table-wrap,
+.rr-improve .table-responsive {
   overflow-x: auto;
   background: var(--rr-card-bg);
   border: 1px solid var(--rr-border);
@@ -417,7 +469,8 @@
   box-shadow: var(--rr-card-shadow);
 }
 
-.rr-card > .rr-table-wrap {
+.rr-card > .rr-table-wrap,
+.rr-improve .table-responsive {
   box-shadow: none;
 }
 
@@ -527,10 +580,6 @@
   color: var(--rr-ink);
 }
 
-[data-bs-theme='light'] .rr-improve .table-responsive {
-  border-radius: 10px;
-}
-
 /* The raider's tiles are lighter panels of the ink itself. */
 [data-bs-theme='light'] .rr-hero .rr-stats .rr-stat {
   background: rgba(255, 255, 255, 0.05);
@@ -559,12 +608,14 @@
   background: rgba(76, 194, 123, 0.18);
 }
 
-/* A field that sits in a table reads as a field of the ink, not a light box in it. */
+/* A field that sits in a table reads as a field of the ink, not a light box in it. Its outline is white at 46%:
+ * that is 3:1 and more against the ink, against the darker panel of a detail row and against the field itself
+ * (WCAG 1.4.11); at 32% it was 2.8:1 at most. The server-rendered pages' fields in a table are the same. */
 [data-bs-theme='light'] .rr-table-wrap .rr-input,
 [data-bs-theme='light'] .rr-table-wrap .rr-select {
   color: var(--rr-ink);
   background-color: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.32);
+  border-color: rgba(255, 255, 255, 0.46);
 }
 
 .rr-link {

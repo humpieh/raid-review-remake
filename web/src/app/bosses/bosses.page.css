@@ -72,8 +72,11 @@
   fill: rgba(88, 101, 242, 0.08);
 }
 
+/* The dots and the grey band of an intermission are each theme's own (styles.css: --rr-chart-*), as on the
+ * server-rendered pages: slate and dark green on the light card, khaki and green on the dark one. A component's
+ * own styles cannot look at the theme attribute on <html>. */
 .rr-chart-band--int {
-  fill: rgba(16, 24, 33, 0.13);
+  fill: var(--rr-chart-intermission);
 }
 
 .rr-chart-grid,
@@ -112,13 +115,13 @@
 }
 
 .rr-chart-point {
-  fill: #2c3a4a;
+  fill: var(--rr-chart-pull);
   stroke: var(--rr-input-bg);
   stroke-width: 1.2;
 }
 
 .rr-chart-point--kill {
-  fill: var(--rr-success);
+  fill: var(--rr-chart-kill);
   stroke: var(--rr-input-bg);
   stroke-width: 2;
 }
@@ -173,9 +176,12 @@
   text-decoration: underline;
 }
 
+/* A detail row is set back from the table around it: in the light theme a darker panel of the ink, as the raider
+ * page's detail rows are (rr-common.css, "Ink tables"); in the dark theme the field colour there. It was the field
+ * colour in both, a light band under the ink's light text on an ink table. */
 .rr-blame-row > td {
   padding: 0.5rem 0.75rem;
-  background: var(--rr-input-bg);
+  background: var(--rr-detail-bg, var(--rr-input-bg));
 }
 
 .rr-blame-group {

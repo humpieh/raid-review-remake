@@ -80,6 +80,9 @@
   --rr-parse-blue: #6db4ff;
   --rr-parse-green: #78d478;
   --rr-parse-grey: #b8b1a0;
+  --rr-chart-pull: #2c3a4a;                          /* the Bosses page's chart, on the light card: a pull is slate, a kill a dark green, an intermission a grey band (theme.css) */
+  --rr-chart-kill: #14663a;
+  --rr-chart-intermission: rgba(16, 24, 33, 0.13);
   --rr-card-shadow: 0 1px 2px rgba(16, 24, 33, 0.1);
   --rr-switch-off: #c9d3de;                          /* the theme switch while off (light mode) */
   --rr-switch-edge: #43556b;                         /* its outline: 3:1 on the sidebar, so the control can be seen */
@@ -132,6 +135,9 @@
   --rr-role-healer-bg: rgba(90, 200, 130, 0.15);
   --rr-role-dps: #f09a86;
   --rr-role-dps-bg: rgba(230, 120, 95, 0.15);
+  --rr-chart-pull: #c9a66b;                          /* the same chart on the dark card: a pull is khaki, a kill the success green, an intermission a light band */
+  --rr-chart-kill: #4cc27b;
+  --rr-chart-intermission: rgba(255, 255, 255, 0.12);
   --rr-switch-off: rgba(255, 255, 255, 0.14);          /* the theme switch while off (light mode) */
   --rr-switch-edge: #8a8477;                          /* its outline: 3:1 on the sidebar, so the control can be seen */
   --rr-card-shadow: none;

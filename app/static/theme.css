@@ -49,6 +49,9 @@
   --rr-ink-table: #232b37;
   --rr-ink-table-head: rgba(255, 255, 255, 0.07);
   --rr-ink-table-line: rgba(255, 255, 255, 0.12);
+  --rr-chart-pull: #2c3a4a;     /* the Bosses page's chart, on the light card: a pull's dot is slate, a kill's dark green, an intermission a grey band */
+  --rr-chart-kill: #14663a;
+  --rr-chart-intermission: rgba(16, 24, 33, 0.13);
   --rr-radius: 10px;
   --rr-sidebar-width: 236px;
 
@@ -106,6 +109,9 @@
   --rr-btn-bg: rgba(255, 255, 255, 0.08);       /* a quiet button's tint */
   --rr-btn-bg-hover: rgba(255, 255, 255, 0.14);
   --rr-btn-bg-active: rgba(255, 255, 255, 0.18);
+  --rr-chart-pull: #c9a66b;     /* the same chart on the dark card: a pull's dot is khaki, a kill's the success green, an intermission a light band */
+  --rr-chart-kill: #4cc27b;
+  --rr-chart-intermission: rgba(255, 255, 255, 0.12);
   --rr-tint: 0, 0, 0;                           /* the ink, for shadows */
 
   --bs-body-color: var(--rr-text);
@@ -379,10 +385,17 @@ th.sortable:hover { color: var(--rr-text); }
 /* Success is the one solid badge in the light theme: a dark green with white in it (5.35:1), as the owner asked,
    and with a fine outline of its own, so it keeps its shape on an ink table too. */
 .badge.bg-success, .badge.text-bg-success { background: #1b7a44 !important; color: #fff !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32); }
-.badge.bg-warning { background: rgba(214, 150, 0, 0.18) !important; color: var(--rr-warning-ink) !important; }
+.badge.bg-warning, .badge.text-bg-warning { background: rgba(214, 150, 0, 0.18) !important; color: var(--rr-warning-ink) !important; }
 .badge.bg-danger, .badge.text-bg-danger { background: rgba(209, 56, 61, 0.14) !important; color: var(--rr-danger-ink) !important; }
 .badge.bg-secondary, .badge.text-bg-secondary { background: rgba(16, 24, 33, 0.1) !important; color: var(--rr-text) !important; }
-.badge.bg-primary { background: rgba(88, 101, 242, 0.15) !important; color: var(--rr-link) !important; }
+.badge.bg-primary, .badge.text-bg-primary { background: rgba(88, 101, 242, 0.15) !important; color: var(--rr-link) !important; }
+/* Bootstrap's coloured text takes the palette's shades for text, as the badges do. Its own green (#198754), red
+   (#dc3545) and blue (the accent, in the light theme) come to 3.3:1 at most on the cards and menus of either
+   theme, and under 3:1 on the ink. The blue is the link's shade: an indicator drawn in it (a spinner) keeps 3:1. */
+.text-success { color: var(--rr-success-ink) !important; }
+.text-warning { color: var(--rr-warning-ink) !important; }
+.text-danger { color: var(--rr-danger-ink) !important; }
+.text-primary { color: var(--rr-link) !important; }
 
 /* ---------- Alerts ---------- */
 /* In the light theme the tints are opaque and mixed with the card colour: a see-through tint would be the page
@@ -407,9 +420,16 @@ th.sortable:hover { color: var(--rr-text); }
   --bs-dropdown-bg: var(--rr-bg-strong); --bs-dropdown-border-color: var(--rr-edge);
   --bs-dropdown-link-hover-bg: var(--rr-hover); --bs-dropdown-color: var(--rr-text);
   --bs-dropdown-link-color: var(--rr-text);
-  --bs-dropdown-link-active-bg: var(--rr-accent); --bs-dropdown-link-active-color: #fff;
+  /* The item chosen is filled like a primary button: white reads on that in both themes (4.6:1). On the accent
+     itself it was 3.1:1 in the dark theme. The header takes the muted ink: Bootstrap's grey for it is 3.4:1 in
+     the light theme and 2.9:1 in the dark one. */
+  --bs-dropdown-link-active-bg: var(--rr-accent-fill); --bs-dropdown-link-active-color: #fff;
+  --bs-dropdown-header-color: var(--rr-muted);
   border-radius: var(--rr-radius); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
 }
+/* What stands under the chosen guild reads in the item's own white: muted, the realm was 1.9:1 on the fill. */
+.dropdown-item.active .text-muted { color: #fff !important; }
+.dropdown-item.active .rr-live { color: #fff; background: rgba(255, 255, 255, 0.2); }
 .dropdown-menu .list-group-item { background: transparent; border-color: var(--rr-edge); color: var(--rr-text); }
 .dropdown-menu .list-group-item-action:hover { background: var(--rr-hover); }
 .modal-content { background: var(--rr-bg-strong); color: var(--rr-text); border: 1px solid var(--rr-edge); border-radius: 12px; }
@@ -436,15 +456,16 @@ th.sortable:hover { color: var(--rr-text); }
 .rr-chart .band-2 { fill: rgba(31, 138, 76, 0.09); }
 .rr-chart .band-3 { fill: rgba(214, 140, 30, 0.11); }
 .rr-chart .band-4 { fill: rgba(190, 60, 60, 0.09); }
-.rr-chart .band-int { fill: rgba(16, 24, 33, 0.13); }
+/* Each theme sets the three (the palettes above); the Angular app's chart reads the same variables. */
+.rr-chart .band-int { fill: var(--rr-chart-intermission); }
 .rr-chart .band-line { stroke: var(--rr-muted); stroke-width: 1.5; opacity: 0.6; }
 .rr-chart .band-label { fill: var(--rr-muted); font-size: 12px; font-weight: 600; }
 .rr-chart .night { stroke: rgba(16, 24, 33, 0.3); stroke-width: 1; stroke-dasharray: 3 4; }
 .rr-chart .axis { fill: var(--rr-muted); font-size: 11px; }
 .rr-chart .best { fill: none; stroke: var(--rr-accent); stroke-width: 2; opacity: 0.8; }
-.rr-chart .pull { fill: #2c3a4a; stroke: var(--rr-bg-strong); stroke-width: 1.2; }
+.rr-chart .pull { fill: var(--rr-chart-pull); stroke: var(--rr-bg-strong); stroke-width: 1.2; }
 .rr-chart .pull:hover { fill: var(--rr-accent); r: 6; }
-.rr-chart .kill { fill: #14663a; stroke: var(--rr-bg-strong); stroke-width: 2; }
+.rr-chart .kill { fill: var(--rr-chart-kill); stroke: var(--rr-bg-strong); stroke-width: 2; }
 .rr-bar { display: inline-block; width: 70%; height: 8px; border-radius: 999px; background: var(--rr-quiet-bg);
   vertical-align: middle; margin-right: 6px; overflow: hidden; }
 .rr-bar > span { display: block; height: 100%; background: var(--rr-danger); opacity: 0.75; }
@@ -606,16 +627,13 @@ a[class*="cls-"]:hover { text-decoration: underline; }
 [data-bs-theme="dark"] .alert-warning { background: rgba(224, 176, 74, 0.15); color: #f0c66a; border-color: rgba(224, 176, 74, 0.36); }
 [data-bs-theme="dark"] .alert-info { background: rgba(124, 134, 255, 0.15); color: #b9c0ff; border-color: rgba(124, 134, 255, 0.34); }
 [data-bs-theme="dark"] .badge.bg-success, [data-bs-theme="dark"] .badge.text-bg-success { background: rgba(76, 194, 123, 0.18) !important; color: #8fe0ae !important; }
-[data-bs-theme="dark"] .badge.bg-warning { color: #f0c66a !important; }
+[data-bs-theme="dark"] .badge.bg-warning, [data-bs-theme="dark"] .badge.text-bg-warning { color: #f0c66a !important; }
 [data-bs-theme="dark"] .badge.bg-danger, [data-bs-theme="dark"] .badge.text-bg-danger { color: #ffb3b5 !important; }
 [data-bs-theme="dark"] .badge.bg-secondary, [data-bs-theme="dark"] .badge.text-bg-secondary { background: rgba(255, 255, 255, 0.12) !important; color: var(--rr-text) !important; }
 [data-bs-theme="dark"] .badge.bg-primary { color: #c3c9ff !important; }
 /* The form-select caret in the theme's light text colour: Bootstrap's dark one does not show on --rr-bg. */
 [data-bs-theme="dark"] .form-select { --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23e8e2d4' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e"); }
-[data-bs-theme="dark"] .rr-chart .pull { fill: #c9a66b; stroke: var(--rr-bg-strong); }
-[data-bs-theme="dark"] .rr-chart .kill { stroke: var(--rr-bg-strong); }
 [data-bs-theme="dark"] .rr-chart .night { stroke: rgba(255, 255, 255, 0.22); }
-[data-bs-theme="dark"] .rr-chart .band-int { fill: rgba(255, 255, 255, 0.12); }
 [data-bs-theme="dark"] .rr-role-tank { color: #8dbcf0; background: rgba(120, 170, 230, 0.16); }
 [data-bs-theme="dark"] .rr-role-healer { color: #7bd6a0; background: rgba(90, 200, 130, 0.15); }
 [data-bs-theme="dark"] .rr-role-dps { color: #f09a86; background: rgba(230, 120, 95, 0.15); }
@@ -675,10 +693,12 @@ a[class*="cls-"]:hover { text-decoration: underline; }
 [data-bs-theme="light"] .table-responsive .rr-role-dps, [data-bs-theme="light"] .rr-hero .rr-role-dps { color: #f09a86; background: rgba(230, 120, 95, 0.15); }
 /* The raider's tiles are lighter panels of the ink itself. */
 [data-bs-theme="light"] .rr-hero .rr-stat { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.14); }
-/* A field that sits in a table (a tick list, a rename row) reads as a field of the ink, not a light box in it. */
+/* A field that sits in a table (a tick list, a rename row) reads as a field of the ink, not a light box in it. Its
+   outline is white at 46%: that is 3:1 and more against the ink, against the darker panel of a detail row and
+   against the field itself (WCAG 1.4.11); at 32% it was 2.8:1 at most. The Angular app's is the same. */
 [data-bs-theme="light"] .table-responsive .form-control,
 [data-bs-theme="light"] .table-responsive .form-select {
-  background-color: rgba(255, 255, 255, 0.08); color: var(--rr-text); border-color: rgba(255, 255, 255, 0.32);
+  background-color: rgba(255, 255, 255, 0.08); color: var(--rr-text); border-color: rgba(255, 255, 255, 0.46);
 }
 [data-bs-theme="light"] .table-responsive .form-select:focus,
 [data-bs-theme="light"] .table-responsive .form-control:focus { background-color: rgba(255, 255, 255, 0.12); color: var(--rr-text); }
