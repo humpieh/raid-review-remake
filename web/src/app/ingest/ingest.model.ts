@@ -135,6 +135,7 @@ export function pointsText(points: PointsData | null | undefined, clock: (iso: s
   if (points.spent == null || points.limit == null) {
     return resets ? `Warcraft Logs points: none left this hour${resets}` : '';
   }
-  const count = (value: number): string => value.toLocaleString('en-GB');
+  // Warcraft Logs counts points with decimals (a request costs 1.35); a count of the hour is whole points.
+  const count = (value: number): string => Math.round(value).toLocaleString('en-GB');
   return `Warcraft Logs points: ${count(points.spent)} of ${count(points.limit)} used this hour${resets}`;
 }

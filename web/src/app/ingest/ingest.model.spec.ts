@@ -59,6 +59,8 @@ describe('the Ingest page\'s two import buttons', () => {
     expect(pointsText(null, clock)).toBe('');
     expect(pointsText({ limit: 1000, spent: 78, resets_at: '2026-12-25T00:30:00Z' }, clock))
       .toBe('Warcraft Logs points: 78 of 1,000 used this hour · resets 00:30');
+    expect(pointsText({ limit: 1000, spent: 331.28, resets_at: '2026-12-25T00:30:00Z' }, clock))
+      .toBe('Warcraft Logs points: 331 of 1,000 used this hour · resets 00:30');   // whole points: Warcraft Logs counts with decimals
     expect(pointsText({ limit: null, spent: null, resets_at: '2026-12-25T00:30:00Z' }, clock))
       .toBe('Warcraft Logs points: none left this hour · resets 00:30');
     expect(pointsText({ limit: null, spent: null, resets_at: null, error: 'Warcraft Logs did not answer.' }, clock))

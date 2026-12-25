@@ -263,7 +263,7 @@
 
   // --- Warcraft Logs' own count of the hour's points (owner, 2026-12-25) ---
   // "78 of 1,000 used this hour · resets 01:30". The site asks Warcraft Logs at most once a minute, whoever asks.
-  const number = (n) => Number(n).toLocaleString('en-GB');
+  const number = (n) => Math.round(Number(n)).toLocaleString('en-GB');   // Warcraft Logs counts with decimals
   async function loadPoints() {
     try {
       const p = await (await fetch('/wcl/points')).json();
