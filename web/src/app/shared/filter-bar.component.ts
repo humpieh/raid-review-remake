@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 
 export interface FilterTier {
   id: number;
@@ -9,6 +9,12 @@ export interface FilterTier {
 /** How many deaths lose a pull, and the agreed rule (app/death_limit.py). */
 const DEATH_LIMITS = [1, 2, 3, 4, 5];
 const DEFAULT_DEATH_LIMIT = 2;
+
+/**
+ * The minimum of pulls a raider must have on a boss for hits per pull to be judged (owner, 2026-12-25: any
+ * number; under it the rate is left blank). 10, as the Dashboard's ranking needs 10 wipe pulls.
+ */
+export const DEFAULT_MIN_PULLS = 10;
 
 /** The limit picked in this browser: the session cookie the server reads on every request, else the agreed rule. */
 function pickedDeathLimit(): number {
@@ -67,6 +73,14 @@ function pickedDeathLimit(): number {
         </select>
       </label>
 
+      @if (minPulls() !== null) {
+        <label class="rr-filter rr-filter-minpulls"
+               title="Hits per pull is left blank for raiders in fewer pulls than this on a boss: too few to judge. 0 shows it for everyone">
+          <span class="rr-filter-label">Min pulls</span>
+          <input class="rr-input" type="number" min="0" step="1" [value]="minPullsValue()" (change)="onMinPulls($event)" />
+        </label>
+      }
+
       @if (changed()) {
         <button type="button" class="rr-btn rr-btn--ghost" title="Reset filters" (click)="clear.emit()">Reset</button>
       }
@@ -77,6 +91,7 @@ function pickedDeathLimit(): number {
     :host { display: block; }
     .rr-filters { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
     .rr-filter-narrow .rr-select { width: 110px; }
+    .rr-filter-minpulls .rr-input { width: 6.5rem; padding: 0.25rem 0.5rem; font-size: 0.9rem; line-height: 1.5; }
     .rr-filter-changed .rr-filter-label { color: var(--rr-warning-ink); }
     .rr-filter-changed .rr-select { border-color: var(--rr-warning); }
     .rr-btn { appearance: none; padding: 0.35rem 0.7rem; font: inherit; font-weight: 600; color: #fff;
@@ -102,18 +117,45 @@ export class FilterBarComponent {
   readonly bossChange = output<string>();
   /** The wipe limit picked: the page loads its data again, as the server-rendered pages reload. */
   readonly deathLimitChange = output<number>();
+  /** The Mechanics page's minimum of pulls (owner, 2026-12-25: any number, 0 for everyone); null: the page has none. */
+  readonly minPulls = input<number | null>(null);
+  readonly minPullsChange = output<number>();
   readonly clear = output<void>();
 
   protected readonly DEATH_LIMITS = DEATH_LIMITS;
   protected readonly DEFAULT_DEATH_LIMIT = DEFAULT_DEATH_LIMIT;
   protected readonly deathLimit = signal(pickedDeathLimit());
+  /** What the field shows: the page's minimum, which it keeps in the page's address. */
+  protected readonly minPullsValue = signal(DEFAULT_MIN_PULLS);
+
+  constructor() {
+    effect(() => {
+      const picked = this.minPulls();
+      if (picked != null) {
+        this.minPullsValue.set(picked);
+      }
+    });
+  }
 
   protected readonly changed = computed(() => {
     const current = this.tiers().find((tier) => tier.is_current)?.id;
+    const pulls = this.minPulls();
     return Boolean(
-      this.selectedNight() || this.selectedBoss() || (this.selectedTierId() != null && this.selectedTierId() !== current),
+      this.selectedNight() || this.selectedBoss() || (this.selectedTierId() != null && this.selectedTierId() !== current)
+      || (pulls != null && pulls !== DEFAULT_MIN_PULLS),
     );
   });
+
+  /** A number typed in the field (any amount; empty is 0, everyone). */
+  protected onMinPulls(event: Event): void {
+    const raw = (event.target as HTMLInputElement).value.trim();
+    const pulls = raw === '' ? 0 : Math.max(0, Math.floor(Number(raw)));
+    if (!Number.isFinite(pulls)) {
+      return;
+    }
+    this.minPullsValue.set(pulls);
+    this.minPullsChange.emit(pulls);
+  }
 
   /** The current tier is marked with a star, as in the server-rendered select. */
   protected tierLabel(tier: FilterTier): string {

@@ -17,6 +17,8 @@
         (bossChange)="onBossChange($event)"
         (clear)="clearFilters()"
         (deathLimitChange)="reload()"
+        [minPulls]="minPulls()"
+        (minPullsChange)="onMinPulls($event)"
       />
     }
   </header>
@@ -92,23 +94,29 @@
                         <td class="text-center">{{ row.pulls }}</td>
                         @for (mechanic of visibleMechanics(section); track mechanic.key) {
                           <td class="text-center" [title]="countPerPull(row, mechanic.key)">
-                            @if (count(row, mechanic.key); as hits) {
-                              @if (hits) {
-                                <a [routerLink]="['/raiders', row.raider.id]" [queryParams]="{ tab: 'mechanics', mech: mechanic.key }" [class]="'rr-badge ' + badgeClass(hits)">{{ hits }}</a>
-                              } @else {
-                                <span class="rr-badge rr-badge--success">0</span>
-                              }
-                            } @else {
+                            @if (count(row, mechanic.key) === null) {
                               <span class="rr-muted">—</span>
+                            } @else if (count(row, mechanic.key)) {
+                              <a [routerLink]="['/raiders', row.raider.id]" [queryParams]="{ tab: 'mechanics', mech: mechanic.key }" [class]="'rr-badge ' + badgeClass(count(row, mechanic.key)!)">{{ count(row, mechanic.key) }}</a>
+                            } @else {
+                              <span class="rr-badge rr-badge--success">0</span>
                             }
                           </td>
                         }
                         <td class="text-center rr-total">{{ total(row) }}</td>
-                        <td class="text-center">{{ perPullText(row) }}</td>
+                        <td class="text-center">
+                          @if (tooFew(row)) {
+                            <span class="rr-muted" [title]="tooFewTitle()">—</span>
+                          } @else {
+                            {{ perPullText(row) }}
+                          }
+                        </td>
                         <td class="text-right">
                           @if (damage(row)) {
                             {{ shortNum(damage(row)) }}
-                            <span class="rr-muted rr-small">· {{ shortNum(damagePerPull(row) ?? 0) }}/pull</span>
+                            @if (!tooFew(row)) {
+                              <span class="rr-muted rr-small">· {{ shortNum(damagePerPull(row) ?? 0) }}/pull</span>
+                            }
                           } @else {
                             <span class="rr-muted">—</span>
                           }
@@ -129,7 +137,8 @@
         Hits per player this tier. Every hit counts (only records of the same instant are one hit, plus each
         mechanic's own application-gap rule); anything after a pull's wipe-limit death is ignored. Hits taken
         while tanking aren't counted (— = only tanked). Hover a column header for details, click it to sort; click a
-        mechanic chip to show only that mechanic.
+        mechanic chip to show only that mechanic. Hits per pull is left blank for raiders in fewer pulls than
+        <strong>Min pulls</strong> in the filter bar ({{ minPulls() }} now): too few to judge.
       </p>
     }
   }

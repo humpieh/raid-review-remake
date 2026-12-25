@@ -127,3 +127,123 @@ describe('MechanicsPage', () => {
     expect(names(compiled)).toEqual(['Cindy', 'Belle', 'Anna']);   // the header's order: least first
   });
 });
+
+/** What the "Hits / pull" column says for each row of the first boss card, with its tooltip. */
+function rates(compiled: HTMLElement, card = 0): string[] {
+  return Array.from(compiled.querySelectorAll('tbody')[card].querySelectorAll('tr')).map((tr) => {
+    const cell = tr.cells[tr.cells.length - 2];
+    return (cell.textContent ?? '').trim() + (cell.querySelector('[title]') ? ` (${cell.querySelector('[title]')!.getAttribute('title')})` : '');
+  });
+}
+
+/** What the "Avoidable damage" column says for each row: the total, and per pull unless it is left blank. */
+function damageCells(compiled: HTMLElement): string[] {
+  return Array.from(compiled.querySelectorAll('tbody')[0].querySelectorAll('tr')).map((tr) => (tr.cells[tr.cells.length - 1].textContent ?? '').replace(/\s+/g, ' ').trim());
+}
+
+describe('MechanicsPage and the minimum of pulls', () => {
+  const setUp = async (url: string) => {
+    await TestBed.configureTestingModule({
+      imports: [MechanicsPage],
+      providers: [
+        provideRouter([{ path: 'mechanics', component: MechanicsPage }]),
+        {
+          provide: API_FETCH,
+          useValue: async () =>
+            new Response(JSON.stringify(ANSWER), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+        },
+      ],
+    }).compileComponents();
+    await TestBed.inject(Router).navigateByUrl(url);
+    const fixture = TestBed.createComponent(MechanicsPage);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    for (const head of compiled.querySelectorAll<HTMLButtonElement>('.rr-mech-head')) {
+      head.click();
+    }
+    fixture.detectChanges();
+    return fixture;
+  };
+
+  it('leaves hits per pull blank under 10 pulls (the Dashboard\'s number), with the raw hits kept', async () => {
+    const fixture = await setUp('/mechanics');
+    const compiled = fixture.nativeElement as HTMLElement;
+    const field = compiled.querySelector<HTMLInputElement>('.rr-filter-minpulls input')!;
+    expect(field.value).toBe('10');
+    expect(rates(compiled)).toEqual([   // Anna 4, Belle 2, Cindy 3 pulls: all under 10
+      '— (Too few pulls to judge: under 10 pulls on this boss)',
+      '— (Too few pulls to judge: under 10 pulls on this boss)',
+      '— (Too few pulls to judge: under 10 pulls on this boss)',
+    ]);
+    expect(Array.from(compiled.querySelectorAll('tbody')[0].querySelectorAll('tr')).map((tr) => (tr.cells[2].textContent ?? '').trim()))
+      .toEqual(['0', '3', '1']);   // the raw hits stay
+    expect(damageCells(compiled)).toEqual(['—', '900', '45K']);   // and so does the damage, without its per pull
+  });
+
+  it('takes any number: with 2, nobody is under it', async () => {
+    const fixture = await setUp('/mechanics?min_pulls=2');
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(rates(compiled)).toEqual(['0.75', '2.50', '0.67']);   // 3 hits in 4 pulls, 5 in 2, 2 in 3
+    expect(damageCells(compiled)).toEqual(['—', '900 · 450/pull', '45K · 15K/pull']);
+  });
+
+  it('takes any number: with 4, the two raiders under it are blank', async () => {
+    const fixture = await setUp('/mechanics?min_pulls=4');
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(rates(compiled)).toEqual(['0.75', '— (Too few pulls to judge: under 4 pulls on this boss)', '— (Too few pulls to judge: under 4 pulls on this boss)']);
+    expect(damageCells(compiled)).toEqual(['—', '900', '45K']);
+  });
+
+  it('shows the rate for everyone with 0', async () => {
+    const fixture = await setUp('/mechanics?min_pulls=0');
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(rates(compiled)).toEqual(['0.75', '2.50', '0.67']);
+    expect(damageCells(compiled)).toEqual(['—', '900 · 450/pull', '45K · 15K/pull']);
+  });
+
+  it('follows a number typed in the field without asking the site for the list again', async () => {
+    let asked = 0;
+    await TestBed.configureTestingModule({
+      imports: [MechanicsPage],
+      providers: [
+        provideRouter([{ path: 'mechanics', component: MechanicsPage }]),
+        {
+          provide: API_FETCH,
+          useValue: async () => {
+            asked += 1;
+            return new Response(JSON.stringify(ANSWER), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          },
+        },
+      ],
+    }).compileComponents();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/mechanics?min_pulls=2');
+    const fixture = TestBed.createComponent(MechanicsPage);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    compiled.querySelector<HTMLButtonElement>('.rr-mech-head')!.click();
+    fixture.detectChanges();
+    const before = asked;
+    expect(rates(compiled)).toEqual(['0.75', '2.50', '0.67']);
+
+    const field = compiled.querySelector<HTMLInputElement>('.rr-filter-minpulls input')!;
+    field.value = '3';
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    expect(router.url).toBe('/mechanics?min_pulls=3');
+    expect(rates(compiled)).toEqual(['0.75', '— (Too few pulls to judge: under 3 pulls on this boss)', '0.67']);
+    expect(compiled.querySelector<HTMLInputElement>('.rr-filter-minpulls input')!.value).toBe('3');
+    expect(asked).toBe(before);   // the rows were on screen: only the blanking changed
+
+    field.value = '10';
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    expect(router.url).toBe('/mechanics');   // the usual number leaves the address
+  });
+});

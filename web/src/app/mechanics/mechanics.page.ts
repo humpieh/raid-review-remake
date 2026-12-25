@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { ApiError, ApiService, toApiError } from '../core/api';
-import { FilterBarComponent } from '../shared/filter-bar.component';
+import { DEFAULT_MIN_PULLS, FilterBarComponent } from '../shared/filter-bar.component';
 import { compareValues } from '../shared/table-sort';
 import type { MechanicRow, MechanicsData, MechanicsSection } from './mechanics.model';
 
@@ -31,6 +31,13 @@ export class MechanicsPage implements OnInit {
   protected readonly error = signal<ApiError | null>(null);
   protected readonly openBosses = signal<Set<string>>(new Set());
   protected readonly selectedMechanic = signal<string | null>(null);
+  /**
+   * The minimum of pulls on a boss for hits per pull to be judged (owner, 2026-12-25: any number picked in the
+   * filter bar, 0 for everyone); under it the rate is left blank and the raw hits stay. Kept in the address.
+   */
+  protected readonly minPulls = signal(DEFAULT_MIN_PULLS);
+  /** The filters the list on screen was read with, to tell a change of only the minimum of pulls. */
+  private listQuery: string | null = null;
   /** The header clicked last in each boss card, and its direction (the old page's tables sort each on their own). */
   protected readonly sortKeys = signal<Record<string, SortKey>>({});
   protected readonly sortAscs = signal<Record<string, boolean>>({});
@@ -38,12 +45,21 @@ export class MechanicsPage implements OnInit {
   private keepOpen = false;
 
   ngOnInit(): void {
-    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => void this.load(params));
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      this.minPulls.set(minPullsOf(params));
+      const list = [param(params, 'tier_id'), param(params, 'night'), param(params, 'boss'), param(params, 'mech')].join('|');
+      if (this.data() && list === this.listQuery) {
+        return; // only the minimum of pulls changed: the rows are on screen already
+      }
+      this.listQuery = list;
+      void this.load(params);
+    });
   }
 
   protected async load(params: Params): Promise<void> {
     const keepOpen = this.keepOpen;   // a chip click reads the list again: the cards stay as they are
     this.keepOpen = false;
+    this.minPulls.set(minPullsOf(params));
     this.loading.set(true);
     this.error.set(null);
     try {
@@ -131,7 +147,28 @@ export class MechanicsPage implements OnInit {
     if (count == null) {
       return 'Not counted for this role';
     }
+    if (this.tooFew(row)) {
+      return 'Too few pulls to judge';
+    }
     return row.pulls ? `${(count / row.pulls).toFixed(2)} per pull` : '—';
+  }
+
+  /** Fewer pulls on this boss than the minimum picked: a rate over them would mislead (two hits in one pull). */
+  protected tooFew(row: MechanicRow): boolean {
+    return row.pulls < this.minPulls();
+  }
+
+  protected tooFewTitle(): string {
+    return `Too few pulls to judge: under ${this.minPulls()} pulls on this boss`;
+  }
+
+  /** The minimum typed in the filter bar goes into the page's address, as the other filters do. */
+  protected onMinPulls(pulls: number): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { ...this.route.snapshot.queryParams, min_pulls: pulls === DEFAULT_MIN_PULLS ? null : pulls },
+      queryParamsHandling: 'merge',
+    });
   }
 
   protected perPullText(row: MechanicRow): string {
@@ -239,7 +276,7 @@ export class MechanicsPage implements OnInit {
       case 'total':
         return this.total(row);
       case 'perPull':
-        return this.perPull(row) ?? -1;
+        return this.tooFew(row) ? -1 : (this.perPull(row) ?? -1);
       case 'damage':
         return this.damage(row);
       default:
@@ -262,4 +299,14 @@ export class MechanicsPage implements OnInit {
 function param(params: Params, key: string): string | undefined {
   const value = params[key];
   return typeof value === 'string' && value ? value : undefined;
+}
+
+/** The minimum of pulls in the page's address (any number); the usual 10 when it says nothing. */
+function minPullsOf(params: Params): number {
+  const raw = param(params, 'min_pulls');
+  if (raw == null) {
+    return DEFAULT_MIN_PULLS;
+  }
+  const pulls = Number(raw);
+  return Number.isFinite(pulls) && pulls >= 0 ? Math.floor(pulls) : DEFAULT_MIN_PULLS;
 }
