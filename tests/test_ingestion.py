@@ -219,6 +219,41 @@ def test_update_imports_only_the_pulls_added_since(MockWCL, db):
 
 
 @patch("app.services.ingestion.WCLClient")
+def test_a_pull_the_guild_holds_from_another_log_of_the_raid_is_not_imported_twice(MockWCL, db):
+    """Two members log one night (owner, 2026-12-30: 113 pulls stood in the guild twice): the second log adds
+    only the pulls the first lacks. The same pull starts a few seconds apart in the two logs."""
+    second = copy.deepcopy(FIXTURES["report_metadata"])
+    MockWCL.return_value = _make_wcl_mock()
+    _seed_tracked_abilities(db)
+    run_ingestion("ABCDEFGH12345678", db)
+    kept = db.query(Fight).order_by(Fight.wcl_fight_id).all()
+    deaths = db.query(Death).count()
+
+    rpt = second["reportData"]["report"]
+    for f in rpt["fights"]:                      # the same raid as the other member's combat log holds it:
+        f["startTime"] += 6_000                  # each pull a few seconds later,
+        f["endTime"] += 7_000                    # and a second longer
+    mythic = [f for f in rpt["fights"] if f.get("difficulty") == 5 and f.get("kill") is not None]
+    one_more = copy.deepcopy(mythic[-1])         # a pull the first log lacks: another, a minute on
+    one_more["id"] = max(f["id"] for f in rpt["fights"]) + 1
+    late = max(f["endTime"] for f in rpt["fights"]) + 60_000
+    one_more["startTime"], one_more["endTime"] = late, late + 60_000
+    rpt["fights"].append(one_more)
+    MockWCL.return_value.fetch_report.return_value = second
+
+    report = run_ingestion("ZZZZZZZZZZZZZZZZ", db)
+
+    assert (report.new_pulls, report.twin_pulls) == (1, len(kept))
+    assert db.query(Report).count() == 2 and db.query(Fight).count() == len(kept) + 1
+    mine = db.query(Fight).filter(Fight.report_id == report.id).all()
+    assert [f.wcl_fight_id for f in mine] == [one_more["id"]]
+    assert db.query(Death).count() == deaths      # nothing of the kept pulls stands twice
+    again = run_ingestion("ZZZZZZZZZZZZZZZZ", db, update=True)
+    assert (again.new_pulls, again.twin_pulls) == (0, len(kept))   # an Update leaves them out again, and says so
+    assert db.query(Fight).count() == len(kept) + 1
+
+
+@patch("app.services.ingestion.WCLClient")
 def test_deaths_to_a_raid_wipe_mechanic_are_flagged_like_wipe_wipes(MockWCL, db):
     """Unchecked Rage (Ula'tek's enrage) kills are stored but left out of death counts."""
     mock = _make_wcl_mock()

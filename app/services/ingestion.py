@@ -131,6 +131,38 @@ def _delete_report(code: str, db: Session) -> None:
     db.flush()
 
 
+# Two members log one raid (owner, 2026-12-30: 113 pulls stood in the guild twice). The same pull, as the two
+# logs hold it, is the same boss, difficulty and result, starting this close to the stored copy and as long:
+# measured over five nights, starts 2.5 to 11.7 s apart and lengths at most 1.3 s apart, while two pulls of
+# one boss are never that close. The log imported first keeps the pull; the other adds only what it lacks.
+TWIN_START_MS = 15_000
+TWIN_LENGTH_MS = 3_000
+
+
+def _twin_ids(db: Session, report: Report, fights: list[dict]) -> set[int]:
+    """The pulls among `fights` (Warcraft Logs' rows for `report`) that the guild already holds from another
+    log of the same raid."""
+    if not fights or report.report_date is None:
+        return set()
+    base = report.report_date.timestamp() * 1000
+    stored: dict[tuple, list[tuple[float, int]]] = {}
+    rows = (db.query(Fight, Report.report_date).join(Report, Report.id == Fight.report_id)
+            .filter(Fight.boss_name.in_({f["name"] for f in fights})).all())
+    for other, when in rows:
+        if other.report_id == report.id or when is None or other.start_time_ms is None:
+            continue
+        stored.setdefault((other.boss_name, other.difficulty, other.is_kill), []).append(
+            (when.timestamp() * 1000 + other.start_time_ms, other.duration_ms or 0))
+    twins = set()
+    for f in fights:
+        started, length = base + f["startTime"], f["endTime"] - f["startTime"]
+        for at, took in stored.get((f["name"], f.get("difficulty"), bool(f.get("kill"))), ()):
+            if abs(at - started) <= TWIN_START_MS and abs(took - length) <= TWIN_LENGTH_MS:
+                twins.add(f["id"])
+                break
+    return twins
+
+
 def _store_kill_parses(wcl: WCLClient, code: str, db: Session, report_id: int, raiders: dict[str, Raider]) -> None:
     """WCL parses for every kill of the report that has none yet: new kills, and kills WCL hadn't
     ranked at the last import (it ranks a few minutes after upload). Never fails the import."""
@@ -172,6 +204,9 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     `update=True` on an imported report (a log still being written to): keeps everything
     stored and imports only the pulls added since — WCL data is fetched for those
     pulls alone. `report.new_pulls` says how many were added.
+
+    A pull the guild already holds from another log of the same raid is left out, whatever log it is in
+    (`_twin_ids`); `report.twin_pulls` says how many were.
     """
     code = _extract_code(report_url)
 
@@ -236,7 +271,10 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
     # Pull numbers below come from every pull in the log, so new ones continue the count.
     all_tracked_fights = tracked_fights
     tracked_fights = [f for f in all_tracked_fights if f["id"] not in stored]
+    twins = _twin_ids(db, report, tracked_fights)
+    tracked_fights = [f for f in tracked_fights if f["id"] not in twins]
     report.new_pulls = len(tracked_fights)
+    report.twin_pulls = len(twins)
     if not tracked_fights:   # update with nothing new (kills WCL has ranked since still get their parses)
         _store_kill_parses(wcl, code, db, report.id, {r.name: r for r in db.query(Raider)})
         db.commit()

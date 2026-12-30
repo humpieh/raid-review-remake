@@ -83,7 +83,7 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
 - Deaths/pull = deaths ÷ *wipe* pulls the raider was in. Colours compare to the raid average.
 - Same-millisecond deaths keep WCL's event order.
 
-**Pulls & roles** — pulls = pulls the raider was actually in (`fight_players`). Roles are
+**Pulls & roles** — pulls = pulls the raider was actually in (`fight_players`). A pull the guild holds from two members' logs of one raid is imported once (owner, 2026-12-30; `ingestion.py` `_twin_ids`). Roles are
 judged **per pull** (`fight_players.role` from WCL playerDetails) — players swap (Emberly tanked a night).
 
 **Mechanics** (`app/mechanics.py`; details and IDs in docs/development.md)

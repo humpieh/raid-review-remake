@@ -27,6 +27,8 @@ This uses **Sign in with Warcraft Logs** (OAuth authorization code) so unlisted/
 
 Ingestion logic lives in `app/services/ingestion.py` (`run_ingestion`, `ingest_report`).
 
+**A pull is imported once, however many logs hold it** (owner, 2026-12-30). Two members log a raid and both logs are in the guild's list; by December 113 pulls stood twice, so six nights counted every pull twice (rates per pull stayed right; counts and charts did not). The import now leaves out a pull that the guild already holds from another log of the same raid (`ingestion.py`, `_twin_ids`): the same boss, difficulty and result, started within 15 s of the stored pull and within 3 s of its length. Those two tolerances come from five nights of the guild's pairs: the same pull starts 2.5 to 11.7 s apart in the two logs (a different offset every night, within about a second on a night) and is at most 1.3 s longer or shorter, while two pulls of one boss are never that close. The log imported first keeps the pull, so a night's full log should be imported first; the other log then adds only what it lacks, and the import's message says how many pulls it left out for that reason. A log whose doubles are already in the guild loses them when it is imported again with its *Imported* box ticked.
+
 ### Pages at a glance
 
 | Page | What it shows |

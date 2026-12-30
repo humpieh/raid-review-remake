@@ -62,6 +62,9 @@ def _import(job: ImportJob, db, ingest: Callable) -> None:
         report = ingest(job.code, db, force=job.force)
         job.new_pulls = len(report.fights)
         job.message = difficulty.of_pulls(report.fights)
+    twins = report.twin_pulls if isinstance(getattr(report, "twin_pulls", None), int) else 0
+    if twins:   # left out because the guild already holds them from another log of the raid (ingestion.py)
+        job.message += f", {twins} pull{'s' if twins != 1 else ''} already imported from another log of the raid"
     job.title = report.title or job.title
     job.status = "done"
     if job.live:
