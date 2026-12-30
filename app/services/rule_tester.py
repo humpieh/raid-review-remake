@@ -4,9 +4,10 @@ read straight from Warcraft Logs. For finding a new boss's ability ids and patte
 rules on the site (docs/adding-a-mechanic.md), where the dev scripts did it.
 
 The verdicts come from the engine's own functions (app/mechanics.py: the Mechanics page counts by the same
-ones), so the page says why the Mechanics page counts what it counts. Nothing here writes to the database."""
+ones), so the page says why the Mechanics page counts what it counts. The only row written here is the kept
+read of a pull (`tester_pulls`), which stays until an admin removes it from the page."""
+import json
 import re
-import time
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -15,16 +16,13 @@ from sqlalchemy import func
 from app import mechanics as M
 from app.death_limit import DEFAULT_DEATH_LIMIT, counted_deaths
 from app.difficulty import NAMES, TRACKED
-from app.models import Death, Fight, FightPlayer, MechanicEvent, Raider, Report, WipeBlame
+from app.models import Death, Fight, FightPlayer, MechanicEvent, Raider, Report, TesterPull, WipeBlame
 
 REPORT_CODE_RE = re.compile(r"(?<![A-Za-z0-9])(?:warcraftlogs\.com/reports/)?([A-Za-z0-9]{16})(?![A-Za-z0-9])")
 FIGHT_IN_LINK_RE = re.compile(r"[#?&]fight=(\d+)")     # ...reports/<code>#fight=3, or ?fight=3
 
 COUNTED, JOINED, LEFT_OUT = "counted", "joined", "left out"
 ROLE_WORDS = {"tank": "tanks", "healer": "healers", "dps": "damage dealers"}
-
-LIVE_CACHE_SECONDS = 900   # a pull's events are read once per pull for this long (every read is a request)
-_live_pulls: dict = {}     # (report code, fight id) -> {"at": when it was read, "data": the pull}
 
 
 # --- Addresses and words ---
@@ -367,13 +365,10 @@ def live_report(client, code: str) -> Optional[dict]:
             "pulls": [_live_pull_summary(f) for f in report.get("fights") or [] if _is_tracked_pull(f)]}
 
 
-def live_pull(client, code: str, fight_id: int) -> Optional[dict]:
+def read_pull(client, code: str, fight_id: int) -> Optional[dict]:
     """A pull's events straight from Warcraft Logs: the damage the players took, the debuffs that landed on
-    them and their deaths, with the report's actors and abilities. Read once per pull for a while (every
-    read is a request); the abilities and one ability's records are cut from this. None: no such pull."""
-    hit = _live_pulls.get((code, fight_id))
-    if hit and time.time() - hit["at"] < LIVE_CACHE_SECONDS:
-        return hit["data"]
+    them and their deaths, with the report's actors and abilities. The abilities and one ability's records are
+    cut from this. None: no such pull."""
     report = client.fetch_report(code)["reportData"]["report"] or {}
     fight = next((f for f in report.get("fights") or [] if f["id"] == fight_id), None)
     if fight is None:
@@ -400,8 +395,71 @@ def live_pull(client, code: str, fight_id: int) -> Optional[dict]:
     events.sort(key=lambda e: (e["t"], e["kind"]))
     data = {"pull": summary, "actors": actors, "abilities": abilities, "events": events,
             "deaths": sorted(on_players(client.fetch_all_deaths(code, [fight_id]), "death"), key=lambda e: e["t"])}
-    _live_pulls[(code, fight_id)] = {"at": time.time(), "data": data}
     return data
+
+
+def _as_json(data: dict) -> str:
+    return json.dumps(data, separators=(",", ":"))
+
+
+def _from_json(payload: str) -> dict:
+    """A kept read back from its JSON. The actors' ids and the abilities' game ids were the keys of
+    dictionaries, which JSON writes as text: they are numbers again."""
+    data = json.loads(payload)
+    for key in ("actors", "abilities"):
+        data[key] = {int(k): v for k, v in data[key].items()}
+    return data
+
+
+def _read_at(when: datetime) -> str:
+    """A guild table keeps the moment as UTC without a zone: back with the zone, for the page's clock."""
+    return when.replace(tzinfo=timezone.utc).isoformat()
+
+
+def _kept(row: TesterPull) -> dict:
+    return {**_from_json(row.data), "read_at": _read_at(row.read_at)}
+
+
+def kept_pull(db, code: str, fight_id: int) -> Optional[dict]:
+    """The pull's read as the site keeps it, with `read_at` (when Warcraft Logs was asked). None: none is
+    kept."""
+    row = db.query(TesterPull).filter_by(report_code=code, wcl_fight_id=fight_id).first()
+    return _kept(row) if row is not None else None
+
+
+def keep_pull(db, code: str, fight_id: int, data: dict) -> dict:
+    """Keep a pull's read until an admin removes it from the page, in place of one kept before. → the kept
+    read."""
+    pull = data["pull"]
+    row = db.query(TesterPull).filter_by(report_code=code, wcl_fight_id=fight_id).first()
+    read_at = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+    if row is None:
+        row = TesterPull(report_code=code, wcl_fight_id=fight_id)
+        db.add(row)
+    row.boss = pull.get("boss")
+    row.difficulty = pull.get("difficulty_id")
+    row.events = len(data["events"])
+    row.data, row.read_at = _as_json(data), read_at
+    db.commit()
+    return {**data, "read_at": _read_at(read_at)}
+
+
+def remove_pull(db, code: str, fight_id: int) -> bool:
+    """Take the kept read away. False: none was kept."""
+    row = db.query(TesterPull).filter_by(report_code=code, wcl_fight_id=fight_id).first()
+    if row is None:
+        return False
+    db.delete(row)
+    db.commit()
+    return True
+
+
+def kept_reads(db) -> list[dict]:
+    """Every kept read of the guild, newest first: the page's list of what is kept and can be removed."""
+    rows = db.query(TesterPull).order_by(TesterPull.read_at.desc(), TesterPull.id.desc()).all()
+    return [{"report_code": r.report_code, "wcl_fight_id": r.wcl_fight_id, "boss": r.boss,
+             "difficulty": None if r.difficulty is None else difficulty_name(r.difficulty),
+             "events": r.events, "read_at": _read_at(r.read_at)} for r in rows]
 
 
 def _actor_kind(actor: dict) -> str:
@@ -515,7 +573,3 @@ def live_records(data: dict, kind: str, ability_id: int, limit: int = DEFAULT_DE
             "hits_total": sum(hits.values()),
             "note": ("Read straight from Warcraft Logs, one ability at a time, with the limit-th death taken "
                      f"from its death events; {', '.join(not_judged)} are judged on imported pulls only.")}
-
-
-def clear_live_cache() -> None:
-    _live_pulls.clear()

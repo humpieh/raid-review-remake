@@ -176,6 +176,19 @@ export interface TesterLiveAnswer {
   deaths: number;
   /** The boss's rules on the site. */
   rules?: TesterRule[];
+  /** When Warcraft Logs was read for this (a moment with its time zone). The read is kept until it is removed. */
+  read_at: string;
+}
+
+/** A pull read from Warcraft Logs that the site keeps until an admin removes it from the page. */
+export interface TesterKeptRead {
+  report_code: string;
+  wcl_fight_id: number;
+  boss: string | null;
+  /** By name, as everywhere on the site. */
+  difficulty: string | null;
+  events: number;
+  read_at: string;
 }
 
 /** One event of an ability on a player in a pull read from Warcraft Logs. */

@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ApiError, ApiService, toApiError } from '../core/api';
 import { FilterBarComponent } from '../shared/filter-bar.component';
 import {
   TesterAbility,
   TesterAbilityAnswer,
+  TesterKeptRead,
   TesterLiveAnswer,
   TesterPull,
   TesterPullAnswer,
@@ -39,8 +40,9 @@ const VERDICT_TEXT: Record<Verdict, string> = {
 /**
  * The rule tester (owner, 2026-12-25): one pull, and why the site counts what it counts in it. An imported
  * pull shows the records the site holds of it with the rule's verdict on each; any pull can also be read
- * straight from Warcraft Logs, to find a new boss's ability ids and patterns. Admin-only: the route guard
- * sends everyone else to the dashboard.
+ * straight from Warcraft Logs, to find a new boss's ability ids and patterns. A read from Warcraft Logs is
+ * kept by the site until it is removed from this page (owner, 2026-12-30), so opening a pull again costs
+ * nothing. Admin-only: the route guard sends everyone else to the dashboard.
  */
 @Component({
   selector: 'app-rule-tester-page',
@@ -49,7 +51,7 @@ const VERDICT_TEXT: Record<Verdict, string> = {
   styleUrl: './rule-tester.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class RuleTesterPage {
+export class RuleTesterPage implements OnInit {
   private readonly api = inject(ApiService);
 
   protected readonly link = signal('');
@@ -66,6 +68,10 @@ export class RuleTesterPage {
   /** The picked pull's abilities, read from Warcraft Logs. */
   protected readonly live = signal<TesterLiveAnswer | null>(null);
   protected readonly ability = signal<TesterAbilityAnswer | null>(null);
+  /** The pulls read from Warcraft Logs that the site keeps, newest first. */
+  protected readonly kept = signal<TesterKeptRead[]>([]);
+  /** The kept read being removed, by its key. */
+  protected readonly removing = signal<string | null>(null);
 
   protected readonly recordRule = signal('');
   protected readonly recordPlayer = signal('');
@@ -119,6 +125,34 @@ export class RuleTesterPage {
     }
     return counts;
   });
+
+  ngOnInit(): void {
+    void this.loadReads();
+  }
+
+  protected readKey(read: TesterKeptRead): string {
+    return `${read.report_code}#${read.wcl_fight_id}`;
+  }
+
+  /** Whether a kept read is of the pull that is open. */
+  protected keptIsShown(read: TesterKeptRead): boolean {
+    return this.report()?.code === read.report_code && this.picked() === read.wcl_fight_id;
+  }
+
+  /** Open the report on that pull. Its abilities come from the kept read; Warcraft Logs is asked for the
+   * report's list alone, and only when the site hasn't imported the report. */
+  protected async openKept(read: TesterKeptRead): Promise<void> {
+    this.link.set(`https://www.warcraftlogs.com/reports/${read.report_code}#fight=${read.wcl_fight_id}`);
+    await this.open();
+  }
+
+  protected async loadReads(): Promise<void> {
+    try {
+      this.kept.set((await this.api.ruleTesterReads()).reads);
+    } catch {
+      // The list is a convenience: the rest of the page works without it.
+    }
+  }
 
   /** Opens the report at the address. One whose address names a pull opens on that pull. */
   protected async open(): Promise<void> {
@@ -184,11 +218,69 @@ export class RuleTesterPage {
     this.error.set(null);
     try {
       this.live.set(await this.api.ruleTesterLive(code, fight));
+      await this.loadReads();      // the read is kept now
     } catch (error) {
       this.live.set(null);
       this.error.set(toApiError(error));
     } finally {
       this.busy.set(null);
+    }
+  }
+
+  /** Read the pull from Warcraft Logs now, in place of the kept read (it costs points). */
+  protected async readAgain(): Promise<void> {
+    const code = this.report()?.code;
+    const fight = this.picked();
+    if (!code || fight == null || this.busy()) {
+      return;
+    }
+    this.busy.set('live');
+    this.error.set(null);
+    try {
+      this.live.set(await this.api.ruleTesterReadAgain(code, fight));
+      this.ability.set(null);      // the records open were cut from the read before
+      await this.loadReads();
+    } catch (error) {
+      this.error.set(toApiError(error));      // what was read before stays
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  /** Take a kept read away. Of the pull that is open: what was read from it closes. */
+  protected async removeRead(read: TesterKeptRead): Promise<void> {
+    if (this.busy() || this.removing()) {
+      return;
+    }
+    this.removing.set(this.readKey(read));
+    this.error.set(null);
+    try {
+      const answer = await this.api.ruleTesterRemoveRead(read.report_code, read.wcl_fight_id);
+      this.kept.set(answer.reads);
+      if (this.keptIsShown(read)) {
+        this.live.set(null);
+        this.ability.set(null);
+      }
+    } catch (error) {
+      this.error.set(toApiError(error));
+    } finally {
+      this.removing.set(null);
+    }
+  }
+
+  /** The button in the card of what was read: the kept read of the pull that is open. */
+  protected removeShownRead(): void {
+    const code = this.report()?.code;
+    const live = this.live();
+    if (code && live) {
+      void this.removeRead({
+        report_code: code,
+        wcl_fight_id: live.pull.wcl_fight_id,
+        boss: live.pull.boss,
+        difficulty: live.pull.difficulty,
+        events: live.events,
+        read_at: live.read_at,
+      });
     }
   }
 

@@ -37,13 +37,6 @@ LAIR = {"Viperlair": [
 TRIGGERS = {"Viperlair": [M.WipeTrigger("viper", "Viper spawned", 100, (), mechanic="egg")]}
 
 
-@pytest.fixture(autouse=True)
-def _no_live_cache_between_tests():
-    T.clear_live_cache()
-    yield
-    T.clear_live_cache()
-
-
 def at(seconds):
     return START + round(seconds * 1000)
 
@@ -323,7 +316,7 @@ def test_live_report_and_pull_read_what_an_import_would_take():
     wcl = FakeWarcraftLogs()
     with patch("app.mechanics.BOSS_MECHANICS", RULES):
         report = T.live_report(wcl, CODE)
-        data = T.live_pull(wcl, CODE, 1)
+        data = T.read_pull(wcl, CODE, 1)
         abilities = T.live_abilities(data)
 
     assert (report["source"], report["code"], report["title"], report["zone"], report["when"]) == (
@@ -344,9 +337,8 @@ def test_live_report_and_pull_read_what_an_import_would_take():
     assert slam == {"t": 10_000, "kind": "damage", "ability_id": 111, "source_id": 10, "target_id": 1,
                     "amount": 100, "tick": False, "type": "damage"}
     assert all(e["target_id"] in (1, 2) for e in data["events"])
-    assert T.live_pull(wcl, CODE, 1) is data      # read once per pull for a while
     assert len(wcl.reads) == 5
-    assert T.live_pull(wcl, CODE, 99) is None
+    assert T.read_pull(wcl, CODE, 99) is None      # no such pull: Warcraft Logs is asked, and nothing is cut
 
     # What hit the players: tracked rules first, then what the boss casts alone, mixed sources, the rest.
     assert [(a["kind"], a["ability_id"]) for a in abilities] == [
@@ -371,7 +363,7 @@ def test_live_report_and_pull_read_what_an_import_would_take():
 def test_live_records_say_what_the_counting_does_with_each():
     wcl = FakeWarcraftLogs()
     with patch("app.mechanics.BOSS_MECHANICS", RULES):
-        data = T.live_pull(wcl, CODE, 1)
+        data = T.read_pull(wcl, CODE, 1)
         slam = T.live_records(data, "damage", 111, limit=2)
         tick = T.live_records(data, "damage", 444, limit=2)
         first = T.live_records(data, "damage", 555, limit=2)
@@ -409,6 +401,36 @@ def test_live_records_say_what_the_counting_does_with_each():
     assert mark["hits_total"] == 2
     assert late["lost"]["text"] == "its 1st death"                                   # the wipe limit of the filter bar
     assert [r["verdict"] for r in late["records"]] == ["counted", "joined", "counted", "left out"]
+
+
+def test_a_kept_read_is_the_read_it_kept(db):
+    """A read is kept as JSON until it is removed: back from the database it is cut like the read itself (the
+    actors' and abilities's ids were dictionary keys, which JSON writes as text)."""
+    with patch("app.mechanics.BOSS_MECHANICS", RULES):
+        data = T.read_pull(FakeWarcraftLogs(), CODE, 1)
+        kept = T.keep_pull(db, CODE, 1, data)
+        back = T.kept_pull(db, CODE, 1)
+        abilities, records = T.live_abilities(back), T.live_records(back, "damage", 111, limit=2)
+        same = T.live_abilities(data), T.live_records(data, "damage", 111, limit=2)
+        newer = T.keep_pull(db, CODE, 2, T.read_pull(FakeWarcraftLogs(), CODE, 2))
+        listed = T.kept_reads(db)
+
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00", kept["read_at"])   # UTC, with its zone
+    assert kept | {"read_at": None} == data | {"read_at": None}
+    assert (back["read_at"], back["events"], back["deaths"]) == (kept["read_at"], data["events"], data["deaths"])
+    assert type(next(iter(back["actors"]))) is int and type(next(iter(back["abilities"]))) is int
+    assert (back["actors"][1]["name"], back["abilities"][111]["name"]) == ("Alice", "Slam")
+    assert (abilities, records) == same
+    assert [(r["player"], r["source"]) for r in records["records"][:2]] == [("Alice", "Gnarlroot")] * 2
+
+    assert listed == [
+        {"report_code": CODE, "wcl_fight_id": 2, "boss": "Gnarlroot", "difficulty": "Heroic", "events": 13,
+         "read_at": newer["read_at"]},
+        {"report_code": CODE, "wcl_fight_id": 1, "boss": "Gnarlroot", "difficulty": "Mythic", "events": 13,
+         "read_at": kept["read_at"]}]                                                          # the newest first
+    assert T.kept_pull(db, CODE, 3) is None
+    assert T.remove_pull(db, CODE, 1) is True and T.remove_pull(db, CODE, 1) is False
+    assert [r["wcl_fight_id"] for r in T.kept_reads(db)] == [2]
 
 
 def test_the_client_reads_a_whole_pull_per_fight():
@@ -460,6 +482,48 @@ def test_the_pages_answers(db, monkeypatch):
         200, 13, 2, 5)
     assert [rule["key"] for rule in live.json()["rules"]] == COLUMNS
     assert (ability.status_code, ability.json()["hits_total"], ability.json()["tracked"]["key"]) == (200, 2, "slam")
+
+
+def test_a_read_is_kept_until_an_admin_removes_it(db, monkeypatch):
+    """Opening a pull reads it from Warcraft Logs once and keeps it: the next opening, and its abilities'
+    records, come from the kept read. Reading again asks Warcraft Logs and replaces it; removing takes it
+    away, and the next opening reads anew."""
+    from app.main import app
+    import app.routers.rule_tester as answers
+
+    monkeypatch.setattr(answers, "session_for", lambda gid: sessionmaker(bind=db.get_bind())())
+    monkeypatch.setattr(answers.guilds, "current_id", lambda: "main")
+    fake = FakeWarcraftLogs()
+    monkeypatch.setattr(answers, "client_for", lambda token=None: fake)
+    client = TestClient(app)
+    one = {"code": "Z" * 16, "fight": 1}
+    kept = lambda: [r["wcl_fight_id"] for r in client.get("/api/rule-tester/reads").json()["reads"]]
+    whole = ["report", "damage", "debuffs", "deaths"]       # one read of a pull
+
+    with patch("app.mechanics.BOSS_MECHANICS", RULES):
+        first = client.get("/api/rule-tester/live", params=one)
+        again = client.get("/api/rule-tester/live", params=one)
+        ability = client.get("/api/rule-tester/ability", params=one | {"kind": "damage", "ability_id": 111})
+    assert fake.reads == whole
+    assert (first.status_code, again.status_code, ability.status_code) == (200, 200, 200)
+    assert first.json() == again.json() and re.fullmatch(r".*\+00:00", first.json()["read_at"])
+    assert ability.json()["hits_total"] == 2 and kept() == [1]
+
+    with patch("app.mechanics.BOSS_MECHANICS", RULES):
+        anew = client.post("/api/rule-tester/live/read", json=one)
+    assert (anew.status_code, fake.reads) == (200, whole * 2)
+    assert anew.json() | {"read_at": None} == first.json() | {"read_at": None} and kept() == [1]
+
+    wrong = client.post("/api/rule-tester/live/remove", json=one | {"code": "abc"})
+    removed = client.post("/api/rule-tester/live/remove", json=one)
+    twice = client.post("/api/rule-tester/live/remove", json=one)
+    assert (wrong.status_code, removed.status_code, twice.status_code) == (400, 200, 200)
+    assert removed.json() == {"ok": True, "removed": True, "reads": []}
+    assert twice.json() == {"ok": True, "removed": False, "reads": []}
+
+    with patch("app.mechanics.BOSS_MECHANICS", RULES):
+        back = client.get("/api/rule-tester/live", params=one)
+    assert (back.status_code, fake.reads) == (200, whole * 3) and kept() == [1]
 
 
 def test_the_pages_answers_to_what_went_wrong(db, monkeypatch):

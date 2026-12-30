@@ -33,6 +33,64 @@
     </p>
   </div>
 
+  @if (kept().length) {
+    <div class="rr-card">
+      <div class="rr-card-head">
+        <h2>
+          Reads kept from Warcraft Logs
+          <span class="rr-muted rr-small">{{ kept().length }}</span>
+        </h2>
+      </div>
+      <p class="rr-hint">
+        A pull read from Warcraft Logs stays here until it is removed, so opening it again costs nothing.
+      </p>
+      <div class="rr-table-wrap">
+        <table class="rr-table rr-tester-kept">
+          <thead>
+            <tr>
+              <th>Report</th>
+              <th>Pull</th>
+              <th>Boss</th>
+              <th>Difficulty</th>
+              <th class="text-right">Events</th>
+              <th>Read on</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (read of kept(); track readKey(read)) {
+              <tr [class.rr-tester-kept-open]="keptIsShown(read)">
+                <td>{{ read.report_code }}</td>
+                <td>#{{ read.wcl_fight_id }}</td>
+                <td>{{ read.boss ?? '—' }}</td>
+                <td>{{ read.difficulty ?? '—' }}</td>
+                <td class="text-right">{{ read.events }}</td>
+                <td>{{ whenText(read.read_at) }}</td>
+                <td class="text-right">
+                  <button
+                    type="button"
+                    class="rr-btn rr-btn--ghost"
+                    [disabled]="opening()"
+                    (click)="openKept(read)"
+                  >
+                    Open
+                  </button>
+                  <button
+                    type="button"
+                    class="rr-btn rr-btn--ghost"
+                    [disabled]="busy() !== null || removing() !== null"
+                    (click)="removeRead(read)"
+                  >
+                    Remove
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
   @if (report(); as rep) {
     <div class="rr-card">
       <div class="rr-card-head">
@@ -112,15 +170,11 @@
           </h2>
           <div class="rr-tester-head-actions">
             <app-filter-bar [wipeOnly]="true" (deathLimitChange)="limitPicked()" />
-            <button type="button" class="rr-btn rr-btn--ghost" [disabled]="busy() !== null" (click)="readLive()">
-              {{
-                busy() === 'live'
-                  ? 'Reading Warcraft Logs…'
-                  : live()
-                    ? 'Read this pull from Warcraft Logs again'
-                    : 'Read this pull from Warcraft Logs'
-              }}
-            </button>
+            @if (!live()) {
+              <button type="button" class="rr-btn rr-btn--ghost" [disabled]="busy() !== null" (click)="readLive()">
+                {{ busy() === 'live' ? 'Reading Warcraft Logs…' : 'Read this pull from Warcraft Logs' }}
+              </button>
+            }
             @if (warcraftLogsLink(); as href) {
               <a class="rr-btn rr-btn--ghost" target="_blank" rel="noopener" [href]="href">Open on Warcraft Logs</a>
             }
@@ -397,10 +451,28 @@
               <h2>
                 What hit the players
                 <span class="rr-muted rr-small">
-                  read from Warcraft Logs · {{ live.events }} events on the players · {{ live.deaths }}
-                  {{ live.deaths === 1 ? 'death' : 'deaths' }}
+                  read from Warcraft Logs on {{ whenText(live.read_at) }} · {{ live.events }} events on the players
+                  · {{ live.deaths }} {{ live.deaths === 1 ? 'death' : 'deaths' }}
                 </span>
               </h2>
+              <div class="rr-tester-head-actions">
+                <button
+                  type="button"
+                  class="rr-btn rr-btn--ghost"
+                  [disabled]="busy() !== null"
+                  (click)="readAgain()"
+                >
+                  {{ busy() === 'live' ? 'Reading Warcraft Logs…' : 'Read again from Warcraft Logs' }}
+                </button>
+                <button
+                  type="button"
+                  class="rr-btn rr-btn--ghost"
+                  [disabled]="busy() !== null || removing() !== null"
+                  (click)="removeShownRead()"
+                >
+                  Remove this read
+                </button>
+              </div>
             </div>
             <p class="rr-hint">
               Every ability that hit the players in the pull. Tracked: a rule of the site counts it. Pick an ability

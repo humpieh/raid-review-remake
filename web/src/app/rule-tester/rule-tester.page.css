@@ -47,10 +47,18 @@ a.rr-btn {
   font-variant-numeric: tabular-nums;
 }
 
-/* The shared table rule left-aligns every cell and outranks the common helper (rr-common.css), as the
-   Mechanics page found too: the class is declared here for this page's tables. */
-.text-right {
-  text-align: right;
+/* The list of kept reads: the pull that is open is marked like a picked row, and its two buttons stay on
+   one line. */
+.rr-tester-kept-open > td:first-child {
+  box-shadow: inset 3px 0 0 var(--rr-link);
+}
+
+.rr-tester-kept td:last-child {
+  white-space: nowrap;
+}
+
+.rr-tester-kept .rr-btn + .rr-btn {
+  margin-left: 0.4rem;
 }
 
 .rr-tester-filters {

@@ -113,6 +113,7 @@ const LIVE = {
   events: 311,
   deaths: 2,
   rules: [SLAM, FIRST],
+  read_at: '2026-12-30T18:52:03+00:00',
   abilities: [
     {
       kind: 'damage', ability_id: 555, name: 'First', events: 3, amount: 360, ticks: 0, players: 2, cast_by_more: 0,
@@ -171,21 +172,35 @@ interface Answer {
   body: unknown;
 }
 
-/** A site that answers the tester's four addresses from a table, and remembers what was asked. */
-function site(
-  answers: { report?: Answer; pull?: Answer; live?: Answer; ability?: Answer | ((url: string) => Answer) } = {},
-  calls: string[] = [],
-) {
+interface Answers {
+  report?: Answer;
+  pull?: Answer;
+  live?: Answer | ((url: string) => Answer);
+  ability?: Answer | ((url: string) => Answer);
+  /** The kept reads (an empty list unless given), reading a pull again, and removing a kept read. */
+  reads?: Answer;
+  readAgain?: Answer;
+  remove?: Answer;
+}
+
+/** A site that answers the tester's addresses from a table, and remembers what was asked. */
+function site(answers: Answers = {}, calls: string[] = []) {
   return async (input: RequestInfo | URL) => {
     const url = String(input);
     calls.push(url);
-    const answer = url.includes('/api/rule-tester/report')
-      ? answers.report
-      : url.includes('/api/rule-tester/pull')
-        ? answers.pull
-        : url.includes('/api/rule-tester/live')
-          ? answers.live
-          : answers.ability;
+    const answer = url.includes('/api/rule-tester/live/read')
+      ? answers.readAgain
+      : url.includes('/api/rule-tester/live/remove')
+        ? answers.remove
+        : url.endsWith('/api/rule-tester/reads')
+          ? answers.reads ?? { body: { reads: [] } }
+          : url.includes('/api/rule-tester/report')
+            ? answers.report
+            : url.includes('/api/rule-tester/pull')
+              ? answers.pull
+              : url.includes('/api/rule-tester/live')
+                ? answers.live
+                : answers.ability;
     const chosen = typeof answer === 'function' ? answer(url) : answer;
     if (!chosen) {
       throw new Error(`nothing to answer ${url} with`);
@@ -267,9 +282,11 @@ describe('RuleTesterPage', () => {
     document.cookie = 'rr_deaths=; path=/; Max-Age=0';
   });
 
-  it('opens with nothing asked yet, and Open stays off until there is an address', async () => {
-    const fixture = await mount(site({}, []));
+  it('opens with nothing asked but the kept reads, and Open stays off until there is an address', async () => {
+    const calls: string[] = [];
+    const fixture = await mount(site({}, calls));
     const compiled = fixture.nativeElement as HTMLElement;
+    expect(calls).toEqual(['/api/rule-tester/reads']);
     expect(compiled.querySelector('.rr-page-title')?.textContent).toContain('Rule tester');
     expect(button(compiled, 'Open').disabled).toBe(true);
     expect(compiled.querySelector('table')).toBeFalsy();
@@ -283,7 +300,7 @@ describe('RuleTesterPage', () => {
     await settle(fixture);
 
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(calls).toEqual([`/api/rule-tester/report?q=${encodeURIComponent(LINK)}`]);
+    expect(calls).toEqual(['/api/rule-tester/reads', `/api/rule-tester/report?q=${encodeURIComponent(LINK)}`]);
     expect(compiled.textContent).toContain('Thursday');
     expect(compiled.textContent).toContain('Imported');
     expect(compiled.textContent).toContain('18 Dec 2026 · 2 pulls');
@@ -295,7 +312,7 @@ describe('RuleTesterPage', () => {
 
     button(compiled, '3').click();
     await settle(fixture);
-    expect(calls[1]).toBe('/api/rule-tester/pull?fight=11');
+    expect(calls[2]).toBe('/api/rule-tester/pull?fight=11');
 
     expect(compiled.textContent).toContain('Heroic · wipe · 1:30');
     expect(compiled.textContent).toContain('Nothing after 1:00 counts. The pull was lost there: its 2nd death.');
@@ -402,8 +419,11 @@ describe('RuleTesterPage', () => {
 
     button(compiled, 'Read this pull from Warcraft Logs').click();
     await settle(fixture);
-    expect(calls.at(-1)).toBe(`/api/rule-tester/live?code=${CODE}&fight=3`);
-    expect(compiled.textContent).toContain('read from Warcraft Logs · 311 events on the players · 2 deaths');
+    expect(calls).toContain(`/api/rule-tester/live?code=${CODE}&fight=3`);
+    expect(calls.at(-1)).toBe('/api/rule-tester/reads');      // the read is kept: the list is read again
+    expect(compiled.textContent).toContain(
+      'read from Warcraft Logs on 30 Dec 2026, 19:52 · 311 events on the players · 2 deaths',
+    );
     expect(rows(compiled, '.rr-tester-abilities')).toEqual([
       ['First 555', 'Damage', 'Gnarlroot', '360', '3', '—', '2', 'First Hit'],
       ['Slam 111', 'Damage', 'Gnarlroot, Alice', '500', '4', '—', '1', 'Slam'],
@@ -450,15 +470,146 @@ describe('RuleTesterPage', () => {
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(calls).toEqual([
+      '/api/rule-tester/reads',
       `/api/rule-tester/report?q=${encodeURIComponent(`${LINK}#fight=3`)}`,
       `/api/rule-tester/live?code=${CODE}&fight=3`,
+      '/api/rule-tester/reads',
     ]);
     expect(compiled.textContent).toContain('Mythic night');
     expect(compiled.textContent).toContain('Not imported');
     expect(compiled.textContent).toContain('Zone · 14 Nov 2026, 23:13 · 1 pull');
     expect(compiled.querySelector('.rr-tester-records')).toBeFalsy();
     expect(compiled.querySelector('.rr-tester-abilities')).toBeTruthy();
-    expect(compiled.textContent).toContain('Read this pull from Warcraft Logs again');
+    // While the read is open, the pull's own button gives way to the two in the card of what was read.
+    expect(button(compiled, 'Read again from Warcraft Logs').disabled).toBe(false);
+    expect(button(compiled, 'Remove this read').disabled).toBe(false);
+    expect(
+      [...compiled.querySelectorAll('button')].some(
+        (candidate) => candidate.textContent?.trim() === 'Read this pull from Warcraft Logs',
+      ),
+    ).toBe(false);
+  });
+
+  it('lists the reads the site keeps, opens one on its pull, and removes one', async () => {
+    const calls: string[] = [];
+    const KEPT = [
+      { report_code: CODE, wcl_fight_id: 3, boss: 'Gnarlroot', difficulty: 'Heroic', events: 311, read_at: '2026-12-30T18:52:03+00:00' },
+      { report_code: 'Z'.repeat(16), wcl_fight_id: 9, boss: null, difficulty: null, events: 12, read_at: '2026-12-29T08:00:00+00:00' },
+    ];
+    const fixture = await mount(
+      site(
+        {
+          // The address the row opens names pull 3: the site's answer says so too.
+          report: { body: { ...REPORT, fight: 3 } },
+          pull: { body: PULL },
+          reads: { body: { reads: KEPT } },
+          remove: { body: { ok: true, removed: true, reads: [KEPT[0]] } },
+        },
+        calls,
+      ),
+    );
+    await settle(fixture);
+    const compiled = fixture.nativeElement as HTMLElement;
+    const shown = () => rows(compiled, '.rr-tester-kept');
+    const removes = () =>
+      [...compiled.querySelectorAll('.rr-tester-kept tbody tr button')].filter(
+        (candidate) => candidate.textContent?.trim() === 'Remove',
+      ) as HTMLButtonElement[];
+    expect(text(compiled)).toContain('Reads kept from Warcraft Logs 2');
+    expect(text(compiled)).toContain('A pull read from Warcraft Logs stays here until it is removed');
+    expect(shown()).toEqual([
+      [CODE, '#3', 'Gnarlroot', 'Heroic', '311', '30 Dec 2026, 19:52', 'Open Remove'],
+      ['Z'.repeat(16), '#9', '—', '—', '12', '29 Dec 2026, 09:00', 'Open Remove'],
+    ]);
+
+    removes()[1].click();
+    await settle(fixture);
+    expect(calls.at(-1)).toBe('/api/rule-tester/live/remove');
+    expect(shown()).toEqual([[CODE, '#3', 'Gnarlroot', 'Heroic', '311', '30 Dec 2026, 19:52', 'Open Remove']]);
+
+    // Open: the report on that pull, from the site's own rows while it is imported.
+    ([...compiled.querySelectorAll('.rr-tester-kept tbody tr button')].find(
+      (candidate) => candidate.textContent?.trim() === 'Open',
+    ) as HTMLButtonElement).click();
+    await settle(fixture);
+    await settle(fixture);
+    expect(calls.slice(-2)).toEqual([
+      `/api/rule-tester/report?q=${encodeURIComponent(`${LINK}#fight=3`)}`,
+      '/api/rule-tester/pull?fight=11',
+    ]);
+    expect((compiled.querySelector('input[name="report"]') as HTMLInputElement).value).toBe(`${LINK}#fight=3`);
+    expect(compiled.querySelector('.rr-tester-kept-open')).toBeTruthy();      // the pull that is open, marked
+  });
+
+  it('says when the open pull was read, reads it again on request, and removing the read closes what it showed', async () => {
+    const calls: string[] = [];
+    const KEPT = { report_code: CODE, wcl_fight_id: 3, boss: 'Gnarlroot', difficulty: 'Heroic', events: 311, read_at: '2026-12-30T18:52:03+00:00' };
+    const anew = { ...LIVE, events: 300, read_at: '2026-12-30T19:40:00+00:00' };
+    const fixture = await mount(
+      site(
+        {
+          report: { body: REPORT },
+          pull: { body: PULL },
+          live: { body: LIVE },
+          ability: { body: ABILITY },
+          reads: { body: { reads: [KEPT] } },
+          readAgain: { body: anew },
+          remove: { body: { ok: true, removed: true, reads: [] } },
+        },
+        calls,
+      ),
+    );
+    open(fixture);
+    await settle(fixture);
+    await settle(fixture);
+    const compiled = fixture.nativeElement as HTMLElement;
+    button(compiled, '3').click();
+    await settle(fixture);
+    button(compiled, 'Read this pull from Warcraft Logs').click();
+    await settle(fixture);
+    expect(text(compiled)).toContain('read from Warcraft Logs on 30 Dec 2026, 19:52');
+
+    button(compiled, 'Slam').click();
+    await settle(fixture);
+    expect(compiled.querySelector('.rr-tester-ability')).toBeTruthy();
+
+    button(compiled, 'Read again from Warcraft Logs').click();
+    await settle(fixture);
+    expect(calls.slice(-2)).toEqual(['/api/rule-tester/live/read', '/api/rule-tester/reads']);
+    expect(text(compiled)).toContain('read from Warcraft Logs on 30 Dec 2026, 20:40');
+    expect(text(compiled)).toContain('300 events on the players');
+    expect(compiled.querySelector('.rr-tester-ability')).toBeFalsy();      // it was cut from the read before
+
+    button(compiled, 'Remove this read').click();
+    await settle(fixture);
+    expect(calls.at(-1)).toBe('/api/rule-tester/live/remove');
+    expect(compiled.querySelector('.rr-tester-abilities')).toBeFalsy();
+    expect(compiled.querySelector('.rr-tester-kept')).toBeFalsy();        // nothing is kept any more
+    expect(compiled.querySelector('.rr-tester-records')).toBeTruthy();    // the site's own records stay
+    expect(button(compiled, 'Read this pull from Warcraft Logs').disabled).toBe(false);
+  });
+
+  it('keeps what it showed when the site refuses to remove a read', async () => {
+    const fixture = await mount(
+      site({
+        report: { body: REPORT },
+        pull: { body: PULL },
+        live: { body: LIVE },
+        remove: { status: 403, body: 'Only an admin can use the rule tester.' },
+      }),
+    );
+    open(fixture);
+    await settle(fixture);
+    await settle(fixture);
+    const compiled = fixture.nativeElement as HTMLElement;
+    button(compiled, '3').click();
+    await settle(fixture);
+    button(compiled, 'Read this pull from Warcraft Logs').click();
+    await settle(fixture);
+    button(compiled, 'Remove this read').click();
+    await settle(fixture);
+    expect(compiled.querySelector('[role="alert"]')?.textContent).toContain('Only an admin can use the rule tester.');
+    expect(compiled.querySelector('.rr-tester-abilities')).toBeTruthy();
   });
 
   it('says what the site answered when it refused', async () => {

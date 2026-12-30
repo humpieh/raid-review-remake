@@ -2,7 +2,8 @@
 
 For admins: a signed-in officer who isn't one gets `403` `{"detail": "Only an admin can use the rule tester."}`
 (`app/main.py`). The page is the app's `/live/#/rule-tester` (`web/src/app/rule-tester/`). The work is
-`app/services/rule_tester.py`; nothing is written to the database. Tested in `tests/test_rule_tester.py`.
+`app/services/rule_tester.py`; nothing is written to the database but the kept reads (`tester_pulls`).
+Tested in `tests/test_rule_tester.py`.
 
 Why the verdicts can be trusted: they come from the engine's own functions (`counted_events`, `pull_rules`,
 `one_hit_per_collision`, `hits_in_pulls` in `app/mechanics.py`), the same ones the Mechanics page counts by.
@@ -88,7 +89,9 @@ An imported pull, judged at the wipe limit of the `rr_deaths` cookie (2 unless p
 ## GET /api/rule-tester/live?code=`<code>`&fight=`<fight>`
 
 The pull read straight from Warcraft Logs with the site's key (costs points: the report and the pull's events,
-in pages). Read once per pull for 15 minutes on the server that read it.
+in pages) the first time it is opened. The read is then kept in the guild's database (`tester_pulls`, one row
+per report code and pull) until an admin removes it from the page (owner, 2026-12-30), so opening the pull
+again, and asking for its abilities' records, ask Warcraft Logs for nothing.
 
 ```json
 {
@@ -102,7 +105,7 @@ in pages). Read once per pull for 15 minutes on the server that read it.
      "cast_kind": "boss", "tracked": {"key": "sever-p1", "label": "Sever (P1)",
                                       "note": "P1 — hit by the frontal Sever"}}
   ],
-  "events": 2412, "deaths": 2,
+  "events": 2412, "deaths": 2, "read_at": "2026-12-30T18:52:03+00:00",
   "rules": ["…the boss's rules, as `/pull`'s `mechanics`…"]
 }
 ```
@@ -112,8 +115,37 @@ in pages). Read once per pull for 15 minutes on the server that read it.
   of them), `ticks` the periodic ones, `amount` the damage. `cast_by` lists at most four sources by their
   events (`cast_by_more`: how many more), each `boss`, `player`, `npc` or `unknown`; `cast_kind` is the one kind
   or `"mixed"`. `tracked` is the rule that counts the ability on this boss and difficulty, or `null`.
-- `events` and `deaths` are counts.
+- `events` and `deaths` are counts. `read_at` is when Warcraft Logs was read for this, UTC with its zone.
 - `400` "That is not a report code."; `404` "Warcraft Logs has no such pull in that report."
+
+## POST /api/rule-tester/live/read
+
+Body `{"code": "<code>", "fight": <fight>}`. Reads the pull from Warcraft Logs now (costs points), in place of
+the kept read, and answers what `GET /live` does. Same refusals.
+
+## POST /api/rule-tester/live/remove
+
+Body `{"code": "<code>", "fight": <fight>}`. Takes the kept read away; nothing else changes.
+
+```json
+{"ok": true, "removed": true, "reads": ["…every read still kept, as `/reads`…"]}
+```
+
+- `removed` is `false` when none was kept.
+- `400` "That is not a report code."
+
+## GET /api/rule-tester/reads
+
+Every read the guild keeps, newest first: what the page lists with *Open* and *Remove*.
+
+```json
+{"reads": [
+  {"report_code": "1W7NrTznVb2CF9Dm", "wcl_fight_id": 3, "boss": "Ula'tek", "difficulty": "Mythic",
+   "events": 2412, "read_at": "2026-12-30T18:52:03+00:00"}
+]}
+```
+
+- `difficulty` is said by name; `null` for one the site doesn't track.
 
 ## GET /api/rule-tester/ability?code=`<code>`&fight=`<fight>`&kind=`damage`|`debuff`&ability_id=`<id>`
 

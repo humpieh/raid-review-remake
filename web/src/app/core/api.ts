@@ -1,7 +1,13 @@
 import { InjectionToken, Injectable, inject, signal } from '@angular/core';
 import type { AppContext } from './context';
 import type { LogKinds, PointsData } from '../ingest/ingest.model';
-import type { TesterAbilityAnswer, TesterLiveAnswer, TesterPullAnswer, TesterReport } from '../rule-tester/rule-tester.model';
+import type {
+  TesterAbilityAnswer,
+  TesterKeptRead,
+  TesterLiveAnswer,
+  TesterPullAnswer,
+  TesterReport,
+} from '../rule-tester/rule-tester.model';
 
 /**
  * How the app reaches the site: the same origin as the page, so the visitor's cookies go along (the session
@@ -374,7 +380,8 @@ export class ApiService {
   }
 
   // The rule tester (admin-only, app/routers/rule_tester.py). A report that isn't imported, and every pull
-  // read straight from Warcraft Logs, costs points there.
+  // read straight from Warcraft Logs, costs points there. A pull's read is kept until it is removed from the
+  // page, so opening the pull again costs nothing.
 
   /** The report at an address, and its pulls (the site's own rows if it is imported). */
   ruleTesterReport(address: string): Promise<TesterReport> {
@@ -394,6 +401,24 @@ export class ApiService {
   /** One ability's records in that pull, with what the site's counting does with each. */
   ruleTesterAbility(code: string, fight: number, kind: 'damage' | 'debuff', abilityId: number): Promise<TesterAbilityAnswer> {
     return this.get<TesterAbilityAnswer>(withQuery('/api/rule-tester/ability', { code, fight, kind, ability_id: abilityId }));
+  }
+
+  /** Read the pull from Warcraft Logs now, in place of the kept read (costs points). */
+  ruleTesterReadAgain(code: string, fight: number): Promise<TesterLiveAnswer> {
+    return this.post<TesterLiveAnswer>('/api/rule-tester/live/read', { code, fight });
+  }
+
+  /** Take a kept read away. → the reads still kept, newest first. */
+  ruleTesterRemoveRead(code: string, fight: number): Promise<{ ok: boolean; removed: boolean; reads: TesterKeptRead[] }> {
+    return this.post<{ ok: boolean; removed: boolean; reads: TesterKeptRead[] }>('/api/rule-tester/live/remove', {
+      code,
+      fight,
+    });
+  }
+
+  /** Every read the site keeps, newest first. */
+  ruleTesterReads(): Promise<{ reads: TesterKeptRead[] }> {
+    return this.get<{ reads: TesterKeptRead[] }>('/api/rule-tester/reads');
   }
 
   /** Send one of the server page's forms (it answers with a redirect, which the browser follows). */

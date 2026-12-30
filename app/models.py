@@ -326,6 +326,24 @@ class ImproveAnalysis(Base):
     __table_args__ = (UniqueConstraint("raider_id", "boss_name", name="uq_improve_analysis"),)
 
 
+class TesterPull(Base):
+    """Rule tester: one pull read straight from Warcraft Logs (app/services/rule_tester.py), everything that
+    hit the players in it with the report's actors and abilities. Kept until an admin removes it from the
+    page (owner, 2026-12-30), so its abilities and records are cut from this without reading again."""
+    __tablename__ = "tester_pulls"
+
+    id = Column(Integer, primary_key=True)
+    report_code = Column(String(32), nullable=False)
+    wcl_fight_id = Column(Integer, nullable=False)
+    boss = Column(String(100), nullable=True)
+    difficulty = Column(Integer, nullable=True)          # as Warcraft Logs numbers it (app/difficulty.py)
+    events = Column(Integer, nullable=False, default=0)
+    data = Column(Text, nullable=False)                  # JSON: rule_tester.read_pull's answer
+    read_at = Column(DateTime, nullable=False)
+
+    __table_args__ = (UniqueConstraint("report_code", "wcl_fight_id", name="uq_tester_pull"),)
+
+
 class EncounterPhase(Base):
     """Phase names per encounter (WCL report.phases), e.g. 2 -> 'Stage Two: ...'."""
     __tablename__ = "encounter_phases"
