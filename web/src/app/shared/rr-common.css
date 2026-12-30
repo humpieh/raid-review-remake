@@ -348,7 +348,11 @@
   background: rgba(124, 134, 255, 0.15);
 }
 
-.text-right {
+/* Inside a table every cell is set left-aligned by a more specific rule below, so these two say it for
+   cells as well (owner, 2026-12-30: the shared alignment classes did nothing in tables). */
+.text-right,
+.rr-table th.text-right,
+.rr-table td.text-right {
   text-align: right;
 }
 
@@ -718,7 +722,9 @@
   opacity: 0.75;
 }
 
-.text-center {
+.text-center,
+.rr-table th.text-center,
+.rr-table td.text-center {
   text-align: center;
 }
 

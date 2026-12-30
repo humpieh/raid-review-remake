@@ -79,10 +79,6 @@
   font-weight: 600;
 }
 
-.text-right {
-  text-align: right;
-}
-
 @media (max-width: 600px) {
   .rr-mech-head {
     flex-wrap: wrap;
