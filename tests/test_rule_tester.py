@@ -467,7 +467,7 @@ def test_the_pages_answers_to_what_went_wrong(db, monkeypatch):
     monkeypatch.setattr(answers, "session_for", lambda gid: sessionmaker(bind=db.get_bind())())
     monkeypatch.setattr(answers.guilds, "current_id", lambda: "main")
     client = TestClient(app)
-    text = lambda answer: answer.json()["detail"]["text"]
+    text = lambda answer: answer.json()["detail"]     # a sentence, as every refusal of the site
 
     bad = client.get("/api/rule-tester/report", params={"q": "not an address"})
     assert (bad.status_code, text(bad)) == (400, "That is not the address of a Warcraft Logs report.")
@@ -516,6 +516,4 @@ def test_the_pages_answers_to_what_went_wrong(db, monkeypatch):
     monkeypatch.setattr(answers, "client_for", lambda token=None: Waiting())
     waiting = client.get("/api/rule-tester/report", params={"q": "Z" * 16})
     assert waiting.status_code == 429
-    assert waiting.json()["detail"]["waiting_for_wcl"].startswith(
-        datetime.fromtimestamp(until, tz=timezone.utc).isoformat(timespec="seconds")[:16])
-    assert re.fullmatch(r"Warcraft Logs allows requests again at \d\d:\d\d\.", text(waiting))
+    assert re.fullmatch(r"Warcraft Logs allows requests again at \d\d:\d\d\.", text(waiting))   # Stockholm's clock
