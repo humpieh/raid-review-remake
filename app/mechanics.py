@@ -18,7 +18,7 @@ import bisect
 import math
 from dataclasses import dataclass, field, replace
 
-from app.death_limit import DEFAULT_DEATH_LIMIT, trigger_counts
+from app.death_limit import DEFAULT_DEATH_LIMIT, counted_deaths, trigger_counts
 
 
 @dataclass(frozen=True)
@@ -297,12 +297,14 @@ SOAK_BEFORE_MS = 2_500
 SOAK_AFTER_MS = 500
 
 
-def pull_rules_filter(db, fight_ids, counts):
+def pull_rules(db, fight_ids, counts):
     """keep(fight_id, mechanic, ability_id, raider_id, time_ms) -> bool, for the per-pull rules:
     `soak` events (around the boss's soak cast) don't count unless they're a collision; for `first_players` only the first
     n players per pull hit by that ability count (anyone's events before the 2nd death, soaks
     left out, decide who was first), each for their first hit alone.
-    `counts` is mechanic_cutoff's (fight_id, raider_id, time_ms) -> bool."""
+    `counts` is mechanic_cutoff's (fight_id, raider_id, time_ms) -> bool.
+    Also answers why(same arguments) -> None | "soak" | "first": which of the two left an event out (the rule
+    tester says it, app/services/rule_tester.py)."""
     import json
     from app.models import Fight, MechanicEvent
     soak_ids = {(m.key, aid) for ms in BOSS_MECHANICS.values() for m in ms if m.soak for aid in m.soak[1]}
@@ -348,7 +350,20 @@ def pull_rules_filter(db, fight_ids, counts):
         if (key, aid) not in limits:
             return True
         return t <= allowed.get((fight_id, key, aid, raider_id), float("-inf"))
-    return keep
+
+    def why(fight_id, key, aid, raider_id, t):
+        """Why keep() leaves the event out, when it does."""
+        if in_soak(fight_id, key, aid, t, raider_id):
+            return "soak"
+        if (key, aid) in limits and not keep(fight_id, key, aid, raider_id, t):
+            return "first"
+        return None
+    return keep, why
+
+
+def pull_rules_filter(db, fight_ids, counts):
+    """`keep` alone, as counted_events uses it (see pull_rules)."""
+    return pull_rules(db, fight_ids, counts)[0]
 
 
 @dataclass(frozen=True)
@@ -1002,6 +1017,106 @@ def counted_events(db, fight_ids, raider_id=None, limit=DEFAULT_DEATH_LIMIT) -> 
             out.extend(mine or [CountedEvent(fid, rid, trigger.mechanic, aid, at, None, reason, True)])
     out.sort(key=lambda e: (e.fight_id, e.time_ms))
     return out
+
+
+def hits_in_pulls(db, fight_ids, boss_name: str, limit: int = DEFAULT_DEATH_LIMIT, mechanics=None) -> dict:
+    """How the Mechanics page counts hits in a boss's pulls (app/routers/mechanics.py: _mechanic_rows; the
+    rule tester shows it for one pull, app/services/rule_tester.py). Events after a pull's limit-th death are
+    ignored, the pull is lost by then. `mechanics` are the boss's definitions (BOSS_MECHANICS of this module
+    unless a caller hands over its own, as the page does). Returns:
+      pull_role      {(raider id, fight id): the role played in that pull}
+      pulls          {raider id: pulls played}
+      hits           {(raider id, mechanic key): hits}
+      avoidable      {raider id: damage of the counted hits}
+      damage_by      {(raider id, mechanic key): the same, per mechanic}
+      blamed         {(raider id, mechanic key, fight id)}: a hit that stands for a wipe blame (its role isn't judged)
+      twice, twice_damage  {raider id: hits (their damage) counted in two columns (a mechanic's `same_as`)}
+      event_raiders  {raider id}: the players with a counted record."""
+    from app.models import Death, Fight, FightPlayer, Raider
+    fight_ids = list(fight_ids)
+    # Who played which role in each pull (players swap roles between nights).
+    pull_role: dict[tuple, Optional[str]] = {}
+    pulls: dict[int, int] = {}
+    for raider_id, fight_id, role in (db.query(FightPlayer.raider_id, FightPlayer.fight_id, FightPlayer.role)
+                                      .filter(FightPlayer.fight_id.in_(fight_ids)).all()):
+        pull_role[(raider_id, fight_id)] = role
+        pulls[raider_id] = pulls.get(raider_id, 0) + 1
+
+    times: dict[tuple, list[int]] = {}   # (raider, mechanic, fight) -> event times
+    damage: dict[tuple, int] = {}         # (raider, mechanic, fight) -> damage taken
+    events: dict[tuple, list] = {}        # (raider, mechanic, fight) -> (time, amount)
+    by_ability: dict[tuple, list] = {}    # (raider, mechanic, ability, fight) -> (time, amount)
+    blamed: set[tuple] = set()            # (raider, mechanic, fight) standing for a wipe blame: role not judged
+    # limit-th death or a wipe trigger, whichever came first; per-pull rules; wipe blames (counted_events).
+    for e in counted_events(db, fight_ids, limit=limit):
+        k = (e.raider_id, e.mechanic, e.fight_id)
+        times.setdefault(k, []).append(e.time_ms)
+        damage[k] = damage.get(k, 0) + (e.amount or 0)
+        events.setdefault(k, []).append((e.time_ms, e.amount or 0))
+        by_ability.setdefault((e.raider_id, e.mechanic, e.ability_id, e.fight_id), []).append((e.time_ms, e.amount or 0))
+        if e.blamed:
+            blamed.add(k)
+
+    mechanics = BOSS_MECHANICS.get(boss_name, []) if mechanics is None else mechanics
+    by_key = {m.key: m for m in mechanics}
+    main_role = {r_id: role for r_id, role in (db.query(Raider.id, Raider.role)
+                                                .filter(Raider.id.in_(list(set(pulls) | {rid for rid, _, _ in times})),
+                                                        Raider.is_active == True))}
+
+    def role_in(raider_id: int, fight_id: int):
+        return pull_role.get((raider_id, fight_id)) or main_role.get(raider_id)
+
+    def judged(raider_id: int, m, fight_id: int) -> bool:
+        return (raider_id, m.key, fight_id) in blamed or role_in(raider_id, fight_id) not in m.exclude_roles
+
+    # A mechanic only counts in pulls where the player's role there isn't excluded
+    # (e.g. Sever for whoever tanked that pull) — except a wipe blame.
+    hits: dict[tuple, int] = {}
+    avoidable: dict[int, int] = {}   # raider -> damage taken from counted mechanic hits
+    damage_by: dict[tuple, int] = {}  # (raider, mechanic) -> the same, per mechanic
+    for (raider_id, mechanic, fight_id), ts in times.items():
+        m = by_key.get(mechanic)
+        if m and m.sources[0][0] != "death" and judged(raider_id, m, fight_id):
+            hits[(raider_id, mechanic)] = hits.get((raider_id, mechanic), 0) + count_hits(ts, m.application_gap_ms)
+            avoidable[raider_id] = avoidable.get(raider_id, 0) + damage[(raider_id, mechanic, fight_id)]
+            damage_by[(raider_id, mechanic)] = damage_by.get((raider_id, mechanic), 0) + damage[(raider_id, mechanic, fight_id)]
+
+    # `same_as`: a hit also counted in another column (a Caustic Waves hit that hatched an egg) shows in
+    # both, but the total and the damage total count it once (the other column's events are the same
+    # WCL damage events, so their damage is the copy left out).
+    twice: dict[int, int] = {}          # raider -> hits counted in two columns
+    twice_damage: dict[int, int] = {}   # raider -> damage of those hits' copies in the other column
+    for (raider_id, mechanic, fight_id), evs in events.items():
+        m = by_key.get(mechanic)
+        other = m and m.same_as and by_key.get(m.same_as[0])
+        if not other or not judged(raider_id, m, fight_id) or not judged(raider_id, other, fight_id):
+            continue
+        others = by_ability.get((raider_id, other.key, m.same_as[1], fight_id), [])
+        copied: set = set()     # the other column's events already left out through an earlier hit
+        for hit in hit_clusters(evs):
+            matching = [(s, a) for s, a in others if same_mistake([t for t, _ in hit], [s])]
+            if matching:
+                twice[raider_id] = twice.get(raider_id, 0) + 1
+                # Each of the other column's events is one copy: it is left out once, however many of these
+                # hits are the same mistake as it.
+                fresh = [pair for pair in matching if pair not in copied]
+                copied.update(fresh)
+                twice_damage[raider_id] = twice_damage.get(raider_id, 0) + sum(a for _, a in fresh)
+
+    # "death" mechanics: one per death whose killing blow was the ability.
+    death_mechs = [(m, death_ability_ids(m)) for m in mechanics if death_ability_ids(m)]
+    if death_mechs:
+        all_ids = {aid for _, ids in death_mechs for aid in ids}
+        for raider_id, fight_id, aid in (
+            db.query(Death.raider_id, Death.fight_id, Death.ability_id).join(Fight)
+            .filter(Death.fight_id.in_(fight_ids), counted_deaths(limit), Death.ability_id.in_(all_ids)).all()
+        ):
+            for m, ids in death_mechs:
+                if aid in ids and role_in(raider_id, fight_id) not in m.exclude_roles:
+                    hits[(raider_id, m.key)] = hits.get((raider_id, m.key), 0) + 1
+
+    return {"pull_role": pull_role, "pulls": pulls, "hits": hits, "avoidable": avoidable, "damage_by": damage_by,
+            "blamed": blamed, "twice": twice, "twice_damage": twice_damage, "event_raiders": {rid for rid, _, _ in times}}
 
 
 def avoidable_mechanics(boss_name: str) -> list:
