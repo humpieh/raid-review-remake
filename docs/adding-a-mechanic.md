@@ -1,5 +1,12 @@
 # Adding a boss mechanic (the workflow that worked)
 
+In the site, admins have the **rule tester** (`/live/#/rule-tester`; `docs/api/rule-tester.md`), which does
+what steps 1 and 3 need, and shows what the rules of a boss say: paste the address of a report on Warcraft
+Logs, pick a pull, *Read this pull from Warcraft Logs* (it costs points) for every ability that hit the
+players with its id, what cast it and the rule that tracks it; pick an ability for its records one by one
+with what the counting does with each. An imported pull shows every record the site holds of it with the
+rule's verdict and why, so a rule can be checked against what it counts. The scripts below still work.
+
 1. `boss_abilities.py "<boss>"` → candidate IDs (damage and debuff lists).
 2. Check guides (Wowhead / Warcraft Wiki / Method / Icy Veins) for what the mechanic does.
 3. `ability_patterns.py` to confirm behaviour: players per instant (2 at once = collision),

@@ -17,8 +17,9 @@ helpers.
   `{"detail": "No guild is tracked yet."}`. Hosted, once officers exist: no valid sign-in answers `401`
   (pages redirect to `/auth/login`), and a temporary password answers `403` until `/auth/password` is used.
   Before officers exist the access-key gate answers `403` with a plain sentence. A signed-in officer who
-  is not an admin gets `403` for the combat-log watcher's `POST /wcl/live/pull-ended` (the app itself,
-  `/live/`, is for every officer; only its watcher route is admin-only).
+  is not an admin gets `403` for the combat-log watcher's `POST /wcl/live/pull-ended` and for the rule tester's
+  `/api/rule-tester/…` (the app itself, `/live/`, is for every officer; only its watcher and rule-tester routes
+  are admin-only).
 - **Filters.** `tier_id` (default: the current tier), `night` (`YYYY-MM-DD`, default all) and `boss` (exact
   boss name, default all) are query parameters on every page-data endpoint that takes filters. A tier that
   doesn't exist gives the "no tier" answer (`tier: null`, empty rows and filters), not an error.
@@ -62,7 +63,9 @@ What every page's sidebar and filter bar are built from. Tested in `tests/test_a
 - `tiers` lists every tier, oldest first, each with its Warcraft Logs zone id (`wcl_zone_id`); the pages' own
   filter bars carry `all_tiers` as `{id, name, is_current}` only.
 - `officer` is the signed-in hosted officer, or `null` on the desktop app. Only an admin
-  (`is_admin: true`) may open the combat-log watcher (`/live/#/watcher`) or post to `/wcl/live/pull-ended`.
+  (`is_admin: true`) may open the combat-log watcher (`/live/#/watcher`) or the rule tester
+  (`/live/#/rule-tester`, `docs/api/rule-tester.md`), post to `/wcl/live/pull-ended` or read
+  `/api/rule-tester/…`.
 - Page-data endpoints use their own filter-bar shapes: `dashboard` carries full tier rows
   (`id`, `name`, `wcl_zone_id`, `is_current`, `start_date`, `end_date` ISO or `null`), while `bosses`,
   `mechanics`, `raiders` and `tools` carry `all_tiers` as `{id, name, is_current}`; all include

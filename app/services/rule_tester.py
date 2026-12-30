@@ -73,7 +73,7 @@ def _iso_ms(ms: Optional[int]) -> Optional[str]:
     return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).isoformat() if ms else None
 
 
-def _rules_for(boss: str) -> list:
+def rules_of(boss: str) -> list:
     """The boss's rules, as the Mechanics page lists its columns (hits_in_pulls counts by the same list)."""
     return M.BOSS_MECHANICS.get(boss, [])
 
@@ -86,6 +86,9 @@ def stored_report(db, report: Report) -> dict:
     held = dict(db.query(MechanicEvent.fight_id, func.count(MechanicEvent.id))
                 .join(Fight, Fight.id == MechanicEvent.fight_id)
                 .filter(Fight.report_id == report.id).group_by(MechanicEvent.fight_id).all())
+    sized = dict(db.query(FightPlayer.fight_id, func.count(FightPlayer.id))
+                 .join(Fight, Fight.id == FightPlayer.fight_id)
+                 .filter(Fight.report_id == report.id).group_by(FightPlayer.fight_id).all())
     for fight in (db.query(Fight).filter(Fight.report_id == report.id)
                   .order_by(Fight.start_time_ms, Fight.wcl_fight_id).all()):
         pulls.append({
@@ -93,8 +96,9 @@ def stored_report(db, report: Report) -> dict:
             "difficulty": difficulty_name(fight.difficulty), "difficulty_id": fight.difficulty,
             "kill": bool(fight.is_kill), "fight_pct": fight.fight_pct, "phase": fight.last_phase,
             "duration_ms": fight.duration_ms or ((fight.end_time_ms or 0) - (fight.start_time_ms or 0)),
-            "start_ms": fight.start_time_ms, "imported": True, "records": held.get(fight.id, 0),
-            "rules": len(_rules_for(fight.boss_name)),
+            "start_ms": fight.start_time_ms, "imported": True, "size": sized.get(fight.id, 0),
+            "records": held.get(fight.id, 0),
+            "rules": len(rules_of(fight.boss_name)),
         })
     return {"source": "imported", "code": report.wcl_code, "title": report.title,
             "when": report.report_date.isoformat() if report.report_date else None, "pulls": pulls}
@@ -139,8 +143,8 @@ def _lost(db, fight: Fight, limit: int) -> Optional[dict]:
     start = fight.start_time_ms or 0
     if M.trigger_losses(db, [fight.id], limit).get(fight.id) == at:
         trigger = next((t for t in M.WIPE_TRIGGERS.get(fight.boss_name, []) if t.key == fight.lost_to), None)
-        return {"time_ms": at - start, "kind": "trigger",
-                "text": f"lost to {trigger.label}" if trigger else "lost to a wipe trigger",
+        # The trigger's own label ("Viper spawned"), as the site words it elsewhere.
+        return {"time_ms": at - start, "kind": "trigger", "text": trigger.label if trigger else "a wipe trigger",
                 "cause": M.cause_text(trigger, fight.lost_cause)}
     return {"time_ms": at - start, "kind": "death", "text": f"its {ordinal(limit)} death"}
 
@@ -295,7 +299,7 @@ def _records(db, fight: Fight, players: dict, lost: Optional[dict], limit: int) 
                         "label": m.label if m else e.mechanic, "ability_id": e.ability_id, "amount": e.amount,
                         "detail": e.detail, "verdict": COUNTED,
                         "reason": "Stands for the wipe blame: no record of their own by the loss",
-                        "note": e.detail, "hit_at_ms": None, "blamed": True})
+                        "note": None, "hit_at_ms": None, "blamed": True})
 
     records.sort(key=lambda rec: (rec["time_ms"], rec["mechanic"]))
     hits: dict[tuple, dict] = {}   # (raider, mechanic) -> the hit the chain is part of
@@ -323,7 +327,7 @@ def stored_pull(db, fight_id: int, limit: int = DEFAULT_DEATH_LIMIT) -> Optional
     if fight is None:
         return None
     report = db.get(Report, fight.report_id)
-    rules = _rules_for(fight.boss_name)
+    rules = rules_of(fight.boss_name)
     players = _players(db, fight)
     lost = _lost(db, fight, limit)
     counted = M.hits_in_pulls(db, [fight.id], fight.boss_name, limit, rules)
@@ -349,7 +353,8 @@ def _live_pull_summary(fight: dict) -> dict:
             "boss": fight.get("name"), "difficulty": difficulty_name(fight.get("difficulty")),
             "difficulty_id": fight.get("difficulty"), "kill": bool(fight.get("kill")),
             "fight_pct": fight.get("fightPercentage"), "phase": fight.get("lastPhase"), "start_ms": start,
-            "duration_ms": end - start, "size": len(fight.get("friendlyPlayers") or []), "imported": False}
+            "duration_ms": end - start, "size": len(fight.get("friendlyPlayers") or []), "imported": False,
+            "records": None, "rules": len(M.BOSS_MECHANICS.get(fight.get("name") or "", []))}
 
 
 def live_report(client, code: str) -> Optional[dict]:

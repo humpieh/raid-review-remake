@@ -106,7 +106,8 @@ def live(code: str, fight: int):
     """A pull's abilities, read straight from Warcraft Logs: everything that hit the players in it."""
     data = _live(code, fight)
     return {"pull": data["pull"], "abilities": rule_tester.live_abilities(data),
-            "events": len(data["events"]), "deaths": len(data["deaths"])}
+            "events": len(data["events"]), "deaths": len(data["deaths"]),
+            "rules": [rule_tester.mechanic_data(m) for m in rule_tester.rules_of(data["pull"]["boss"])]}
 
 
 @router.get("/ability")

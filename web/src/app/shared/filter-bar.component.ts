@@ -25,40 +25,43 @@ function pickedDeathLimit(): number {
 
 /**
  * The tier / raid night / boss / wipe-at filters the analysis pages share (the server pages' filter_bar,
- * app/templates/_ui.html). It sits at the right of the page header, as there.
+ * app/templates/_ui.html). It sits at the right of the page header, as there. A page that judges one pull
+ * (`wipeOnly`, the rule tester) shows the wipe limit alone.
  */
 @Component({
   selector: 'app-filter-bar',
   template: `
     <div class="rr-filters">
-      <label class="rr-filter">
-        <span class="rr-filter-label">Tier</span>
-        <select class="rr-select" (change)="tierChange.emit(value($event))">
-          @for (tier of tiers(); track tier.id) {
-            <option [value]="tier.id" [selected]="tier.id === selectedTierId()">{{ tierLabel(tier) }}</option>
-          }
-        </select>
-      </label>
+      @if (!wipeOnly()) {
+        <label class="rr-filter">
+          <span class="rr-filter-label">Tier</span>
+          <select class="rr-select" (change)="tierChange.emit(value($event))">
+            @for (tier of tiers(); track tier.id) {
+              <option [value]="tier.id" [selected]="tier.id === selectedTierId()">{{ tierLabel(tier) }}</option>
+            }
+          </select>
+        </label>
 
-      <label class="rr-filter">
-        <span class="rr-filter-label">Raid night</span>
-        <select class="rr-select" [value]="selectedNight()" (change)="nightChange.emit(value($event))">
-          <option value="">All raid nights</option>
-          @for (night of nights(); track night) {
-            <option [value]="night" [selected]="night === selectedNight()">{{ night }}</option>
-          }
-        </select>
-      </label>
+        <label class="rr-filter">
+          <span class="rr-filter-label">Raid night</span>
+          <select class="rr-select" [value]="selectedNight()" (change)="nightChange.emit(value($event))">
+            <option value="">All raid nights</option>
+            @for (night of nights(); track night) {
+              <option [value]="night" [selected]="night === selectedNight()">{{ night }}</option>
+            }
+          </select>
+        </label>
 
-      <label class="rr-filter">
-        <span class="rr-filter-label">Boss</span>
-        <select class="rr-select" [value]="selectedBoss()" (change)="bossChange.emit(value($event))">
-          <option value="">All bosses</option>
-          @for (boss of bosses(); track boss) {
-            <option [value]="boss" [selected]="boss === selectedBoss()">{{ boss }}</option>
-          }
-        </select>
-      </label>
+        <label class="rr-filter">
+          <span class="rr-filter-label">Boss</span>
+          <select class="rr-select" [value]="selectedBoss()" (change)="bossChange.emit(value($event))">
+            <option value="">All bosses</option>
+            @for (boss of bosses(); track boss) {
+              <option [value]="boss" [selected]="boss === selectedBoss()">{{ boss }}</option>
+            }
+          </select>
+        </label>
+      }
 
       <label
         class="rr-filter rr-filter-narrow"
@@ -121,6 +124,9 @@ export class FilterBarComponent {
   readonly minPulls = input<number | null>(null);
   readonly minPullsChange = output<number>();
   readonly clear = output<void>();
+
+  /** Only the wipe limit: the page judges one pull at it, and has no tier, night or boss to pick. */
+  readonly wipeOnly = input(false);
 
   protected readonly DEATH_LIMITS = DEATH_LIMITS;
   protected readonly DEFAULT_DEATH_LIMIT = DEFAULT_DEATH_LIMIT;

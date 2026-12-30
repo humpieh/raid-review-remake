@@ -322,6 +322,9 @@ let shownDifficulty: number | null = null;
 /** Logs on the import queue for the test that shows it in the sidebar (null: the queue is empty). */
 let queuedLogs: { code: string; title: string; status: string }[] | null = null;
 
+/** The signed-in officer the tests that need an admin get (null: the plain context's officer, not an admin). */
+let shownOfficer: { username: string; is_admin: boolean } | null = null;
+
 describe('App', () => {
   beforeEach(async () => {
     signedOut = false;
@@ -329,6 +332,7 @@ describe('App', () => {
     shownGuild = null;
     shownDifficulty = null;
     queuedLogs = null;
+    shownOfficer = null;
     document.cookie = 'rr_deaths=; path=/; Max-Age=0';
     await TestBed.configureTestingModule({
       imports: [App],
@@ -351,6 +355,7 @@ describe('App', () => {
                   },
                 }
               : CONTEXT;
+            const shown = shownOfficer ? { ...context, officer: shownOfficer } : context;
             const body = url.includes('/guilds/select')
               ? { ok: true }
               : url.includes('/raiders/1/improve')
@@ -381,7 +386,7 @@ describe('App', () => {
                             ? RAIDER
                             : url.includes('/api/dashboard')
                               ? DASHBOARD
-                              : context;
+                              : shown;
             return new Response(JSON.stringify(body), {
               status: 200,
               headers: { 'Content-Type': 'application/json' },
@@ -416,6 +421,7 @@ describe('App', () => {
     expect(compiled.textContent).toContain('Raid nights');
     expect(compiled.textContent).toContain('Anna');
     expect(compiled.querySelector('a[href*="watcher"]')).toBeFalsy(); // not an admin
+    expect(compiled.querySelector('a[href*="rule-tester"]')).toBeFalsy(); // the rule tester is for admins too
   });
 
   it('sends a non-admin who opens the watcher address to the dashboard', async () => {
@@ -426,6 +432,28 @@ describe('App', () => {
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     expect(router.url).toBe('/dashboard');
+  });
+
+  it('sends a non-admin who opens the rule tester address to the dashboard', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/rule-tester');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    expect(router.url).toBe('/dashboard');
+  });
+
+  it('shows an admin the Watcher and the Rule tester links', async () => {
+    shownOfficer = { username: 'anna', is_admin: true };
+    await TestBed.inject(Router).navigateByUrl('/dashboard');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('a[href*="watcher"]')).toBeTruthy();
+    expect(compiled.querySelector('a[href*="rule-tester"]')).toBeTruthy();
   });
 
   it('keeps the wipe limit picked in the filter bar in the cookie the server reads', async () => {

@@ -1,0 +1,122 @@
+:host {
+  display: block;
+}
+
+.rr-card {
+  margin-bottom: 1rem;
+}
+
+/* The address field and its button, as the Officers page's add form. */
+.rr-tester-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.rr-tester-open .rr-input {
+  flex: 1 1 18rem;
+}
+
+/* The picked pull's controls: the wipe limit, the Warcraft Logs reads, the link to the report. */
+.rr-tester-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+a.rr-btn {
+  text-decoration: none;
+}
+
+/* The pull and the ability picked in their lists: a bar of the link colour at the row's edge, and its link
+   stronger. (A lighter row was tried and took the link colour under AA contrast on the ink, in the light
+   theme: 4.39:1.) */
+.rr-row-picked > td:first-child {
+  box-shadow: inset 3px 0 0 var(--rr-link);
+}
+
+.rr-row-picked .rr-link-button {
+  font-weight: 600;
+}
+
+/* Numbers stand in a line, right. */
+.rr-col-n {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The shared table rule left-aligns every cell and outranks the common helper (rr-common.css), as the
+   Mechanics page found too: the class is declared here for this page's tables. */
+.text-right {
+  text-align: right;
+}
+
+.rr-tester-filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 0.5rem;
+}
+
+.rr-tester-lost,
+.rr-tester-hits {
+  margin: 0 0 1rem;
+}
+
+.rr-tester-hits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.rr-tester-why {
+  min-width: 14rem;
+  color: var(--rr-ink-soft);
+}
+
+.rr-tester-detail {
+  min-width: 10rem;
+}
+
+.rr-tester-note {
+  display: block;
+}
+
+/* An ability's id, and a rule's key: what a definition is written with. */
+.rr-tester-code,
+.rr-tester-key {
+  font-variant-numeric: tabular-nums;
+  background: var(--rr-code-bg);
+  border-radius: 4px;
+  padding: 0 0.3em;
+}
+
+.rr-tester-key {
+  font-weight: 400;
+}
+
+.rr-tester-notes {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+/* A card's own heading, as the Officers page's field label. */
+.rr-subtitle {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--rr-ink-strong);
+}
+
+@media (max-width: 600px) {
+  .rr-table {
+    min-width: 44rem;
+  }
+
+  .rr-tester-open .rr-input {
+    flex-basis: 100%;
+  }
+}

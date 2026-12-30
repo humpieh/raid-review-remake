@@ -1,0 +1,540 @@
+<section class="rr-tester">
+  <header class="rr-page-header">
+    <div>
+      <h1 class="rr-page-title">Rule tester</h1>
+      <p class="rr-page-subtitle">One pull, and why the site counts what it counts in it</p>
+    </div>
+  </header>
+
+  @if (error(); as err) {
+    <div class="rr-alert rr-alert--bad" role="alert">{{ err.message }}</div>
+  }
+
+  <div class="rr-card">
+    <div class="rr-tester-open">
+      <input
+        class="rr-input"
+        type="text"
+        name="report"
+        autocomplete="off"
+        placeholder="The address of a report on Warcraft Logs"
+        aria-label="The address of a report on Warcraft Logs"
+        [value]="link()"
+        (input)="link.set(inputValue($event))"
+        (keyup.enter)="open()"
+      />
+      <button type="button" class="rr-btn" [disabled]="opening() || !link().trim()" (click)="open()">
+        {{ opening() ? 'Opening…' : 'Open' }}
+      </button>
+    </div>
+    <p class="rr-hint">
+      An imported report shows the records the site holds of it. Any other report is read from Warcraft Logs with
+      the site's key, which costs points. Reading a pull from Warcraft Logs costs some more.
+    </p>
+  </div>
+
+  @if (report(); as rep) {
+    <div class="rr-card">
+      <div class="rr-card-head">
+        <h2>{{ rep.title || rep.code }}</h2>
+        <span
+          class="rr-badge"
+          [class.rr-badge--success]="rep.source === 'imported'"
+          [class.rr-badge--muted]="rep.source !== 'imported'"
+        >
+          {{ rep.source === 'imported' ? 'Imported' : 'Not imported' }}
+        </span>
+      </div>
+      <p class="rr-hint">
+        {{ rep.zone ? rep.zone + ' · ' : '' }}{{ whenText(rep.when) }} · {{ rep.pulls.length }}
+        {{ rep.pulls.length === 1 ? 'pull' : 'pulls' }}
+      </p>
+      @if (!rep.pulls.length) {
+        <div class="rr-empty">No Heroic or Mythic boss pulls in that report.</div>
+      } @else {
+        <div class="rr-table-wrap">
+          <table class="rr-table rr-table--hover rr-tester-pulls">
+            <thead>
+              <tr>
+                <th>Fight</th>
+                <th>Boss</th>
+                <th>Difficulty</th>
+                <th>Result</th>
+                <th class="text-right">Length</th>
+                <th class="text-right">Players</th>
+                <th class="text-right">Rules</th>
+                <th class="text-right">Records</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (pull of rep.pulls; track pull.wcl_fight_id) {
+                <tr [class.rr-row-picked]="pull.wcl_fight_id === picked()">
+                  <td>
+                    <button
+                      type="button"
+                      class="rr-link-button"
+                      [attr.aria-label]="'Fight ' + pull.wcl_fight_id + ' on ' + pull.boss"
+                      [disabled]="busy() !== null"
+                      (click)="choose(pull)"
+                    >
+                      {{ pull.wcl_fight_id }}
+                    </button>
+                  </td>
+                  <td>{{ pull.boss }}</td>
+                  <td>{{ pull.difficulty }}</td>
+                  <td>
+                    @if (pull.kill) {
+                      <span class="rr-badge rr-badge--success">Kill</span>
+                    } @else {
+                      <span class="rr-badge rr-badge--muted">Wipe</span>
+                    }
+                  </td>
+                  <td class="text-right rr-col-n">{{ clock(pull.duration_ms) }}</td>
+                  <td class="text-right rr-col-n">{{ pull.size ?? '—' }}</td>
+                  <td class="text-right rr-col-n">{{ pull.rules ?? '—' }}</td>
+                  <td class="text-right rr-col-n">{{ pull.imported ? pull.records : '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+
+    @if (pickedPull(); as pickedPull) {
+      <div class="rr-card">
+        <div class="rr-card-head">
+          <h2>
+            {{ pickedPull.boss }}
+            <span class="rr-muted rr-small">
+              {{ pickedPull.difficulty }} · {{ pickedPull.kill ? 'kill' : 'wipe' }} · {{ clock(pickedPull.duration_ms) }}
+            </span>
+          </h2>
+          <div class="rr-tester-head-actions">
+            <app-filter-bar [wipeOnly]="true" (deathLimitChange)="limitPicked()" />
+            <button type="button" class="rr-btn rr-btn--ghost" [disabled]="busy() !== null" (click)="readLive()">
+              {{
+                busy() === 'live'
+                  ? 'Reading Warcraft Logs…'
+                  : live()
+                    ? 'Read this pull from Warcraft Logs again'
+                    : 'Read this pull from Warcraft Logs'
+              }}
+            </button>
+            @if (warcraftLogsLink(); as href) {
+              <a class="rr-btn rr-btn--ghost" target="_blank" rel="noopener" [href]="href">Open on Warcraft Logs</a>
+            }
+          </div>
+        </div>
+
+        @if (pull(); as p) {
+          <p class="rr-tester-lost">
+            @if (p.lost; as lost) {
+              Nothing after {{ clock(lost.time_ms) }} counts. The pull was lost there: {{ lost.text }}@if (lost.cause) { ({{ lost.cause }})}.
+            } @else {
+              The pull never reached its {{ ordinal(p.limit) }} death: nothing in it is cut off.
+            }
+            @if (busy() === 'pull') {
+              Reading the site's rows…
+            }
+          </p>
+
+          <div class="rr-card">
+            <h2 class="rr-subtitle">Hits the Mechanics page counts in this pull</h2>
+            <p class="rr-hint">
+              Blank where the player's role in this pull isn't counted for the rule. A hit that is in two columns
+              counts once in the total.
+            </p>
+            <div class="rr-table-wrap">
+              <table class="rr-table">
+                <thead>
+                  <tr>
+                    <th>Player</th>
+                    <th>Role</th>
+                    @for (rule of p.mechanics; track rule.key) {
+                      <th class="text-right" [title]="rule.note">
+                        {{ rule.label }}
+                        @if (rule.difficulties.length) {
+                          <span class="rr-muted rr-small">({{ rule.difficulties.join(', ') }})</span>
+                        }
+                      </th>
+                    }
+                    <th class="text-right">Total</th>
+                    <th class="text-right">Damage</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of p.totals; track row.raider_id) {
+                    <tr>
+                      <td><strong>{{ row.raider }}</strong></td>
+                      <td class="rr-muted">{{ row.role || '—' }}</td>
+                      @for (rule of p.mechanics; track rule.key) {
+                        <td class="text-right rr-col-n">
+                          @if (row.hits[rule.key] != null) {
+                            {{ row.hits[rule.key] }}
+                          } @else {
+                            <span class="rr-muted">—</span>
+                          }
+                        </td>
+                      }
+                      <td
+                        class="text-right rr-col-n"
+                        [title]="row.twice ? row.twice + ' of these hits are in two columns; the total counts them once' : null"
+                      >
+                        <strong>{{ row.total }}</strong>
+                      </td>
+                      <td class="text-right rr-col-n">{{ amountText(row.damage) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+
+        @if (rules().length) {
+          <div class="rr-card">
+            <h2 class="rr-subtitle">The rules of {{ pickedPull.boss }} on the site</h2>
+            <p class="rr-hint">What each rule counts, in the words of its definition (docs/adding-a-mechanic.md).</p>
+            <div class="rr-table-wrap">
+              <table class="rr-table rr-tester-rules">
+                <thead>
+                  <tr>
+                    <th>Rule</th>
+                    <th>Counts</th>
+                    <th>And</th>
+                    <th>Where</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (rule of rules(); track rule.key) {
+                    <tr>
+                      <td>
+                        <strong>{{ rule.label }}</strong>{{ ' '
+                        }}<span class="rr-muted rr-small rr-tester-key">{{ rule.key }}</span>
+                      </td>
+                      <td class="rr-tester-code">{{ sourcesText(rule) }}</td>
+                      <td>
+                        @if (ruleNotes(rule).length) {
+                          <ul class="rr-tester-notes">
+                            @for (note of ruleNotes(rule); track note) {
+                              <li>{{ note }}</li>
+                            }
+                          </ul>
+                        } @else {
+                          <span class="rr-muted">—</span>
+                        }
+                      </td>
+                      <td>{{ rule.note || '—' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        } @else {
+          <div class="rr-card">
+            <div class="rr-empty">
+              The site has no rules for {{ pickedPull.boss }} yet. Read the pull from Warcraft Logs to see what hit
+              the players.
+            </div>
+          </div>
+        }
+
+        @if (pull(); as p) {
+          <div class="rr-card">
+            <h2 class="rr-subtitle">Deaths</h2>
+            @if (!p.deaths.length) {
+              <div class="rr-empty">Nobody died in this pull.</div>
+            } @else {
+              <div class="rr-table-wrap">
+                <table class="rr-table rr-tester-deaths">
+                  <thead>
+                    <tr>
+                      <th class="text-right">Time</th>
+                      <th>Player</th>
+                      <th>Killed by</th>
+                      <th>Toward the wipe limit</th>
+                      <th>A rule's hit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (death of p.deaths; track death.id) {
+                      <tr>
+                        <td class="text-right rr-col-n">{{ clock(death.time_ms) }}</td>
+                        <td>{{ death.raider }}</td>
+                        <td>
+                          {{ death.ability || '—' }}
+                          @if (death.ability_id != null) {
+                            <span class="rr-muted rr-small">{{ death.ability_id }}</span>
+                          }
+                        </td>
+                        <td>
+                          @if (death.wipe_wipe) {
+                            <span class="rr-muted">No, a raid-wipe mechanic</span>
+                          } @else if (death.counts) {
+                            Yes
+                          } @else {
+                            No
+                          }
+                        </td>
+                        <td>
+                          @if (death.counted_as) {
+                            <span class="rr-badge rr-badge--success">{{ death.mechanic }}</span>
+                          } @else {
+                            <span class="rr-muted">—</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+
+          <div class="rr-card">
+            <h2 class="rr-subtitle">Records</h2>
+            <p class="rr-hint">
+              Every record the site holds of the pull's rules. Counted: a hit on the Mechanics page. Same hit: part
+              of the hit before it. Left out: not counted, and why.
+            </p>
+            <div class="rr-tester-filters">
+              <label class="rr-filter">
+                <span class="rr-filter-label">Rule</span>
+                <select class="rr-select" data-records="rule" (change)="recordRule.set(selectValue($event))">
+                  <option value="">Every rule</option>
+                  @for (label of recordOptions().rules; track label) {
+                    <option [value]="label" [selected]="label === recordRule()">{{ label }}</option>
+                  }
+                </select>
+              </label>
+              <label class="rr-filter">
+                <span class="rr-filter-label">Player</span>
+                <select class="rr-select" data-records="player" (change)="recordPlayer.set(selectValue($event))">
+                  <option value="">Every player</option>
+                  @for (player of recordOptions().players; track player) {
+                    <option [value]="player" [selected]="player === recordPlayer()">{{ player }}</option>
+                  }
+                </select>
+              </label>
+              <label class="rr-filter">
+                <span class="rr-filter-label">Verdict</span>
+                <select
+                  class="rr-select"
+                  data-records="verdict"
+                  (change)="pickVerdict($event)"
+                >
+                  <option value="">Every verdict</option>
+                  <option value="counted" [selected]="recordVerdict() === 'counted'">Counted</option>
+                  <option value="joined" [selected]="recordVerdict() === 'joined'">Same hit</option>
+                  <option value="left out" [selected]="recordVerdict() === 'left out'">Left out</option>
+                </select>
+              </label>
+            </div>
+            <p class="rr-hint" data-records="count">
+              {{ verdictCounts().counted }} counted · {{ verdictCounts().joined }} the same hit ·
+              {{ verdictCounts().leftOut }} left out
+              @if (recordRule() || recordPlayer() || recordVerdict()) {
+                · {{ recordsShown().length }} shown
+              }
+            </p>
+            <div class="rr-table-wrap">
+              <table class="rr-table rr-tester-records">
+                <thead>
+                  <tr>
+                    <th class="text-right">Time</th>
+                    <th>Player</th>
+                    <th>Rule</th>
+                    <th>Ability</th>
+                    <th class="text-right">Amount</th>
+                    <th>Detail</th>
+                    <th>Verdict</th>
+                    <th>Why</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (record of recordsShown(); track record.id ?? 'blame-' + record.raider_id + '-' + record.time_ms) {
+                    <tr>
+                      <td class="text-right rr-col-n">{{ clock(record.time_ms) }}</td>
+                      <td>{{ record.raider }}</td>
+                      <td>{{ record.label }}</td>
+                      <td class="rr-tester-code">{{ record.ability_id }}</td>
+                      <td class="text-right rr-col-n">{{ amountText(record.amount) }}</td>
+                      <td class="rr-tester-detail">{{ record.detail || '—' }}</td>
+                      <td>
+                        <span
+                          class="rr-badge"
+                          [class.rr-badge--success]="record.verdict === 'counted'"
+                          [class.rr-badge--primary]="record.verdict === 'joined'"
+                          [class.rr-badge--warning]="record.verdict === 'left out'"
+                        >
+                          {{ verdictText(record.verdict) }}
+                        </span>
+                      </td>
+                      <td class="rr-tester-why">
+                        @if (record.reason) {
+                          {{ record.reason }}
+                        }
+                        @if (record.note) {
+                          <span class="rr-tester-note">{{ record.note }}</span>
+                        }
+                        @if (!record.reason && !record.note) {
+                          <span class="rr-muted">—</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+
+        @if (live(); as live) {
+          <div class="rr-card">
+            <div class="rr-card-head">
+              <h2>
+                What hit the players
+                <span class="rr-muted rr-small">
+                  read from Warcraft Logs · {{ live.events }} events on the players · {{ live.deaths }}
+                  {{ live.deaths === 1 ? 'death' : 'deaths' }}
+                </span>
+              </h2>
+            </div>
+            <p class="rr-hint">
+              Every ability that hit the players in the pull. Tracked: a rule of the site counts it. Pick an ability
+              to see its records one by one.
+            </p>
+            <div class="rr-table-wrap">
+              <table class="rr-table rr-tester-abilities">
+                <thead>
+                  <tr>
+                    <th>Ability</th>
+                    <th>Kind</th>
+                    <th>Cast by</th>
+                    <th class="text-right">Total damage</th>
+                    <th class="text-right">Events</th>
+                    <th class="text-right">Ticks</th>
+                    <th class="text-right">Players</th>
+                    <th>Tracked by</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of live.abilities; track row.kind + ':' + row.ability_id) {
+                    <tr [class.rr-row-picked]="isAbilityOpen(row.kind, row.ability_id)">
+                      <td>
+                        <button
+                          type="button"
+                          class="rr-link-button"
+                          [attr.aria-label]="'Records of ' + row.name + ' in this pull'"
+                          [disabled]="busy() !== null"
+                          (click)="readAbility(row.kind, row.ability_id)"
+                        >
+                          {{ row.name }}
+                        </button>
+                        <span class="rr-muted rr-small">{{ row.ability_id }}</span>
+                      </td>
+                      <td>{{ row.kind === 'damage' ? 'Damage' : 'Debuff' }}</td>
+                      <td>{{ castByText(row) }}</td>
+                      <td class="text-right rr-col-n">{{ row.kind === 'damage' ? amountText(row.amount) : '—' }}</td>
+                      <td class="text-right rr-col-n">{{ row.events }}</td>
+                      <td class="text-right rr-col-n">{{ row.ticks || '—' }}</td>
+                      <td class="text-right rr-col-n">{{ row.players }}</td>
+                      <td>
+                        @if (row.tracked; as tracked) {
+                          <span class="rr-badge rr-badge--primary" [title]="tracked.note">{{ tracked.label }}</span>
+                        } @else {
+                          <span class="rr-muted">—</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          @if (ability(); as a) {
+            <div class="rr-card">
+              <div class="rr-card-head">
+                <h2>
+                  {{ a.ability.name }}
+                  <span class="rr-muted rr-small">
+                    {{ a.ability.kind === 'damage' ? 'damage' : 'debuff' }} · ID {{ a.ability.ability_id }}
+                  </span>
+                </h2>
+                @if (a.tracked; as tracked) {
+                  <span class="rr-badge rr-badge--primary" [title]="tracked.note">{{ tracked.label }}</span>
+                } @else {
+                  <span class="rr-badge rr-badge--muted">No rule of the site tracks this ability</span>
+                }
+              </div>
+              <p class="rr-hint">
+                {{ a.hits_total }} {{ a.hits_total === 1 ? 'hit' : 'hits' }} by the site's counting
+                @if (a.lost; as lost) {
+                  · nothing after {{ clock(lost.time_ms) }} counts ({{ lost.text }})
+                }
+                · {{ a.note }}
+              </p>
+              @if (a.hits.length) {
+                <p class="rr-tester-hits">
+                  @for (hit of a.hits; track hit.player_id) {
+                    <span class="rr-chip">{{ hit.player }}: {{ hit.hits }}</span>
+                  }
+                </p>
+              }
+              @if (!a.records.length) {
+                <div class="rr-empty">Nothing of this ability landed on the players in this pull.</div>
+              } @else {
+                <div class="rr-table-wrap">
+                  <table class="rr-table rr-tester-ability">
+                    <thead>
+                      <tr>
+                        <th class="text-right">Time</th>
+                        <th>Player</th>
+                        <th>Source</th>
+                        <th class="text-right">Amount</th>
+                        <th>Tick</th>
+                        <th>Verdict</th>
+                        <th>Why</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (record of a.records; track $index) {
+                        <tr>
+                          <td class="text-right rr-col-n">{{ clock(record.time_ms) }}</td>
+                          <td>{{ record.player }}</td>
+                          <td>{{ record.source }}</td>
+                          <td class="text-right rr-col-n">{{ amountText(record.amount) }}</td>
+                          <td class="rr-muted">{{ record.tick ? 'tick' : 'hit' }}</td>
+                          <td>
+                            <span
+                              class="rr-badge"
+                              [class.rr-badge--success]="record.verdict === 'counted'"
+                              [class.rr-badge--primary]="record.verdict === 'joined'"
+                              [class.rr-badge--warning]="record.verdict === 'left out'"
+                            >
+                              {{ verdictText(record.verdict) }}
+                            </span>
+                          </td>
+                          <td class="rr-tester-why">
+                            @if (record.reason) {
+                              {{ record.reason }}
+                            } @else {
+                              <span class="rr-muted">—</span>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </div>
+          }
+        }
+      </div>
+    }
+  }
+</section>

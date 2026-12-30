@@ -277,20 +277,20 @@ def test_stored_pull_says_why_on_a_pull_lost_to_a_wipe_trigger(db):
     with patch("app.mechanics.BOSS_MECHANICS", LAIR), patch("app.mechanics.WIPE_TRIGGERS", TRIGGERS):
         answer = T.stored_pull(db, pull.id, limit=2)
 
-    assert answer["lost"] == {"time_ms": 40_000, "kind": "trigger", "text": "lost to Viper spawned",
+    assert answer["lost"] == {"time_ms": 40_000, "kind": "trigger", "text": "Viper spawned",
                               "cause": "caustic"}
     recs = {(r["raider"], r["mechanic"], r["time_ms"]): r for r in answer["records"]}
     assert (recs[("Dan", "egg", 39_800)]["verdict"], recs[("Dan", "egg", 39_800)]["blamed"]) == ("counted", True)
     assert recs[("Alice", "egg", 39_900)]["reason"] == "Counted only for the players blamed for losing the pull"
     assert recs[("Dan", "egg", 30_000)]["reason"] == "Too long before the loss to stand for the blame"
-    assert recs[("Alice", "slam", 45_000)]["reason"] == "After the pull was lost (lost to Viper spawned)"
+    assert recs[("Alice", "slam", 45_000)]["reason"] == "After the pull was lost (Viper spawned)"
     assert recs[("Alice", "slam", 20_000)]["verdict"] == "counted"
     assert recs[("Bob", "wave", 25_000)]["reason"] == "Taken off this pull by hand"
     carol = recs[("Carol", "egg", 40_000)]
     assert (carol["stored"], carol["verdict"], carol["blamed"], carol["label"]) == (False, "counted", True,
                                                                                     "Egg hatched")
     assert carol["reason"] == "Stands for the wipe blame: no record of their own by the loss"
-    assert carol["note"] == "blamed by hand: VOD"
+    assert (carol["detail"], carol["note"]) == ("blamed by hand: VOD", None)
     assert {r["raider"]: r["hits"]["egg"] for r in answer["totals"]} == {
         "Dan": 1, "Carol": 1, "Alice": 0, "Bob": None}
 
@@ -309,11 +309,11 @@ def test_stored_report_lists_its_pulls(db):
 
     assert (answer["source"], answer["code"], answer["title"], answer["when"]) == (
         "imported", CODE, "Thursday", "2026-12-18T00:00:00")
-    assert [(p["wcl_fight_id"], p["boss"], p["difficulty"], p["kill"], p["records"], p["rules"],
+    assert [(p["wcl_fight_id"], p["boss"], p["difficulty"], p["kill"], p["size"], p["records"], p["rules"],
              p["imported"]) for p in answer["pulls"]] == [
-        (1, "Gnarlroot", "Mythic", True, 0, 7, True),
-        (2, "Other boss", "Normal", False, 0, 0, True),
-        (3, "Gnarlroot", "Heroic", False, 1, 7, True)]
+        (1, "Gnarlroot", "Mythic", True, 0, 0, 7, True),
+        (2, "Other boss", "Normal", False, 0, 0, 0, True),
+        (3, "Gnarlroot", "Heroic", False, 4, 1, 7, True)]
     assert answer["pulls"][2]["id"] == pull.id
 
 
@@ -333,6 +333,7 @@ def test_live_report_and_pull_read_what_an_import_would_take():
     first = report["pulls"][0]
     assert (first["size"], first["duration_ms"], first["fight_pct"], first["phase"], first["imported"],
             first["boss"]) == (2, 90_000, 12.5, 2, False, "Gnarlroot")
+    assert (first["rules"], first["records"]) == (7, None)   # the site's rules of the boss, imported or not
 
     assert wcl.reads == ["report", "report", "damage", "debuffs", "deaths"]   # the list read the report too
     assert (data["pull"]["imported"], data["pull"]["code"], data["pull"]["title"]) == (False, CODE, "Mythic night")
@@ -457,6 +458,7 @@ def test_the_pages_answers(db, monkeypatch):
         "warcraft logs", None, [1, 2])
     assert (live.status_code, live.json()["events"], live.json()["deaths"], len(live.json()["abilities"])) == (
         200, 13, 2, 5)
+    assert [rule["key"] for rule in live.json()["rules"]] == COLUMNS
     assert (ability.status_code, ability.json()["hits_total"], ability.json()["tracked"]["key"]) == (200, 2, "slam")
 
 

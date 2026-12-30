@@ -1,6 +1,7 @@
 import { InjectionToken, Injectable, inject, signal } from '@angular/core';
 import type { AppContext } from './context';
 import type { LogKinds, PointsData } from '../ingest/ingest.model';
+import type { TesterAbilityAnswer, TesterLiveAnswer, TesterPullAnswer, TesterReport } from '../rule-tester/rule-tester.model';
 
 /**
  * How the app reaches the site: the same origin as the page, so the visitor's cookies go along (the session
@@ -370,6 +371,29 @@ export class ApiService {
 
   endOfficerSessions(officerId: number): Promise<OfficerAnswer> {
     return this.post(`/api/officers/${officerId}/sessions`, {});
+  }
+
+  // The rule tester (admin-only, app/routers/rule_tester.py). A report that isn't imported, and every pull
+  // read straight from Warcraft Logs, costs points there.
+
+  /** The report at an address, and its pulls (the site's own rows if it is imported). */
+  ruleTesterReport(address: string): Promise<TesterReport> {
+    return this.get<TesterReport>(withQuery('/api/rule-tester/report', { q: address }));
+  }
+
+  /** An imported pull: the rule's verdict on every record the site holds of it. */
+  ruleTesterPull(fightId: number): Promise<TesterPullAnswer> {
+    return this.get<TesterPullAnswer>(withQuery('/api/rule-tester/pull', { fight: fightId }));
+  }
+
+  /** A pull read from Warcraft Logs: everything that hit the players in it, per ability. */
+  ruleTesterLive(code: string, fight: number): Promise<TesterLiveAnswer> {
+    return this.get<TesterLiveAnswer>(withQuery('/api/rule-tester/live', { code, fight }));
+  }
+
+  /** One ability's records in that pull, with what the site's counting does with each. */
+  ruleTesterAbility(code: string, fight: number, kind: 'damage' | 'debuff', abilityId: number): Promise<TesterAbilityAnswer> {
+    return this.get<TesterAbilityAnswer>(withQuery('/api/rule-tester/ability', { code, fight, kind, ability_id: abilityId }));
   }
 
   /** Send one of the server page's forms (it answers with a redirect, which the browser follows). */
