@@ -549,6 +549,12 @@ WIPE_TRIGGERS: dict[str, list[WipeTrigger]] = {
                             "touch": "they walked into a purple orb carrying a green one",
                             "near": "they carried an orb within a purple's blast range of another orb",
                             "deluge": "purple orbs were still on the ground at Toxic Deluge"}),
+        # Owner (2026-12-31): Malacrass (NPC 259854) finishing Eternal Nightfall loses the pull: the Veil of
+        # Twilight must be broken and the cast kicked. When it finished (26 Nov #47 and #50) the deaths are
+        # credited to it. Nobody is blamed by the log: the shield and the kick are the raid's job.
+        WipeTrigger("nightfall", "Eternal Nightfall went off", npc_game_id=259854, phases=(1, 2, 3, 4, 5),
+                    cast_id=1286918, nth_cast=1,
+                    causes={"cast": "its shield wasn't broken in time and the cast finished"}),
     ],
 }
 

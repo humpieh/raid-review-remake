@@ -283,6 +283,18 @@ def test_warden_second_writhing_gestation_loses_the_pull():
     assert cast_trigger_at(WARDEN, first_casts, {107}) is None
     assert cast_trigger_at(WARDEN, first_casts + [cast(226_000, 2, "begincast"), cast(229_000, 2)], {107}) == 229_000
     assert cast_trigger_at(WARDEN, first_casts + [cast(229_000, 2)], {999}) is None   # someone else's actor
+
+
+def test_eternal_nightfall_finishing_loses_the_pull():
+    """Owner (2026-12-31): Malacrass's first finished Eternal Nightfall loses the pull; nobody is blamed."""
+    nightfall = next(t for t in WIPE_TRIGGERS["The Coiled Altar"] if t.key == "nightfall")
+    cast = lambda t, who, kind="cast": {"timestamp": t, "sourceID": who, "abilityGameID": 1286918, "type": kind}
+    assert (nightfall.npc_game_id, nightfall.cast_id, nightfall.nth_cast, nightfall.label) == (
+        259854, 1286918, 1, "Eternal Nightfall went off")
+    assert not nightfall.mechanic and nightfall.causes == {"cast": "its shield wasn't broken in time and the cast finished"}
+    assert cast_trigger_at(nightfall, [cast(10_000, 7, "begincast")], {7}) is None            # begun, not finished
+    assert cast_trigger_at(nightfall, [cast(10_000, 7, "begincast"), cast(248_000, 7)], {7}) == 248_000
+    assert cast_trigger_at(nightfall, [cast(248_000, 9)], {7}) is None                       # another NPC's cast
     assert pull_lost(WARDEN, (229_000, None), [[1, 0], [2, 174_000]], [], []) == PullLoss(229_000)
     assert pull_lost(WARDEN, (330_000, None), [[1, 0], [2, 174_000], [3, 319_000]], [], []) is None
 
