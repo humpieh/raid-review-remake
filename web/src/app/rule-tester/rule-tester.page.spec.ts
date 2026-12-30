@@ -46,6 +46,7 @@ const SLAM = {
   soak: null,
   same_as: [],
   difficulties: [],
+  after_marked: [222, 15_000],
 };
 const FIRST = {
   ...SLAM,
@@ -55,6 +56,8 @@ const FIRST = {
   sources: [['damage', 555]],
   first_players: [[555, 1]],
   difficulties: ['Mythic'],
+  unless_marked: [222, 8_000],
+  after_marked: [],
 };
 
 const RECORD = {
@@ -324,11 +327,11 @@ describe('RuleTesterPage', () => {
     expect(compiled.querySelector('a[href="https://www.warcraftlogs.com/reports/1W7NrTznVb2CF9Dm#fight=3"]')).toBeTruthy();
     // The boss's rules as the site has them, in the words of their definitions.
     expect(rules(compiled)).toEqual([
-      { rule: 'Slam slam', counts: 'damage 111', notes: ['not counted for tank'], where: 'hit by the slam' },
+      { rule: 'Slam slam', counts: 'damage 111', notes: ['not counted for tank', 'only for a player marked by 222 in the 15 s before'], where: 'hit by the slam' },
       {
         rule: 'First Hit first-hit',
         counts: 'damage 555',
-        notes: ['not counted for tank', 'the first 1 player hit by 555, their first hit alone', 'Mythic only'],
+        notes: ['not counted for tank', 'the first 1 player hit by 555, their first hit alone', 'Mythic only', 'only for a player not marked by 222 in the 8 s before'],
         where: '—',
       },
     ]);

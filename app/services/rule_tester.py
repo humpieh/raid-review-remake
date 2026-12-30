@@ -64,7 +64,8 @@ def mechanic_data(m) -> dict:
             "ticks_only": m.ticks_only, "skip_ticks": m.skip_ticks, "carrier_debuff": m.carrier_debuff,
             "first_players": [[aid, n] for aid, n in m.first_players],
             "soak": [m.soak[0], list(m.soak[1])] if m.soak else None,
-            "same_as": list(m.same_as), "difficulties": [difficulty_name(d) for d in m.difficulties]}
+            "same_as": list(m.same_as), "difficulties": [difficulty_name(d) for d in m.difficulties],
+            "unless_marked": list(m.unless_marked), "after_marked": list(m.after_marked)}
 
 
 def _iso_ms(ms: Optional[int]) -> Optional[str]:

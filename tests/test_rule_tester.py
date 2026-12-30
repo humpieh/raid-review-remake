@@ -241,7 +241,8 @@ def test_stored_pull_gives_every_record_its_verdict(db):
     assert answer["mechanics"][2] == {
         "key": "burst", "label": "Burst", "note": "one per application", "sources": [["damage", 333]],
         "excludes": ["tank"], "application_gap_ms": 2000, "ticks_only": False, "skip_ticks": False,
-        "carrier_debuff": 0, "first_players": [], "soak": None, "same_as": [], "difficulties": []}
+        "carrier_debuff": 0, "first_players": [], "soak": None, "same_as": [], "difficulties": [],
+        "unless_marked": [], "after_marked": []}
 
     assert [(d["raider"], d["time_ms"], d["counts"], d["counted_as"], d["mechanic"]) for d in answer["deaths"]] == [
         ("Dan", 30_000, True, True, "Died to Slam"), ("Carol", 60_000, True, False, None)]

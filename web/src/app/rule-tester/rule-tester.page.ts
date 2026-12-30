@@ -369,6 +369,14 @@ export class RuleTesterPage implements OnInit {
     if (rule.difficulties.length) {
       notes.push(`${rule.difficulties.join(' and ')} only`);
     }
+    const unless = rule.unless_marked;
+    if (unless && unless.length === 2) {
+      notes.push(`only for a player not marked by ${unless[0]} in the ${unless[1] / 1000} s before`);
+    }
+    const after = rule.after_marked;
+    if (after && after.length === 2) {
+      notes.push(`only for a player marked by ${after[0]} in the ${after[1] / 1000} s before`);
+    }
     return notes;
   }
 

@@ -68,6 +68,10 @@ export interface TesterRule {
   same_as: string[];
   /** By name; empty: every tracked difficulty. */
   difficulties: string[];
+  /** (debuff, ms): counts only for a player who did not get that debuff in that time before. */
+  unless_marked?: [number, number] | [];
+  /** (debuff, ms): counts only for a player who did get that debuff in that time before. */
+  after_marked?: [number, number] | [];
 }
 
 /** A record the site holds of a pull, with the rule's verdict on it. */
