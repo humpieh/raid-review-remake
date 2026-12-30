@@ -61,6 +61,19 @@ a.rr-btn {
   margin-left: 0.4rem;
 }
 
+/* The two buttons of a read keep their labels on one line and stay side by side: next to the heading when
+   they fit, else the pair moves under it as a whole, instead of the buttons stacking or their labels
+   breaking. On a narrow screen the pair may wrap after all (the media rule at the end). */
+.rr-tester-live-actions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
+.rr-tester-live-actions .rr-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .rr-tester-filters {
   display: flex;
   align-items: flex-end;
@@ -126,5 +139,9 @@ a.rr-btn {
 
   .rr-tester-open .rr-input {
     flex-basis: 100%;
+  }
+
+  .rr-tester-live-actions {
+    flex-wrap: wrap;
   }
 }
