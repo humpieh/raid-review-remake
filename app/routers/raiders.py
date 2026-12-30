@@ -11,7 +11,7 @@ from app.database import get_db
 from app.death_limit import DEFAULT_DEATH_LIMIT, counted_casts, counted_deaths, death_limit, trigger_counts
 from app.templating import templates
 from app.dependencies import flash, pop_flash
-from app.mechanics import (BOSS_MECHANICS, boss_order_key, counted_events, death_ability_ids, find_mechanic,
+from app.mechanics import (BOSS_MECHANICS, boss_order_key, counted_events, death_ability_ids, find_mechanic, marked_deaths,
                            hit_clusters, same_mistake)
 from app.models import (CastEvent, Death, Fight, FightPlayer, KillParse, MechanicEvent, Raider, RaiderNote, RaiderStatus,
                         Report, Tier, WipeBlame, ImproveAnalysis, ImprovePullStats)
@@ -297,9 +297,14 @@ def raider_context(db: Session, raider_id: int, tier_id: Optional[int] = None,
             )
             death_roles = dict(db.query(FightPlayer.fight_id, FightPlayer.role).filter(
                 FightPlayer.raider_id == raider_id, FightPlayer.fight_id.in_({f.id for _, f, _ in mech_deaths})).all())
-            for d, f, rp in mech_deaths:
+            taken = [row for row in mech_deaths
+                     if row[1].boss_name == death_mechs[row[0].ability_id][0]
+                     and (death_roles.get(row[1].id) or raider.role) not in death_mechs[row[0].ability_id][1].exclude_roles]
+            marked = marked_deaths(db, [(f.id, d.raider_id, d.time_ms or 0, death_mechs[d.ability_id][1])
+                                        for d, f, _ in taken])
+            for (d, f, rp), in_time in zip(taken, marked):
                 boss, mechanic = death_mechs[d.ability_id]
-                if f.boss_name != boss or (death_roles.get(f.id) or raider.role) in mechanic.exclude_roles:
+                if not in_time:
                     continue
                 offset = max(0, (d.time_ms - (f.start_time_ms or 0)) // 1000)
                 mechanic_timeline.append({

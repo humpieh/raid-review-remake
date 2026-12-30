@@ -160,6 +160,8 @@ def _deaths(db, fight: Fight, rules: list, players: dict, limit: int) -> list:
               .order_by(Death.time_ms, Death.death_order, Death.id)):
         rule = next((m for m, ids in death_rules
                      if d.ability_id in ids and roles.get(d.raider_id) not in m.exclude_roles), None)
+        if rule and not M.marked_deaths(db, [(fight.id, d.raider_id, d.time_ms or 0, rule)])[0]:
+            rule = None      # died from it without the mark before: not this rule's death
         out.append({"id": d.id, "raider_id": d.raider_id,
                     "raider": players.get(d.raider_id, {}).get("name") or f"player {d.raider_id}",
                     "time_ms": (d.time_ms or 0) - start, "ability": d.ability_name, "ability_id": d.ability_id,
@@ -247,6 +249,10 @@ def _records(db, fight: Fight, players: dict, lost: Optional[dict], limit: int) 
             w = why(fight.id, r.mechanic, r.ability_id, r.raider_id, t)
             if w == "soak":
                 return "The planned soak, not a mistake"
+            if w == "marked":
+                if m and m.unless_marked and r.ability_id == m.unless_marked[0]:
+                    return "Being marked isn't a mistake: a blast hitting someone unmarked counts"
+                return "Marked for the bomb themself: their own blast"
             if w == "first":
                 n = next((n for aid, n in m.first_players if aid == r.ability_id), 0) if m else 0
                 firsts: dict[int, int] = {}   # player -> their first hit that could count, as pull_rules sees them
@@ -493,7 +499,8 @@ def live_abilities(data: dict) -> list[dict]:
     for (kind, aid), g in groups.items():
         m = M.mechanic_for(pull["boss"], kind, aid, pull.get("difficulty_id"))
         cast_by = sorted(({"id": sid, "name": actors.get(sid, {}).get("name") or f"actor {sid}",
-                           "kind": _actor_kind(actors.get(sid, {})), "events": n} for sid, n in g["sources"].items()),
+                           "kind": _actor_kind(actors.get(sid, {})), "events": n,
+                           "game_id": actors.get(sid, {}).get("gameID")} for sid, n in g["sources"].items()),
                          key=lambda c: (-c["events"], c["name"]))
         kinds = {c["kind"] for c in cast_by}
         out.append({"kind": kind, "ability_id": aid, "name": _ability_name(data, kind, aid),

@@ -288,6 +288,44 @@ def test_stored_pull_says_why_on_a_pull_lost_to_a_wipe_trigger(db):
         "Dan": 1, "Carol": 1, "Alice": 0, "Bob": None}
 
 
+def test_gloombomb_counts_the_bystanders_and_the_marked_who_died(db):
+    """Owner (2026-12-31): a player not marked who got Gravebound stood in the blast; a marked player who
+    died from it is blamed too, in a column of its own. The marked player's own Gravebound, the mark itself
+    and the tank's Gravebound (Soul Sever) never count."""
+    gloom = [m for m in M.BOSS_MECHANICS["The Coiled Altar"] if m.key.startswith("gloombomb")]
+    rep, pull, who = _night(db)
+    db.query(Death).delete()
+    db.add_all([
+        _ev(pull, who["Alice"], "gloombomb-aoe", 1310881, 10),     # marked...
+        _ev(pull, who["Carol"], "gloombomb-aoe", 1310881, 10),
+        _ev(pull, who["Alice"], "gloombomb-aoe", 1286837, 15),     # ...and Gravebound 5 s later: their own
+        _ev(pull, who["Carol"], "gloombomb-aoe", 1286837, 15),
+        _ev(pull, who["Dan"], "gloombomb-aoe", 1286837, 15),       # not marked: stood in the blast
+        _ev(pull, who["Bob"], "gloombomb-aoe", 1286837, 15),       # the tank's (Soul Sever)
+        Death(fight_id=pull.id, raider_id=who["Carol"].id, report_code=CODE, death_order=1, time_ms=at(17),
+              ability_id=1310883, ability_name="Gloombomb"),       # marked, then died from it (a healer)
+        Death(fight_id=pull.id, raider_id=who["Dan"].id, report_code=CODE, death_order=2, time_ms=at(40),
+              ability_id=1310883, ability_name="Gloombomb"),       # died from it unmarked: not that rule's
+    ])
+    db.commit()
+
+    with patch("app.mechanics.BOSS_MECHANICS", {"Gnarlroot": gloom}):
+        counted = M.hits_in_pulls(db, [pull.id], "Gnarlroot", 2, gloom)
+        answer = T.stored_pull(db, pull.id, 2)
+
+    assert counted["hits"] == {(who["Dan"].id, "gloombomb-aoe"): 1, (who["Carol"].id, "gloombomb-death"): 1}
+    seen = {(r["raider"], r["ability_id"]): r for r in answer["records"]}
+    assert (seen["Alice", 1310881]["verdict"], seen["Alice", 1310881]["reason"]) == (
+        "left out", "Being marked isn't a mistake: a blast hitting someone unmarked counts")
+    assert (seen["Alice", 1286837]["verdict"], seen["Alice", 1286837]["reason"]) == (
+        "left out", "Marked for the bomb themself: their own blast")
+    assert (seen["Dan", 1286837]["verdict"], seen["Dan", 1286837]["reason"]) == ("counted", None)
+    assert seen["Bob", 1286837]["note"] == "Not counted for tanks in this pull"
+    deaths = {d["raider"]: d for d in answer["deaths"]}
+    assert (deaths["Carol"]["mechanic"], deaths["Carol"]["counted_as"]) == ("Gloombomb (death)", True)
+    assert (deaths["Dan"]["mechanic"], deaths["Dan"]["counted_as"]) == (None, False)
+
+
 def test_stored_report_lists_its_pulls(db):
     rep, pull, who = _night(db)
     db.add_all([Fight(report_id=rep.id, wcl_fight_id=1, boss_name="Gnarlroot", difficulty=MYTHIC, is_kill=True,
@@ -346,14 +384,14 @@ def test_live_report_and_pull_read_what_an_import_would_take():
     by_key = {(a["kind"], a["ability_id"]): a for a in abilities}
     assert by_key[("damage", 111)] == {
         "kind": "damage", "ability_id": 111, "name": "Slam", "events": 4, "amount": 500, "ticks": 0,
-        "players": 1, "cast_by": [{"id": 10, "name": "Gnarlroot", "kind": "boss", "events": 4}],
+        "players": 1, "cast_by": [{"id": 10, "name": "Gnarlroot", "kind": "boss", "events": 4, "game_id": None}],
         "cast_by_more": 0, "cast_kind": "boss", "tracked": {"key": "slam", "label": "Slam",
                                                             "note": "hit by the slam"}}
     tick = by_key[("damage", 444)]
     assert (tick["name"], tick["events"], tick["amount"], tick["ticks"], tick["players"], tick["cast_kind"],
             tick["tracked"]["key"]) == ("Tick", 3, 170, 2, 2, "mixed", "ticks")
-    assert tick["cast_by"] == [{"id": 11, "name": "Egg", "kind": "npc", "events": 2},
-                               {"id": 10, "name": "Gnarlroot", "kind": "boss", "events": 1}]
+    assert tick["cast_by"] == [{"id": 11, "name": "Egg", "kind": "npc", "events": 2, "game_id": None},
+                               {"id": 10, "name": "Gnarlroot", "kind": "boss", "events": 1, "game_id": None}]
     assert (by_key[("damage", 555)]["players"], by_key[("damage", 555)]["cast_kind"]) == (2, "boss")
     pot = by_key[("damage", 999)]
     assert (pot["name"], pot["tracked"], pot["cast_kind"], pot["cast_by"][0]["name"]) == ("Heal pot", None,

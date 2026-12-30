@@ -101,7 +101,7 @@ again, and asking for its abilities' records, ask Warcraft Logs for nothing.
            "imported": false, "records": null, "rules": 9},
   "abilities": [
     {"kind": "damage", "ability_id": 1299684, "name": "Sever", "events": 14, "amount": 71200, "ticks": 0,
-     "players": 2, "cast_by": [{"id": 4, "name": "Ula'tek", "kind": "boss", "events": 14}], "cast_by_more": 0,
+     "players": 2, "cast_by": [{"id": 4, "name": "Ula'tek", "kind": "boss", "events": 14, "game_id": null}], "cast_by_more": 0,
      "cast_kind": "boss", "tracked": {"key": "sever-p1", "label": "Sever (P1)",
                                       "note": "P1 — hit by the frontal Sever"}}
   ],
@@ -116,6 +116,8 @@ again, and asking for its abilities' records, ask Warcraft Logs for nothing.
   events (`cast_by_more`: how many more), each `boss`, `player`, `npc` or `unknown`; `cast_kind` is the one kind
   or `"mixed"`. `tracked` is the rule that counts the ability on this boss and difficulty, or `null`.
 - `events` and `deaths` are counts. `read_at` is when Warcraft Logs was read for this, UTC with its zone.
+- Each entry of `cast_by[]` carries `game_id`: the game id of a boss or NPC, which is what a wipe trigger's
+  `npc_game_id` names it by (`null` for a player, or when the log gives none).
 - `400` "That is not a report code."; `404` "Warcraft Logs has no such pull in that report."
 
 ## POST /api/rule-tester/live/read

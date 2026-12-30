@@ -149,6 +149,8 @@ export interface TesterCast {
   name: string;
   kind: 'boss' | 'player' | 'npc' | 'mixed' | 'unknown';
   events: number;
+  /** The caster's game id when it isn't a player: what a wipe trigger's NPC is named by. */
+  game_id?: number | null;
 }
 
 /** An ability that hit the players in a pull read from Warcraft Logs. */

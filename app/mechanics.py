@@ -55,6 +55,13 @@ class Mechanic:
     # application (Fester Burst: one fail per time the player got it, however many of its ticks landed before
     # they died or immuned). 0 = every event is a hit.
     application_gap_ms: int = 0
+    # (debuff ability id, ms): an event counts only if the player did NOT get that debuff in that time
+    # before it (Gloombomb: Gravebound is the blast; the marked player's own doesn't count — and the mark,
+    # stored under the same rule so the rule can see it, never counts: it is its own "marked" record).
+    unless_marked: tuple = ()
+    # (debuff ability id, ms): counts only if the player DID get that debuff in that time before it
+    # (Gloombomb: a death from the bomb they were marked for).
+    after_marked: tuple = ()
 
 
 BOSS_MECHANICS: dict[str, list[Mechanic]] = {
@@ -84,6 +91,17 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
                  "A pull lost to orbs blowing up: the players blamed for it (same as Wipes caused, by hand too). "
                  "A purple the Sever missed (its carrier was hit by the Sever), or walking into a purple carrying a green",
                  (("blame", 1299838),)),
+        # Owner (2026-12-31), two columns. Gloombomb 1310881 marks 3-4 players; 5 s later each marked player
+        # gets Gravebound 1286837, and so does anyone within 15 yd (1 Dec kill: five waves of 4 marks and 4
+        # Gravebound, one of 4 and 6; 19 Nov #15: 14 for 4 marks). The marks are stored under the first
+        # column so both rules can see them; a mark never counts (it is its own "marked" record).
+        Mechanic("gloombomb-aoe", "Gloombomb (AoE)",
+                 "Stood in a Gloombomb's blast: got Gravebound without being marked for one",
+                 (("debuff", 1286837), ("debuff", 1310881)), unless_marked=(1310881, 8_000),
+                 same_as=("soul-sever", 1286620)),
+        Mechanic("gloombomb-death", "Gloombomb (death)",
+                 "Marked for a Gloombomb and died from its explosion (any role)",
+                 (("death", 1310883),), after_marked=(1310881, 15_000), exclude_roles=()),
     ],
     "Sszorak": [
         # The debuff landing + the tornado's direct hit (not its ~5 s of damage ticks, so a 2nd tornado
@@ -344,8 +362,24 @@ def pull_rules(db, fight_ids, counts):
             for raider_id, t in list(by_raider.items())[:limits[(key, aid)]]:
                 allowed[(fight_id, key, aid, raider_id)] = t + SAME_INSTANT_MS
 
+    marked_rules = {m.key: m for ms in BOSS_MECHANICS.values() for m in ms if m.unless_marked or m.after_marked}
+    marks: dict[tuple, list[int]] = {}   # (fight, raider, mark ability) -> when the player got it
+    if marked_rules and fight_ids:
+        mark_ids = {mk[0] for m in marked_rules.values() for mk in (m.unless_marked, m.after_marked) if mk}
+        for fight_id, raider_id, aid, t in (
+                db.query(MechanicEvent.fight_id, MechanicEvent.raider_id, MechanicEvent.ability_id, MechanicEvent.time_ms)
+                .filter(MechanicEvent.fight_id.in_(fight_ids), MechanicEvent.ability_id.in_(mark_ids))):
+            marks.setdefault((fight_id, raider_id, aid), []).append(t)
+
+    def was_marked(fight_id, raider_id, t, mark) -> bool:
+        return any(t - mark[1] <= at <= t for at in marks.get((fight_id, raider_id, mark[0]), ()))
+
     def keep(fight_id, key, aid, raider_id, t) -> bool:
         if in_soak(fight_id, key, aid, t, raider_id):
+            return False
+        m = marked_rules.get(key)
+        if m and ((m.unless_marked and was_marked(fight_id, raider_id, t, m.unless_marked))
+                  or (m.after_marked and not was_marked(fight_id, raider_id, t, m.after_marked))):
             return False
         if (key, aid) not in limits:
             return True
@@ -355,6 +389,11 @@ def pull_rules(db, fight_ids, counts):
         """Why keep() leaves the event out, when it does."""
         if in_soak(fight_id, key, aid, t, raider_id):
             return "soak"
+        m = marked_rules.get(key)
+        if m and m.unless_marked and was_marked(fight_id, raider_id, t, m.unless_marked):
+            return "marked"
+        if m and m.after_marked and not was_marked(fight_id, raider_id, t, m.after_marked):
+            return "unmarked"
         if (key, aid) in limits and not keep(fight_id, key, aid, raider_id, t):
             return "first"
         return None
@@ -364,6 +403,26 @@ def pull_rules(db, fight_ids, counts):
 def pull_rules_filter(db, fight_ids, counts):
     """`keep` alone, as counted_events uses it (see pull_rules)."""
     return pull_rules(db, fight_ids, counts)[0]
+
+
+def marked_deaths(db, rows) -> list[bool]:
+    """For `rows` ((fight_id, raider_id, time_ms, mechanic), ...), whether each death counts for its
+    mechanic's `after_marked`: the player got that debuff at most that long before it (a death from the bomb
+    they were marked for). A mechanic without one counts all of its rows."""
+    from app.models import MechanicEvent
+    marked = [r for r in rows if r[3].after_marked]
+    marks: dict[tuple, list[int]] = {}   # (fight, raider, mark ability) -> when the player got it
+    if marked:
+        for fight_id, raider_id, aid, t in (
+                db.query(MechanicEvent.fight_id, MechanicEvent.raider_id, MechanicEvent.ability_id, MechanicEvent.time_ms)
+                .filter(MechanicEvent.fight_id.in_({r[0] for r in marked}),
+                        MechanicEvent.ability_id.in_({r[3].after_marked[0] for r in marked}))):
+            marks.setdefault((fight_id, raider_id, aid), []).append(t)
+    out = []
+    for fight_id, raider_id, t, m in rows:
+        mark = m.after_marked
+        out.append(not mark or any(t - mark[1] <= at <= t for at in marks.get((fight_id, raider_id, mark[0]), ())))
+    return out
 
 
 @dataclass(frozen=True)
@@ -1107,13 +1166,17 @@ def hits_in_pulls(db, fight_ids, boss_name: str, limit: int = DEFAULT_DEATH_LIMI
     death_mechs = [(m, death_ability_ids(m)) for m in mechanics if death_ability_ids(m)]
     if death_mechs:
         all_ids = {aid for _, ids in death_mechs for aid in ids}
-        for raider_id, fight_id, aid in (
-            db.query(Death.raider_id, Death.fight_id, Death.ability_id).join(Fight)
+        found = []   # (fight, raider, when, mechanic) of each death a rule takes, before its mark rule
+        for raider_id, fight_id, aid, when in (
+            db.query(Death.raider_id, Death.fight_id, Death.ability_id, Death.time_ms).join(Fight)
             .filter(Death.fight_id.in_(fight_ids), counted_deaths(limit), Death.ability_id.in_(all_ids)).all()
         ):
             for m, ids in death_mechs:
                 if aid in ids and role_in(raider_id, fight_id) not in m.exclude_roles:
-                    hits[(raider_id, m.key)] = hits.get((raider_id, m.key), 0) + 1
+                    found.append((fight_id, raider_id, when or 0, m))
+        for (fight_id, raider_id, _, m), in_time in zip(found, marked_deaths(db, found)):
+            if in_time:
+                hits[(raider_id, m.key)] = hits.get((raider_id, m.key), 0) + 1
 
     return {"pull_role": pull_role, "pulls": pulls, "hits": hits, "avoidable": avoidable, "damage_by": damage_by,
             "blamed": blamed, "twice": twice, "twice_damage": twice_damage, "event_raiders": {rid for rid, _, _ in times}}

@@ -324,8 +324,11 @@ export class RuleTesterPage implements OnInit {
     return !!open && open.ability.kind === kind && open.ability.ability_id === abilityId;
   }
 
+  /** Who cast it; a boss or NPC with its game id, which is what a wipe trigger names it by. */
   protected castByText(row: TesterAbility): string {
-    const names = row.cast_by.map((cast) => cast.name);
+    const names = row.cast_by.map((cast) =>
+      cast.game_id != null && cast.kind !== 'player' ? `${cast.name} (id ${cast.game_id})` : cast.name,
+    );
     return row.cast_by_more ? `${names.join(', ')} and ${row.cast_by_more} more` : names.join(', ');
   }
 

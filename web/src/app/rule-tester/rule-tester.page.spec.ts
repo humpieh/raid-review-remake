@@ -117,7 +117,7 @@ const LIVE = {
   abilities: [
     {
       kind: 'damage', ability_id: 555, name: 'First', events: 3, amount: 360, ticks: 0, players: 2, cast_by_more: 0,
-      cast_by: [{ id: 10, name: 'Gnarlroot', kind: 'boss', events: 3 }], cast_kind: 'boss',
+      cast_by: [{ id: 10, name: 'Gnarlroot', kind: 'boss', events: 3, game_id: 10 }], cast_kind: 'boss',
       tracked: { key: 'first-hit', label: 'First Hit', note: '' },
     },
     {
@@ -425,7 +425,7 @@ describe('RuleTesterPage', () => {
       'read from Warcraft Logs on 30 Dec 2026, 19:52 · 311 events on the players · 2 deaths',
     );
     expect(rows(compiled, '.rr-tester-abilities')).toEqual([
-      ['First 555', 'Damage', 'Gnarlroot', '360', '3', '—', '2', 'First Hit'],
+      ['First 555', 'Damage', 'Gnarlroot (id 10)', '360', '3', '—', '2', 'First Hit'],
       ['Slam 111', 'Damage', 'Gnarlroot, Alice', '500', '4', '—', '1', 'Slam'],
       ['Mark 222', 'Debuff', 'Gnarlroot, Egg, Wave, Orb and 1 more', '—', '2', '—', '1', '—'],
     ]);
