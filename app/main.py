@@ -14,8 +14,8 @@ from app import difficulty, guilds, store
 from app.config import APP_DIR, PROJECT_DIR
 from app.db_setup import is_current, prepare_guild
 from app.dependencies import home_path
-from app.routers import (auth, bosses, dashboard, guilds as guilds_router, improve, mechanics, raiders, system, tools,
-                         view, wcl)
+from app.routers import (auth, bosses, dashboard, guilds as guilds_router, improve, mechanics, raiders, rule_tester,
+                         system, tools, view, wcl)
 from app.services import updates
 from app.services import officers
 from app.services.auto_import import auto_importer
@@ -101,9 +101,10 @@ async def needs_a_guild(request, call_next):
 # page, anything else answers 401. An officer who still has a temporary password changes it first.
 _OPEN_WITHOUT_SIGNING_IN = ("/static/", "/api/system/", "/auth/login", "/favicon.ico")
 _WITH_A_TEMPORARY_PASSWORD = ("/auth/password", "/auth/logout")
-# The combat-log watcher's report of an ended pull is for admins only: the Angular app at /live/ is for every
-# signed-in officer, and its /watcher page redirects anyone who is not an admin.
-_WATCHER_REPORTS = ("/wcl/live/pull-ended",)
+# For admins only: the combat-log watcher's report of an ended pull, and the rule tester's answers. The
+# Angular app at /live/ is for every signed-in officer; its /watcher and /rule-tester pages redirect anyone
+# who is not an admin. (path prefix, what it is, for the answer).
+_ADMIN_ONLY = (("/wcl/live/pull-ended", "the combat-log watcher"), ("/api/rule-tester/", "the rule tester"))
 
 
 @app.middleware("http")
@@ -126,12 +127,13 @@ async def needs_officer(request, call_next):
         if page:
             return RedirectResponse("/auth/password", status_code=302)
         return JSONResponse({"detail": "Change your password first."}, status_code=403)
-    # The watcher's report of an ended pull is for admins only (the Angular app at /live/ is for every
-    # signed-in officer; its /watcher page redirects anyone who is not an admin).
-    if path.startswith(_WATCHER_REPORTS) and not found["officer"].get("is_admin"):
-        if page:
-            return RedirectResponse(home_path(), status_code=302)
-        return JSONResponse({"detail": "Only an admin can use the combat-log watcher."}, status_code=403)
+    # The watcher's report of an ended pull and the rule tester are for admins only (the Angular app at
+    # /live/ is for every signed-in officer; its /watcher and /rule-tester pages redirect anyone who is not).
+    for prefix, what in _ADMIN_ONLY:
+        if path.startswith(prefix) and not found["officer"].get("is_admin"):
+            if page:
+                return RedirectResponse(home_path(), status_code=302)
+            return JSONResponse({"detail": f"Only an admin can use {what}."}, status_code=403)
     response = await call_next(request)
     if found["renewed"]:      # back after a while: the cookie lasts SESSION_DAYS from now
         response.set_cookie(auth.COOKIE, token, max_age=store.SESSION_DAYS * 86400, httponly=True,
@@ -184,3 +186,4 @@ app.include_router(guilds_router.router)
 app.include_router(view.router)
 app.include_router(auth.router)
 app.include_router(system.router)
+app.include_router(rule_tester.router)

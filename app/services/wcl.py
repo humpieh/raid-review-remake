@@ -338,6 +338,24 @@ query GetDamageTaken($code: String!, $fightIds: [Int]!, $filter: String!, $start
 }
 """
 
+GET_ALL_DAMAGE_TAKEN_QUERY = """
+query GetAllDamageTaken($code: String!, $fightIds: [Int]!, $startTime: Float) {
+  reportData {
+    report(code: $code) {
+      events(
+        fightIDs: $fightIds
+        dataType: DamageTaken
+        limit: 10000
+        startTime: $startTime
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
 GET_DEBUFFS_QUERY = """
 query GetDebuffs($code: String!, $fightIds: [Int]!, $filter: String!, $startTime: Float) {
   reportData {
@@ -911,6 +929,19 @@ class WCLClient:
         filter_expr = f"type = 'applydebuff' AND ability.id IN ({', '.join(str(i) for i in ability_ids)})"
         return self._paged_events_per_fight(GET_DEBUFFS_QUERY, {
             fid: {"code": code, "fightIds": [fid], "filter": filter_expr} for fid in fight_ids
+        })
+
+    def fetch_all_damage_taken(self, code: str, fight_ids: List[int]) -> List[dict]:
+        """Every DamageTaken event of the given fights, whichever the ability (the rule tester lists what
+        hit the players: app/services/rule_tester.py), one query per fight in parallel."""
+        return self._paged_events_per_fight(GET_ALL_DAMAGE_TAKEN_QUERY, {
+            fid: {"code": code, "fightIds": [fid]} for fid in fight_ids
+        })
+
+    def fetch_all_debuff_applications(self, code: str, fight_ids: List[int]) -> List[dict]:
+        """Every applydebuff event on players in the given fights, whichever the ability (the rule tester)."""
+        return self._paged_events_per_fight(GET_DEBUFFS_QUERY, {
+            fid: {"code": code, "fightIds": [fid], "filter": "type = 'applydebuff'"} for fid in fight_ids
         })
 
     def fetch_all_heals(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:

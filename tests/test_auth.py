@@ -453,6 +453,10 @@ def test_only_admins_can_open_the_combat_log_watcher(hosted, monkeypatch):
     blocked = officer.post("/wcl/live/pull-ended", json={"difficulty": 5, "name": "Boss", "kill": False})
     assert blocked.status_code == 403
     assert blocked.json() == {"detail": "Only an admin can use the combat-log watcher."}
+    # The rule tester's answers are for admins too (its page is the app's /rule-tester).
+    tester = officer.get("/api/rule-tester/report", params={"q": "1W7NrTznVb2CF9Dm"})
+    assert tester.status_code == 403
+    assert tester.json() == {"detail": "Only an admin can use the rule tester."}
 
     # The sidebar link is for admins only; the officers page is the admin-only page that extends base.html.
     monkeypatch.setattr(store, "list_guilds", lambda: [{"id": "main", "name": "Test"}])
@@ -462,6 +466,9 @@ def test_only_admins_can_open_the_combat_log_watcher(hosted, monkeypatch):
     assert 'data-ui="watcher-link"' in admin.get("/officers").text
     # Opening the watcher's address as a page sends an officer who isn't an admin to the app.
     assert officer.get("/wcl/live/pull-ended", headers=HTML, follow_redirects=False).headers["location"] == "/live/"
+    # ... and so does the rule tester's address.
+    assert officer.get("/api/rule-tester/report", headers=HTML,
+                       follow_redirects=False).headers["location"] == "/live/"
     assert 'data-ui="watcher-link"' not in officer.get("/auth/password").text
 
 
