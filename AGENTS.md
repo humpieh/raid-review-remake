@@ -177,7 +177,10 @@ live health. To deploy by hand instead: `vercel deploy --prod --yes --dry` (list
 
 Secrets live only in the Vercel project settings (marked Sensitive) and in
 `%USERPROFILE%\.config\raid-review\secrets.txt` (`ACCESS_KEY`, `CRON_SECRET`, `SESSION_SECRET`,
-`WCL_CLIENT_ID`, `WCL_CLIENT_SECRET`). Never put a value in the repository, a commit, or printed output.
+`WCL_CLIENT_ID`, `WCL_CLIENT_SECRET`, and the logins of the hosted site's two test accounts:
+`TEST_ADMIN_USERNAME`, `TEST_ADMIN_PASSWORD`, `TEST_USER_USERNAME`, `TEST_USER_PASSWORD`). Never put a value in
+the repository, a commit, or printed output; nothing about any login goes into what is pushed (owner,
+2026-12-30).
 `vercel env pull` returns placeholders for Sensitive variables; use the file when a real value is needed,
 and delete the pulled file at once. Mask the address and password of the database in any output.
 
@@ -229,9 +232,10 @@ and delete the pulled file at once. Mask the address and password of the databas
   the ink rule changes variables, it paints nothing.
 - Dark mode is the default on both interfaces; light mode is the alternative behind the sidebar's switch.
 - Commit messages list what was done.
-- Two test accounts exist on the hosted site for checks that need admin rights or a plain officer (`testadmin`,
-  `testuser`). Sign in with them on your own whenever a check needs it, in a separate HTTP session or in the
-  built-in browser (owner, 2026-12-30): no permission is needed. Their passwords are secrets like any other
-  and are not written here. Signing the built-in browser in changes the account of every open tab of the
-  site, so sign out when the check is done.
+- Two test accounts exist on the hosted site for checks that need admin rights or a plain officer: an admin
+  one and a plain officer. Their logins are in the secrets file (`TEST_ADMIN_…`, `TEST_USER_…`). Nothing about
+  any login belongs in the repository, in a commit or in pushed history (owner, 2026-12-30). Sign in with
+  them on your own whenever a check needs it, in a separate HTTP session or in the built-in browser: no
+  permission is needed. Signing the built-in browser in changes the account of every open tab of the site,
+  so sign out when the check is done.
 - A test that reads from Warcraft Logs and costs points needs no permission either (owner, 2026-12-30).
