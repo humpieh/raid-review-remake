@@ -226,7 +226,7 @@ def test_first_hits_ask_one_event_per_fight_and_actor():
     assert seen == [4]    # 2 fights x 2 viper actors, one request
 
 
-def test_pages_show_who_caused_lost_pulls(db):
+def test_the_pages_data_says_who_caused_lost_pulls(db):
     from datetime import datetime
     from fastapi.testclient import TestClient
     from app.database import get_db
@@ -243,17 +243,22 @@ def test_pages_show_who_caused_lost_pulls(db):
     app.dependency_overrides[get_db] = lambda: db
     try:
         client = TestClient(app, cookies={"rr_deaths": "3"})   # wipe at 3 deaths: a counts
-        stats = client.get("/dashboard/stats", params={"tier_id": rep.tier_id}).json()["stats"]
-        page = client.get("/bosses", params={"tier_id": rep.tier_id, "boss": "Ula'tek"}).text
-        raider_page = client.get(f"/raiders/{raider.id}", params={"tier_id": rep.tier_id}).text
-        at_2 = TestClient(app).get("/dashboard/stats", params={"tier_id": rep.tier_id}).json()["stats"]
+        stats = client.get("/api/dashboard", params={"tier_id": rep.tier_id}).json()["s"]
+        section = client.get("/api/bosses", params={"tier_id": rep.tier_id, "boss": "Ula'tek"}).json()["sections"][0]
+        got = client.get(f"/api/raiders/{raider.id}", params={"tier_id": rep.tier_id})
+        assert got.status_code == 200, f"{got.url} -> {got.text[:200]}"
+        raider_json = got.json()
+        at_2 = TestClient(app).get("/api/dashboard", params={"tier_id": rep.tier_id}).json()["s"]
     finally:
         app.dependency_overrides.clear()
     assert stats["wipes_caused"] == {str(raider.id): 1}
     assert at_2["wipes_caused"] == {}                     # the agreed 2: a was lost to its 2nd death
-    assert "Lost before the 3rd death" in page and "Cause unknown, check VOD" in page and "Viper spawned" in page
-    assert "their eggs collided" in page and "A Blightscale Spawn was still alive at Toxic Incubation (nobody blamed)" in page
-    assert 'data-total-caused="1"' in raider_page
+    assert section["lost_triggers"] == ["Viper spawned"]
+    lost = {l["fight_id"]: (l["trigger"], l["cause"], [r["name"] for r in l["raiders"]]) for l in section["lost_pulls"]}
+    assert lost == {a.id: ("Viper spawned", "their eggs collided", [raider.name]),     # the player blamed for it
+                    b.id: ("Viper spawned", "a Blightscale Spawn was still alive at Toxic Incubation", []),
+                    c.id: ("Viper spawned", None, [])}                                  # cause unknown: check the VOD
+    assert raider_json["boss_summary"][0]["boss_name"] == "Ula'tek" and raider_json["boss_summary"][0]["caused"] == 1
 
 
 @patch("app.services.ingestion.WCLClient")

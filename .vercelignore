@@ -14,8 +14,8 @@
 !uv.lock
 !vercel.json
 
-# The Angular app as built (`ng build` in web/; the built files aren't kept in git): the combat-log watcher
-# of live mode, served by the site at /live.
+# The Angular app as built (`ng build` in web/; the built files aren't kept in git): the app's pages, served by
+# the site at /live.
 !web
 !web/dist
 !web/dist/raid-review-web

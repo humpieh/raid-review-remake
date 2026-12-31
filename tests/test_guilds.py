@@ -18,16 +18,19 @@ def test_a_fresh_install_tracks_no_guild_and_shows_the_welcome_page(registry, mo
     client = TestClient(app)
     browser = {"accept": "text/html"}
     assert client.get("/", headers=browser, follow_redirects=False).headers["location"] == "/welcome"
-    resp = client.get("/dashboard", headers=browser, follow_redirects=False)
+    # Nothing else answers before a guild is tracked (app/main.py, needs_a_guild): a page a browser asks for is
+    # sent on to the welcome page, and a request from the app (its shell asks /api/context) is refused.
+    resp = client.get("/bookmarked", headers=browser, follow_redirects=False)
     assert resp.status_code == 302 and resp.headers["location"] == "/welcome"
+    assert client.get("/api/context").status_code == 409
     assert client.get("/wcl/reports").status_code == 409
     page = client.get("/welcome").text
     assert 'data-ui="welcome-add"' in page
     g = guilds.add("First", wcl_id=5)
     assert guilds.current_id() == g.id   # the only guild is the shown one
-    assert client.get("/welcome", follow_redirects=False).headers["location"] == "/dashboard"
-    # The desktop app's front page is the server-rendered dashboard (the Angular app is the hosted site's).
-    assert client.get("/", headers=browser, follow_redirects=False).headers["location"] == "/dashboard"
+    assert client.get("/welcome", follow_redirects=False).headers["location"] == "/live/"
+    # The front page is the Angular app (/live/), on the hosted site and in the desktop app alike.
+    assert client.get("/", headers=browser, follow_redirects=False).headers["location"] == "/live/"
 
 
 def test_the_welcome_page_asks_for_the_wcl_client_checks_it_and_saves_it(registry, monkeypatch, tmp_path):
@@ -207,11 +210,12 @@ def test_switch_and_delete(client):
     g = guilds.add("Rival", wcl_id=42)
     prepare_guild(g.id)
     assert client.post("/guilds/select", json={"id": g.id}).json() == {"ok": True}
-    page = client.get("/dashboard").text
-    assert 'data-guild="Rival"' in page and "Delete “Rival”" in page
+    context = client.get("/api/context").json()
+    assert context["guild"] == {"id": g.id, "label": "Rival"}                  # the dropdown shows the guild switched to
+    assert [one["label"] for one in context["guilds"]] == ["Testguild", "Rival"]   # and lists both to switch or delete
     assert client.post("/guilds/select", json={"id": "nope"}).status_code == 404
     assert client.post("/guilds/nope/delete").status_code == 404
-    assert client.post(f"/guilds/{g.id}/delete").json() == {"ok": True}
+    assert client.post(f"/guilds/{g.id}/delete").json() == {"ok": True, "warning": None}
     assert guilds.get(g.id) is None and not g.folder.exists()
     assert guilds.current_id() == "main"
 

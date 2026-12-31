@@ -1,9 +1,7 @@
 """JSON for the Angular app (docs/api/): GET /api/context, what every page's sidebar and filter bar are built
-from, and GET /api/dashboard, the dashboard page's own context. Both come from the visitor's session (get_db), so
-like the pages they show the guild and the difficulty the visitor looks at."""
+from, and GET /api/dashboard, the dashboard page's own data. Both come from the visitor's session (get_db), so
+they show the guild and the difficulty the visitor looks at."""
 import json
-import re
-from html import unescape
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -20,12 +18,11 @@ from app.routers.guilds import context_data, guild_nav
 
 NEK, ALTAR, ULATEK = "Nek'zali the Soulcoiler", "The Coiled Altar", "Ula'tek"   # raid order: first, sixth, last
 NIGHT_1, NIGHT_2 = "2026-12-03", "2026-12-06"
-# What the dashboard page's handler hands its template (dashboard.html), less the request and the flash messages.
+# What GET /api/dashboard answers with (docs/api/dashboard.md): the Dashboard page's filter bar, roster and stats.
 PAGE_KEYS = {"tier", "all_tiers", "selected_tier_id", "raiders", "hidden_raiders", "s", "min_pulls", "raid_nights",
              "selected_night", "boss_names", "selected_boss"}
 STATS_KEYS = {"deaths", "defs", "pots", "pulls", "wipe_pulls", "death_rate", "def_rate", "pot_rate", "avoidable",
               "avoidable_rate", "wipes_caused", "death_colors", "summary"}
-INITIAL_STATS = re.compile(r'<script id="initialStats" type="application/json">(.*?)</script>', re.S)
 
 
 @pytest.fixture()
@@ -114,14 +111,6 @@ def raid(db):
                            ids={r.name: r.id for r in [*roster, gone]})
 
 
-def _options(html, select_id):
-    """A page's <select>: its options' values, and the selected one's."""
-    select = re.search(r'<select[^>]*id="%s"[^>]*>(.*?)</select>' % select_id, html, re.S).group(1)
-    options = re.findall(r'<option value="([^"]*)"([^>]*)>', select)
-    return ([unescape(value) for value, _ in options],
-            [unescape(value) for value, attrs in options if "selected" in attrs])
-
-
 def _assert_plain(value, path="answer"):
     """JSON's own types only, under text keys: no row, nothing lazy, nothing a serialiser has to guess at."""
     if isinstance(value, dict):
@@ -177,7 +166,7 @@ def test_the_visitor_looking_at_heroic_sees_heroic_pulls(client, raid):
     assert data["s"]["deaths"] == {ids["Hugo"]: 2, ids["Iris"]: 1}
     assert data["s"]["avoidable"] == {} and data["s"]["defs"] == {}         # those were on Mythic pulls
     assert data["boss_names"] == [ULATEK]                                   # the Heroic pulls' boss alone
-    assert data["raid_nights"] == [NIGHT_2, NIGHT_1]                        # nights come from the logs, as on the page
+    assert data["raid_nights"] == [NIGHT_2, NIGHT_1]                        # nights come from the tier's logs, all of them
 
     assert TestClient(app).get("/api/context").json()["difficulty"]["name"] == "Mythic"   # another visitor: Mythic
 
@@ -204,7 +193,7 @@ def test_dashboard_json_is_what_the_page_is_built_from(client, raid):
 
     assert resp.status_code == 200 and resp.headers["content-type"].startswith("application/json")
     data = resp.json()
-    assert set(data) == PAGE_KEYS            # the page's context, less the request and the flash messages
+    assert set(data) == PAGE_KEYS            # the Dashboard page's data, whole
 
     # The filter bar
     assert data["tier"] == {"id": raid.current.id, "name": "This Raid", "wcl_zone_id": 53, "is_current": True,
@@ -228,7 +217,7 @@ def test_dashboard_json_is_what_the_page_is_built_from(client, raid):
     assert data["hidden_raiders"] == [{"id": raid.ids["Quitter"], "name": "Quitter", "role": "dps",
                                        "class_name": "Mage", "spec_name": "Fire", "is_active": False}]
 
-    # The stats: per raider, keyed by raider id as a string, as /dashboard/stats has them
+    # The stats: per raider, keyed by raider id as a string, as JSON carries them
     s = data["s"]
     assert set(s) == STATS_KEYS
     assert s["summary"] == {"nights": 2, "pulls": 5, "killed": "1/3", "raid_death_rate": "0.17"}
@@ -245,23 +234,45 @@ def test_dashboard_json_is_what_the_page_is_built_from(client, raid):
     assert s["wipes_caused"] == {}                                   # at 2 deaths the viper came too late to lose it
     assert set(s["death_colors"].values()) == {"bg-secondary"}       # under 10 wipe pulls: nobody is judged
 
-    # The page is built from the same data: its filters, its roster and its embedded stats say so.
-    html = client.get("/dashboard").text
-    assert json.loads(INITIAL_STATS.search(html).group(1)) == s
-    assert re.findall(r'<tr data-raider-id="(\d+)"', html) == [ids[n] for n in raid.everyone]
-    assert _options(html, "tierFilter") == ([ids and str(raid.last.id), str(raid.current.id)], [str(raid.current.id)])
-    assert _options(html, "nightFilter") == (["", NIGHT_2, NIGHT_1], [])      # the first option is the default
-    assert _options(html, "bossFilter") == (["", NEK, ALTAR, ULATEK], [])
-
 
 @pytest.mark.parametrize("params", [{}, {"night": NIGHT_2}, {"night": NIGHT_2, "boss": ULATEK}, {"boss": ALTAR},
                                     {"night": "2026-01-01"}, {"tier_id": 999}])
-def test_the_page_the_json_and_the_stats_endpoint_agree_on_every_filter(client, raid, params):
-    """Whatever the filters, the stats the page embeds, /api/dashboard and /dashboard/stats are the same."""
-    data = client.get("/api/dashboard", params=params).json()
-    html = client.get("/dashboard", params=params).text
-    assert json.loads(INITIAL_STATS.search(html).group(1)) == data["s"]
-    assert client.get("/dashboard/stats", params=params).json() == {"stats": data["s"], "boss_names": data["boss_names"]}
+def test_under_every_filter_the_route_answers_what_the_builder_returns(client, db, raid, params):
+    """Whatever the filters, the route hands them to the builder (dashboard_context) and answers what it returns,
+    as plain data. (The page's embedded stats and /dashboard/stats, once compared with it, are gone.)"""
+    resp = client.get("/api/dashboard", params=params)
+    assert resp.status_code == 200 and resp.headers["content-type"].startswith("application/json")
+    assert db.info["difficulty_view"] == difficulty.MYTHIC   # the visitor's session, as the route's get_db left it
+    assert resp.json() == dashboard_context(db, params.get("tier_id"), params.get("night"), params.get("boss"),
+                                            DEFAULT_DEATH_LIMIT)
+
+
+def test_a_boss_alone_and_a_night_without_logs(client, raid):
+    """The two filters no other test asks for on their own: one boss, and a night without logs."""
+    ids = {name: str(rid) for name, rid in raid.ids.items()}
+
+    # A boss alone: the Altar's one pull, its deaths and its mechanic hit; every boss is still offered
+    altar = client.get("/api/dashboard", params={"boss": ALTAR}).json()
+    assert (altar["selected_boss"], altar["boss_names"], altar["selected_night"]) == (ALTAR, [NEK, ALTAR, ULATEK], "")
+    assert altar["s"]["summary"] == {"nights": 1, "pulls": 1, "killed": "0/1", "raid_death_rate": "0.17"}
+    assert altar["s"]["pulls"] == altar["s"]["wipe_pulls"] == {ids[n]: 1 for n in raid.everyone}
+    assert altar["s"]["deaths"] == {ids["Ciri"]: 1, ids["Dario"]: 1}
+    assert altar["s"]["death_rate"] == {ids[n]: (1.0 if n in ("Ciri", "Dario") else 0.0) for n in raid.everyone}
+    assert altar["s"]["defs"] == altar["s"]["pots"] == {}                   # Anna's were on Nek, Edda's too late
+    assert altar["s"]["def_rate"] == altar["s"]["pot_rate"] == {ids[n]: 0.0 for n in raid.everyone}   # rates: everyone
+    assert altar["s"]["avoidable"] == {ids["Finn"]: 300_000}
+    assert altar["s"]["avoidable_rate"] == {ids[n]: (300_000.0 if n == "Finn" else 0.0) for n in raid.everyone}
+    assert altar["s"]["wipes_caused"] == {}                                 # the blamed viper was another boss
+
+    # A night without logs: nothing to count and no boss to offer; the nights are still all of the tier's
+    none = client.get("/api/dashboard", params={"night": "2026-01-01"}).json()
+    assert (none["selected_night"], none["raid_nights"], none["boss_names"]) == ("2026-01-01", [NIGHT_2, NIGHT_1], [])
+    assert none["s"]["summary"] == {"nights": 0, "pulls": 0, "killed": "0/0", "raid_death_rate": "—"}
+    for key in ("pulls", "wipe_pulls", "deaths", "death_rate", "defs", "def_rate", "pots", "pot_rate", "avoidable",
+                "avoidable_rate", "wipes_caused"):
+        assert none["s"][key] == {}, key
+    assert none["s"]["death_colors"] == {ids[n]: "bg-secondary" for n in raid.everyone}   # the roster, unjudged
+    assert none["raiders"] == client.get("/api/dashboard").json()["raiders"]             # the roster isn't filtered
 
 
 def test_dashboard_json_takes_the_page_s_filters(client, raid):
@@ -289,7 +300,7 @@ def test_dashboard_json_takes_the_page_s_filters(client, raid):
     assert (none["tier"], none["selected_tier_id"], none["s"], none["raid_nights"], none["boss_names"]) == (
         None, None, {}, [], [])
 
-    # "Wipe at" (the cookie, app/death_limit.py) counts the same way as the page at that limit
+    # "Wipe at" (the cookie, app/death_limit.py) is read here too, from the rr_deaths cookie
     at_3 = client.get("/api/dashboard", cookies={"rr_deaths": "3"}).json()["s"]
     assert at_3["wipes_caused"] == {ids["Kira"]: 1}             # the viper lost the pull from the 3rd death on
     assert at_3["defs"] == {ids["Anna"]: 1, ids["Edda"]: 1}     # and Edda's defensive came before the 3rd

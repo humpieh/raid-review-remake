@@ -1149,7 +1149,7 @@ def hits_in_pulls(db, fight_ids, boss_name: str, limit: int = DEFAULT_DEATH_LIMI
     from app.models import Death, Fight, FightPlayer, Raider
     fight_ids = list(fight_ids)
     # Who played which role in each pull (players swap roles between nights).
-    pull_role: dict[tuple, Optional[str]] = {}
+    pull_role: dict[tuple, str | None] = {}
     pulls: dict[int, int] = {}
     for raider_id, fight_id, role in (db.query(FightPlayer.raider_id, FightPlayer.fight_id, FightPlayer.role)
                                       .filter(FightPlayer.fight_id.in_(fight_ids)).all()):

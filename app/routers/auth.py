@@ -3,11 +3,12 @@
 Before the first officer exists, the access key guards the site (app/main.py) and lets its holder create the
 first admin here (GET /auth/setup). From then on everyone signs in with a username and a password; a sign-in
 lasts SESSION_DAYS and starts over whenever the officer returns. Admins manage the others on the app's Officers
-page (/live/#/officers, where the first admin lands; the server-rendered /officers page and its forms are still
-there): a new officer starts with a temporary password made up for them, which they must change at their first
-sign-in. These pages are the way in: where they lead afterwards is home (app/dependencies.py: home_path).
+page (/live/#/officers, where the first admin lands): a new officer starts with a temporary password made up
+for them, which they must change at their first sign-in. These pages are the way in: where they lead afterwards
+is home (app/dependencies.py: home_path).
+home (app/dependencies.py: home_path).
 
-The desktop app has one user and no sign-in: these pages send it back to the dashboard.
+The desktop app has one user and no sign-in: these pages send it back to the app.
 """
 import logging
 from datetime import datetime, timedelta, timezone
@@ -18,7 +19,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from app import store
-from app.dependencies import front_path, home_path, pop_flash, safe_next
+from app.dependencies import front_path, home_path, safe_next
 from app.services import officers
 from app.templating import templates
 
@@ -27,7 +28,6 @@ router = APIRouter()
 
 COOKIE = "rr_officer"
 _LOCK_MINUTES = 15
-_NOTICE = "officers_notice"           # shown once on the next officers page
 
 
 def secure_cookie(request: Request) -> bool:
@@ -64,7 +64,7 @@ def _locked(officer: Optional[dict]) -> bool:
 @router.get("/auth/login")
 def login_page(request: Request, next: str = ""):
     if not store.hosted():
-        return RedirectResponse("/dashboard", status_code=302)
+        return RedirectResponse(home_path(), status_code=302)
     if not store.officers_exist():
         return RedirectResponse("/auth/setup", status_code=302)
     signed_in = _signed_in(request)
@@ -85,7 +85,7 @@ async def login(request: Request):
                                           {"error": error, "next": nxt, "username": username}, status_code=401)
 
     if not store.hosted():
-        return RedirectResponse("/dashboard", status_code=303)
+        return RedirectResponse(home_path(), status_code=303)
     if not store.officers_exist():
         return RedirectResponse("/auth/setup", status_code=303)
     officer = store.officer_by_name(username.strip().lower())
@@ -128,7 +128,7 @@ def logout(request: Request):
 def password_page(request: Request):
     officer = _signed_in(request)
     if not store.hosted() or not officer:
-        return RedirectResponse("/dashboard", status_code=302)
+        return RedirectResponse(home_path(), status_code=302)
     return templates.TemplateResponse(request, "auth_password.html",
                                       {"error": None, "forced": bool(officer.get("must_change_password")),
                                        "username": officer["username"]})
@@ -138,7 +138,7 @@ def password_page(request: Request):
 async def change_password(request: Request):
     officer = _signed_in(request)
     if not store.hosted() or not officer:
-        return RedirectResponse("/dashboard", status_code=303)
+        return RedirectResponse(home_path(), status_code=303)
     form = await request.form()
     current, new, again = (str(form.get(k, "")) for k in ("current", "password", "again"))
     forced = bool(officer.get("must_change_password"))
@@ -158,7 +158,7 @@ async def change_password(request: Request):
 @router.get("/auth/setup")
 def setup_page(request: Request):
     if not store.hosted():
-        return RedirectResponse("/dashboard", status_code=302)
+        return RedirectResponse(home_path(), status_code=302)
     if store.officers_exist():
         return RedirectResponse("/auth/login", status_code=302)
     return templates.TemplateResponse(request, "auth_setup.html", {"error": None, "username": ""})
@@ -167,7 +167,7 @@ def setup_page(request: Request):
 @router.post("/auth/setup")
 async def setup(request: Request):
     if not store.hosted():
-        return RedirectResponse("/dashboard", status_code=302)
+        return RedirectResponse(home_path(), status_code=302)
     if store.officers_exist():
         return RedirectResponse("/auth/login", status_code=302)
     form = await request.form()
@@ -194,87 +194,7 @@ def _admin(request: Request) -> dict:
     return officer
 
 
-@router.get("/officers")
-def officers_page(request: Request):
-    if not store.hosted():
-        return RedirectResponse("/dashboard", status_code=302)
-    me = _admin(request)
-    notice = request.session.pop(_NOTICE, None)
-    return templates.TemplateResponse(request, "officers.html",
-                                      {"officers": store.officers(), "me": me, "notice": notice,
-                                       "flash_messages": pop_flash(request)})
-
-
-def _to_officers(request: Request, notice: str):
-    request.session[_NOTICE] = notice
-    return RedirectResponse("/officers", status_code=303)
-
-
-@router.post("/officers/add")
-async def add_officer(request: Request):
-    _admin(request)
-    form = await request.form()
-    username = str(form.get("username", "")).strip().lower()
-    problem = officers.username_problem(username) or (None if not store.officer_by_name(username)
-                                                      else "There is an officer with that username already.")
-    if problem:
-        return _to_officers(request, f"Not added: {problem}")
-    temporary = officers.temporary_password()
-    store.add_officer(username, officers.hash_password(temporary))
-    return _to_officers(request, f"{username} can sign in with the temporary password {temporary}. "
-                                 "They must change it at their first sign-in. It is not shown again.")
-
-
-@router.post("/officers/{officer_id}/password")
-async def new_temporary_password(request: Request, officer_id: int):
-    _admin(request)
-    officer = store.officer_by_id(officer_id)
-    if not officer:
-        raise HTTPException(status_code=404, detail="Unknown officer.")
-    temporary = officers.temporary_password()
-    store.update_officer(officer_id, password_hash=officers.hash_password(temporary), must_change_password=True,
-                         failed_attempts=0, locked_until=None)
-    store.end_sessions(officer_id)
-    return _to_officers(request, f"{officer['username']} has a new temporary password: {temporary}. "
-                                 "Their sign-ins were ended; they must change it at their next sign-in.")
-
-
-@router.post("/officers/{officer_id}/admin")
-async def toggle_admin(request: Request, officer_id: int):
-    me = _admin(request)
-    officer = store.officer_by_id(officer_id)
-    if not officer:
-        raise HTTPException(status_code=404, detail="Unknown officer.")
-    if officer["is_admin"] and store.admin_count() <= 1:
-        return _to_officers(request, "Not changed: someone has to be the admin.")
-    store.update_officer(officer_id, is_admin=not officer["is_admin"])
-    return _to_officers(request, f"{officer['username']} is {'now an admin' if not officer['is_admin'] else 'no longer an admin'}.")
-
-
-@router.post("/officers/{officer_id}/disabled")
-async def toggle_disabled(request: Request, officer_id: int):
-    me = _admin(request)
-    officer = store.officer_by_id(officer_id)
-    if not officer:
-        raise HTTPException(status_code=404, detail="Unknown officer.")
-    if not officer["disabled"] and (officer["id"] == me["id"] or (officer["is_admin"] and store.admin_count() <= 1)):
-        return _to_officers(request, "Not changed: you can't disable yourself, and an admin has to stay.")
-    store.update_officer(officer_id, disabled=not officer["disabled"])
-    if not officer["disabled"]:
-        store.end_sessions(officer_id)
-    return _to_officers(request, f"{officer['username']} {'can sign in again' if officer['disabled'] else 'was disabled; their sign-ins were ended'}.")
-
-
-@router.post("/officers/{officer_id}/sessions")
-async def end_sessions(request: Request, officer_id: int):
-    _admin(request)
-    officer = store.officer_by_id(officer_id)
-    if not officer:
-        raise HTTPException(status_code=404, detail="Unknown officer.")
-    return _to_officers(request, f"{store.end_sessions(officer_id)} sign-in(s) of {officer['username']} were ended.")
-
-
-# --- The Angular app's officer management (same rules, JSON instead of redirects) ---------------------------------
+# --- The Officers page of the app
 
 def _officer_json(row: dict) -> dict:
     """What the officer list shows; never the password hash or the lockout bookkeeping."""

@@ -1,4 +1,5 @@
-"""Boss mechanics: hit counting, ingestion of mechanic events/participants, page rows."""
+"""Boss mechanics: hit counting, ingestion of mechanic events/participants, the Mechanics page's rows
+(GET /api/mechanics) and a raider's own hits (GET /api/raiders/{id})."""
 import copy
 import json
 from datetime import datetime
@@ -133,6 +134,8 @@ def test_page_rows_count_hits_apply_cutoff_and_include_zero_players(db):
 
 
 def test_raider_mechanics_tab_lists_hits(db):
+    """The raider page's Mechanics tab (GET /api/raiders/{id}, mechanic_groups): one row per mechanic with
+    every hit's time into the pull and its damage, and none for a role the mechanic leaves out."""
     from fastapi.testclient import TestClient
     from app.database import get_db
     from app.main import app
@@ -149,7 +152,7 @@ def test_raider_mechanics_tab_lists_hits(db):
     db.flush()
     ev = lambda r, m, t, amt: MechanicEvent(fight_id=fight.id, raider_id=r.id, mechanic=m, ability_id=111, time_ms=t, amount=amt)
     db.add_all([
-        ev(dps, "slam", 165_000, 1000), ev(dps, "slam", 170_000, 500),   # a hit at 1:05, one at 1:50
+        ev(dps, "slam", 165_000, 1000), ev(dps, "slam", 170_000, 500),   # a hit at 1:05, one at 1:10
         ev(dps, "slam", 200_000, 700),                                   # third hit at 1:40
         ev(tank, "slam", 165_000, 1000),                                 # tank: excluded role
     ])
@@ -159,19 +162,19 @@ def test_raider_mechanics_tab_lists_hits(db):
     app.dependency_overrides[get_db] = lambda: db
     try:
         with patch("app.mechanics.BOSS_MECHANICS", mechanics):
-            dps_html = TestClient(app).get(f"/raiders/{dps.id}").text
-            tank_html = TestClient(app).get(f"/raiders/{tank.id}").text
+            dps_groups = TestClient(app).get(f"/api/raiders/{dps.id}").json()["mechanic_groups"]
+            tank_groups = TestClient(app).get(f"/api/raiders/{tank.id}").json()["mechanic_groups"]
     finally:
         app.dependency_overrides.clear()
 
-    import re
-    pane = re.search(r'id="mechanicsTab".*?<!-- Tool Usage -->', dps_html, re.S).group(0)
-    assert re.findall(r'font-monospace small">([\d:]+)<', pane) == ["1:05", "1:10", "1:40"]
-    assert re.findall(r'mech-count">(\d+)<', pane) == ["3"]   # summary row: total hits for "Slam"
-    assert ">1.0K<" in pane and ">500<" in pane and ">700<" in pane   # damage per hit
-    assert "Ticks" not in pane and "within 3 s" not in pane   # every hit counts now: no merged-ticks column
-    assert "#fight=7&amp;start=160000&amp;end=170000" in pane
-    assert "No tracked boss mechanics hit Tanky" in tank_html
+    assert [(g["boss"], g["mechanic"]) for g in dps_groups] == [("Gnarlroot", "Slam")]   # one summary row: "Slam"
+    (slam,) = dps_groups
+    assert [h["at"] for h in slam["hits"]] == ["1:05", "1:10", "1:40"]                  # every hit, oldest first
+    assert [h["damage"] for h in slam["hits"]] == [1000, 500, 700]                      # the damage per hit
+    assert [h["link"] for h in slam["hits"]] == [f"https://www.warcraftlogs.com/reports/{rep.wcl_code}"
+                                                 f"#fight=7&start={t - 5_000}&end={t + 5_000}"
+                                                 for t in (165_000, 170_000, 200_000)]
+    assert tank_groups == []   # Slam doesn't count for tanks: nothing to list for Tanky
 
 
 def test_rows_include_per_pull_rate_and_avoidable_damage(db):

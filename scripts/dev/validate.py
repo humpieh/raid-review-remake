@@ -6,13 +6,12 @@
 Every tracked guild by default (one block each, app/guild_cli.py); exits 1 if any guild has a FAIL.
 
 What's stored (deaths, defensives, wipe triggers) is checked for every wipe limit; what's counted (cutoffs,
-mechanics, pages) at --limit, the "Wipe at" filter (default: the agreed 2 deaths).
+mechanics) at --limit, the "Wipe at" filter (default: the agreed 2 deaths).
 
 Sections: pulls (WCL vs stored), deaths (WCL Deaths + Spirit of Redemption vs stored, wipe-wipe flags),
 wipes (is each pull lost at the right moment: wipe triggers recomputed from raw events), mechanics (stored
 events vs a recount of WCL's raw events, the counting rules on what's counted, Ula'tek's eggs per night),
-outliers (nights far from the boss's usual rate, incl. nights with none: data missing?) and pages
-(Mechanics page vs each raider's Mechanics tab, only if the app is running).
+outliers (nights far from the boss's usual rate, incl. nights with none: data missing?).
 
 OK = checked, nothing wrong. FAIL = the app stores or counts something WCL or the rules don't agree with.
 LOOK = not wrong by any rule, worth a human look. WCL data comes from the raw-response cache the import
@@ -20,7 +19,6 @@ filled, so a run costs ~1 point per log (a log's metadata is never cached).
 """
 import argparse
 import json
-import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -28,13 +26,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-import httpx
 
 from app.guild_cli import per_guild
 GUILD = per_guild(__file__)
 
 from scripts.dev.wcltool import client, points
-from app import guilds
 from app.services.raider_names import current_name, load_renames
 from app.database import SessionLocal
 from app.death_limit import DEFAULT_DEATH_LIMIT, MAX_DEATH_LIMIT, counted_casts, counted_deaths
@@ -47,7 +43,6 @@ from app.services.ingestion import SPIRIT_OF_REDEMPTION_BUFF_ID, WIPE_ABILITY_ID
 
 ANGEL_MS = 20_000      # a death logged this soon after a SoR proc is the angel ending (as the import does)
 COLLISION_MS = 500     # restated, not imported: the recount is meant to be independent of the app's code
-APP = "http://127.0.0.1:47820"
 EGG_BOSS, EGG_KEY, SPLASH, WAVES = "Ula'tek", "egg-hatched", 1307635, 1292403
 
 ap = argparse.ArgumentParser()
@@ -452,10 +447,9 @@ for (fid, rid, key), ts in times.items():
                                  for hit in hit_clusters([(t,) for t in ts]))
 
 # Mechanics page totals = the count above (same rules, the page's own code).
-problems, page_rows = [], {}
+problems = []
 for boss in sorted({f.boss_name for f in fights if f.boss_name in BOSS_MECHANICS}, key=boss_order_key):
     rows = _mechanic_rows(db, tier.id, boss, args.night, L)
-    page_rows[boss] = rows
     for r in rows:
         for m in BOSS_MECHANICS[boss]:
             if m.sources[0][0] == "death" or r["counts"][m.key] is None:
@@ -532,37 +526,6 @@ for boss in sorted({f.boss_name for f in fights}, key=boss_order_key):
                 problems.append(f"{boss} {n}, {name}: none in {p} pulls, ~{rate * p:.0f} usual "
                                 f"(reached {ph}: data missing, or not that far?)")
 verdict(problems, "no night is far from its boss's usual rate", "{n} nights stand out", "LOOK")
-
-# ---------------------------------------------------------------- pages
-print("\n== Pages (Mechanics page vs each raider's Mechanics tab)")
-try:
-    httpx.get(f"{APP}/dashboard", timeout=5)
-    up = True
-except httpx.HTTPError:
-    up = False
-if not up:
-    print("  (skipped: the app isn't running)")
-elif guilds.selected_id() != GUILD:
-    print(f"  (skipped: the app shows {guilds.label(guilds.selected_id())}, not this guild)")
-else:
-    problems, pages = [], {}
-    for boss, rows in page_rows.items():
-        boss_html = re.escape(boss.replace("'", "&#39;"))
-        for r in rows:
-            rid = r["raider"].id
-            if rid not in pages:
-                html = httpx.get(f"{APP}/raiders/{rid}?tier_id={tier.id}", cookies={"rr_deaths": str(L)}, timeout=30).text
-                pages[rid] = re.search(r'id="mechanicsTab".*?<!-- Tool Usage -->', html, re.S).group(0)
-            tab = sum(len(re.findall(r'class="mech-hit"', g)) for g in re.findall(
-                rf'<tbody class="mech-group" data-boss="{boss_html}"[^>]*>.*?</tbody>\s*</table>', pages[rid], re.S))
-            cols = sum(n or 0 for n in r["counts"].values())   # the tab lists a two-column hit under both
-            if not args.night and tab != cols:
-                problems.append(f"{boss}, {r['raider'].name}: tab {tab}, page columns {cols}")
-    if args.night:
-        print("  (skipped with --night: the raider tab shows the whole tier)")
-    else:
-        verdict(problems, f"every raider's Mechanics tab matches the Mechanics page ({len(pages)} raiders)",
-                "{n} raider tabs differ from the Mechanics page")
 
 print(f"\nSummary: {totals['OK']} OK, {totals['FAIL']} FAIL, {totals['LOOK']} LOOK")
 if w:

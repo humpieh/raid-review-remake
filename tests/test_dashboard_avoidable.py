@@ -35,8 +35,8 @@ def test_avoidable_damage_counts_like_the_mechanics_page(db):
 
     app.dependency_overrides[get_db] = lambda: db
     try:
-        stats = TestClient(app).get("/dashboard/stats").json()["stats"]
-        boss_only = TestClient(app).get("/dashboard/stats", params={"boss": "Some Boss Without Mechanics"}).json()["stats"]
+        stats = TestClient(app).get("/api/dashboard").json()["s"]
+        boss_only = TestClient(app).get("/api/dashboard", params={"boss": "Some Boss Without Mechanics"}).json()["s"]
     finally:
         app.dependency_overrides.clear()
 

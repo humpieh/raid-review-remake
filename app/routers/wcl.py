@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app import guilds, store
 from app.database import get_db, session_for
-from app.dependencies import flash, safe_next
+from app.dependencies import safe_next
 from app.models import Report
 from app.services import wcl_auth
 from app.services.import_queue import import_queue
@@ -57,8 +57,7 @@ def wcl_login(request: Request, next: str = ""):
 
 def _into_app(back: str, outcome: str) -> Optional[str]:
     """The address that opens the app on the page the sign-in started from, with how it went for that page to say
-    (the app shows no flash messages, so one would wait there until a server-rendered page is opened). None when
-    `back` isn't a page of the app."""
+    (the page says how it went from that). None when `back` isn't a page of the app."""
     if back != _APP and not back.startswith(_APP + "#"):
         return None
     page = back[len(_APP):] or "#/ingest"      # a bare app address: the page that says how it went
@@ -70,25 +69,24 @@ def wcl_callback(request: Request, code: str = "", state: str = "", error: str =
     expected = request.session.pop("wcl_oauth_state", None)
     back = safe_next(request.session.pop("wcl_oauth_next", ""))
     wcl_auth.signin_pending = False
-    outcome, message, category = "signed-in", "Signed in to Warcraft Logs.", "success"
+    outcome = "signed-in"
     if error or not code:
-        outcome, message, category = ("cancelled",
-                                      f"Warcraft Logs sign-in was cancelled{f' ({error})' if error else ''}.", "warning")
+        outcome = "cancelled"
     elif not expected or state != expected:
-        outcome, message, category = ("failed",
-                                      "Warcraft Logs sign-in failed (state mismatch) — please try again.", "danger")
+        outcome = "failed"      # the answer isn't to the sign-in this browser started: another session's, or forged
+        logger.warning("Warcraft Logs sign-in failed: state mismatch")
     else:
         try:
             wcl_auth.exchange_code(code, _redirect_uri(request))
             _reports_cache.clear()
-        except httpx.HTTPError as exc:
+        except httpx.HTTPError:
             logger.exception("WCL token exchange failed")
-            outcome, message, category = "failed", f"Warcraft Logs sign-in failed: {exc}", "danger"
+            outcome = "failed"
     into_app = _into_app(back, outcome)
     if into_app:
         return RedirectResponse(into_app, status_code=302)
-    flash(request, message, category)
-    return RedirectResponse(back, status_code=302)
+    # Started from a page the server renders itself (the welcome page): back there with how it went, for it to say.
+    return RedirectResponse(f"{back}{'&' if '?' in back else '?'}wcl={outcome}", status_code=302)
 
 
 @router.post("/auth/wcl/logout")
@@ -351,7 +349,7 @@ RUN_SECONDS = 100
 
 @router.post("/wcl/import/run")
 def wcl_import_run():
-    """Asked by the page that waits for its imports (app/static/wcl-logs.js) where it used to ask for the
+    """Asked by the app (its ImportQueueService, on every page) where the server pages used to ask for the
     status. Hosted, the request does the queue's work for a while and then answers as the status does; the
     desktop app's thread does the work and this only reports (app/services/import_queue.py)."""
     if store.hosted():
@@ -368,9 +366,9 @@ def wcl_import_run():
 
 @router.post("/wcl/import/finish")
 def wcl_import_finish(request: Request):
-    """Called by the UI once the queue is idle: turns the finished jobs into a flash
-    message for the reloaded page and clears them. `reload` is false when only live-mode
-    checks finished with nothing new (no pull yet, or no Mythic pull in the log yet)."""
+    """Called by the app once the queue stands still (ImportQueueService): clears the finished jobs and says how
+    many ended well or badly, and whether pages should load their data again. `reload` is false when only live-mode
+    checks finished with nothing new (no pull yet, or no tracked pull in the log yet)."""
     finished = import_queue.clear_finished()
     no_pulls = lambda j: j["status"] == "failed" and j["message"].startswith("No Heroic or Mythic boss fights")
     quiet = [j for j in finished if (j["live"] and ((j["status"] == "done" and not j["new_pulls"]) or no_pulls(j)))
@@ -378,16 +376,5 @@ def wcl_import_finish(request: Request):
     finished = [j for j in finished if j not in quiet]
     done = [j for j in finished if j["status"] == "done"]
     failed = [j for j in finished if j["status"] == "failed"]
-    shown = guilds.current_id()
-    names = guilds.labels()
-    who = lambda j: "" if j.get("guild", shown) == shown else f"{names.get(j['guild'], j['guild'])}: "   # another guild's job
-    imported = [j for j in done if not j["update"]]
-    if imported:
-        listed = ", ".join(f"{who(j)}“{j['title']}”" for j in imported)
-        flash(request, f"Imported {len(imported)} log{'s' if len(imported) != 1 else ''}: {listed}.", "success")
-    for j in done:
-        if j["update"]:
-            flash(request, f"{who(j)}Updated “{j['title']}”: {j['message']}.", "success")
-    for j in failed:
-        flash(request, f"{who(j)}Import of “{j['title']}” failed: {j['message']}", "danger")
+    return {"done": len(done), "failed": len(failed), "reload": bool(finished)}
     return {"done": len(done), "failed": len(failed), "reload": bool(finished)}

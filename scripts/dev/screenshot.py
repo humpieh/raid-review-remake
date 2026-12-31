@@ -2,7 +2,7 @@
 (Win32 PrintWindow, works while it's behind other windows), saves a PNG, closes.
 Needs the app running. Look at the PNG to review layout/design changes.
 
-    .venv\\Scripts\\python.exe scripts\\dev\\screenshot.py "http://127.0.0.1:47820/bosses?boss=Sszorak" out.png
+    .venv\\Scripts\\python.exe scripts\\dev\\screenshot.py "http://127.0.0.1:47820/live/#/dashboard" out.png
     (optional 3rd arg: JavaScript to run before the capture, e.g. clicking a tab)
 """
 import ctypes, sys, time

@@ -19,8 +19,8 @@ from app.services import wcl_auth
 from app.services.wcl_auth import TOKEN_URL
 from app.templating import templates
 from app.database import dispose, get_db, session_for
-from app.dependencies import flash, front_path
-from app.models import RaiderRename, Report, Tier
+from app.dependencies import front_path
+from app.models import RaiderRename, Tier
 from app.services.import_queue import import_queue
 from app.services.ingestion import _extract_code
 from app.services.raider_names import merge_renamed
@@ -43,8 +43,8 @@ def guild_nav() -> dict:
 
 
 def context_data(db: Optional[Session], officer: Optional[dict] = None) -> dict:
-    """What every page's sidebar and filter bar are built from (base.html, _ui.html's filter_bar), as plain
-    data: GET /api/context returns it (docs/api/context.md). db is the visitor's session (get_db), with which the
+    """What the app's sidebar and filter bar are built from, as plain data: GET /api/context returns it
+    (docs/api/context.md). db is the visitor's session (get_db), with which the
     difficulty switch counts the pulls of the guild and tier they look at; without one (no guild is shown) there
     is nothing to count or to list. officer is the signed-in hosted officer (or None on the desktop app)."""
     nav = guild_nav()
@@ -77,7 +77,7 @@ def welcome(request: Request):
     return templates.TemplateResponse(request, "welcome.html", {
         "has_credentials": bool(settings.wcl_client_id and settings.wcl_client_secret), "port": settings.port,
         # A log that is unlisted or private on Warcraft Logs can only be read as the signed-in user, so the
-        # first guild needs the sign-in offered here already (the Ingest dropdown comes with a guild).
+        # first guild needs the sign-in offered here already (the app's Ingest page comes with a guild).
         "signed_in": bool(wcl_auth.get_user_token()), "hosted": store.hosted()})
 
 
@@ -174,10 +174,6 @@ def add_guild(body: AddRequest, request: Request):
         prepare_guild(g.id)
     guilds.select(g.id, request.session)
     label = guilds.label(g.id)
-    if new:
-        flash(request, f"Added {label}. Nothing is imported yet: pick the logs on the Ingest page.", "success")
-    else:
-        flash(request, f"{label} is already tracked.", "info")
     return {"guild": g.id, "label": label, "new": new, "queued": 0}
 
 
@@ -193,7 +189,7 @@ def set_label(body: LabelRequest):
 
 
 @router.post("/guilds/{guild_id}/delete")
-def delete_guild(guild_id: str, request: Request):
+def delete_guild(guild_id: str):
     """Delete a guild and its database."""
     from app.routers.wcl import _reports_cache
     from app.services.live_import import live_imports
@@ -217,13 +213,11 @@ def delete_guild(guild_id: str, request: Request):
             shutil.rmtree(g.folder, ignore_errors=not g.folder.exists())
     except OSError:
         logger.exception("Deleting %s failed", g.folder)
-        flash(request, f"Deleted {label}, but its folder couldn't be removed ({g.folder}).", "warning")
+        return {"ok": True, "warning": f"{label} was deleted, but its folder couldn't be removed."}
     except Exception:
         logger.exception("Deleting %s's tables on the hosted database failed", guild_id)
-        flash(request, f"Deleted {label}, but its tables on the hosted database couldn't be removed.", "warning")
-    else:
-        flash(request, f"Deleted {label} and its data.", "success")
-    return {"ok": True}
+        return {"ok": True, "warning": f"{label} was deleted, but its tables on the hosted database couldn't be removed."}
+    return {"ok": True, "warning": None}
 
 
 class RenameRequest(BaseModel):

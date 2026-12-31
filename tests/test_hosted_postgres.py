@@ -234,17 +234,17 @@ def test_a_log_is_imported_into_a_guilds_schema_on_postgresql(hosted):
         assert db.query(Raider).filter_by(name="Alpha Raider").count() == 1     # what was there is still there
     with database.session_for("zz-test-beta") as db:
         assert db.query(Report).count() == 0 and db.query(Fight).count() == 0    # the other guild's: untouched
-    # ... and the pages read it back. This visitor looks at that guild (app/main.py puts the choice in a
-    # context variable, so it is set here for the test's main thread, where the test client runs the app).
+    # ... and the app reads it back, from its endpoints. This visitor looks at that guild (app/main.py puts the
+    # choice in a context variable, so it is set here for the test's main thread, where the test client runs the app).
     from fastapi.testclient import TestClient
     from app.main import app
     token = guilds.use_guild("zz-test-alpha")
     try:
         client = TestClient(app)
-        for path in ("/dashboard", "/dashboard/stats", "/tiers", "/bosses", "/mechanics", "/tools",
-                     "/guilds/renames", "/raiders/1"):
-            page = client.get(path)
-            assert page.status_code == 200, (path, page.text[:300])
+        for path in ("/api/dashboard", "/api/context", "/api/bosses", "/api/mechanics", "/api/tools",
+                     "/guilds/renames", "/api/raiders/1"):
+            answer = client.get(path)
+            assert answer.status_code == 200, (path, answer.text[:300])
     finally:
         guilds.forget_guild(token)
 

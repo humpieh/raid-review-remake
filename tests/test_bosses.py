@@ -1,12 +1,7 @@
-"""Bosses page: progression and wipe analysis."""
+"""Bosses: progression and wipe analysis (boss_report, what each section of GET /api/bosses is built from)."""
 import json
-import re
 from datetime import datetime
 
-from fastapi.testclient import TestClient
-
-from app.database import get_db
-from app.main import app
 from app.models import Death, EncounterPhase, Fight, FightPlayer, Raider, Report, Tier
 from app.routers.bosses import boss_report, phase_at, phase_path
 
@@ -113,14 +108,3 @@ def test_repeated_phases_are_numbered(db):
     db.commit()
     s = boss_report(db, tier.id, "Boss")
     assert s["furthest"] == "Stage Two #2"
-
-
-def test_bosses_page_renders(db):
-    _seed(db)
-    app.dependency_overrides[get_db] = lambda: db
-    try:
-        html = TestClient(app).get("/bosses").text
-    finally:
-        app.dependency_overrides.clear()
-    assert re.findall(r'rr-section-title mb-0">([^<]+)<', html) == ["Boss"]
-    assert html.count('class="pull"') == 3 and html.count('class="kill"') == 1 and "Killed" in html

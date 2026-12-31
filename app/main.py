@@ -5,8 +5,8 @@ import sys
 from contextlib import asynccontextmanager
 from urllib.parse import quote
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -16,7 +16,6 @@ from app.db_setup import is_current, prepare_guild
 from app.dependencies import home_path
 from app.routers import (auth, bosses, dashboard, guilds as guilds_router, improve, mechanics, raiders, rule_tester,
                          system, tools, view, wcl)
-from app.services import updates
 from app.services import officers
 from app.services.auto_import import auto_importer
 
@@ -41,9 +40,8 @@ async def lifespan(app: FastAPI):
         for g in guilds.all_guilds():
             prepare_guild(g.id)
     if not store.hosted():
-        auto_importer.start()   # does nothing until switched on (Ingest dropdown, per guild); hosted: the
+        auto_importer.start()    # does nothing until switched on (the Ingest page, per guild); hosted: the
         #                           minute trigger checks (app/routers/system.py)
-    updates.start()         # installed app only: is there a newer release?
     yield
 
 
@@ -64,9 +62,9 @@ async def this_request_guild(request, call_next):
         difficulty.forget(view_token)
 
 
-# The desktop app's session cookie only carries flash messages, so a fresh key per launch is fine. A hosted
-# deployment has several instances and also keeps the Warcraft Logs sign-in check in the cookie, so its host
-# supplies SESSION_SECRET (and the cookie is then HTTPS-only).
+# The desktop app's session cookie carries nothing that has to outlive a launch, so a fresh key per launch is
+# fine. A hosted deployment has several instances and also keeps the Warcraft Logs sign-in check in the cookie,
+# so its host supplies SESSION_SECRET (and the cookie is then HTTPS-only).
 _session_secret = os.environ.get("SESSION_SECRET")
 app.add_middleware(SessionMiddleware, secret_key=_session_secret or secrets.token_hex(32), same_site="lax",
                    https_only=bool(_session_secret))
@@ -74,17 +72,17 @@ app.add_middleware(SessionMiddleware, secret_key=_session_secret or secrets.toke
 
 @app.middleware("http")
 async def no_stale_static(request, call_next):
-    # The desktop window keeps its browser cache between launches (so the WCL login
-    # persists); make it revalidate our own JS/CSS so updates show up immediately.
+    # The desktop window keeps its browser cache between launches (so the WCL login persists); make it revalidate
+    # our own files, the app's included (its index names the build's script files), so an update shows at once.
     response = await call_next(request)
-    if request.url.path.startswith("/static/"):
+    if request.url.path.startswith(("/static/", "/live")):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
 
 # Paths that work before any guild is tracked (the welcome page and what it needs).
 _NO_GUILD_OK = ("/static/", "/welcome", "/guilds/add", "/auth/", "/settings/wcl-client", "/view/difficulty",
-                 "/officers", "/api/officers", "/live/", "/api/system/")
+                 "/api/officers", "/live/", "/api/system/")
 
 
 @app.middleware("http")
@@ -168,12 +166,72 @@ def favicon():
 
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 
-# The Angular app (web/, built with `ng build`): the hosted site's default interface (app/dependencies.py:
-# front_path), with the log watcher of live mode in it (app/services/live_import.py). Built files aren't kept
-# in git, so it is served when a build is there; the deploy script refuses a deployment without them.
+# The Angular app (web/, built with `ng build`) is the interface, on the hosted site and in the desktop window
+# alike (app/desktop.py, app/dependencies.py: front_path). Built files aren't kept in git: the deploy script and
+# the portable build refuse to go without them; run from source without them, /live/ says how to make them.
+# The desktop app's stand-in for the app's service worker (worker_that_leaves_on_the_desktop below): one that
+# removes itself.
+_WORKER_THAT_LEAVES = """\
+// The desktop app's stand-in for the app's service worker (app/main.py): one that removes itself. A browser
+// replaces a registered worker only with a script at its own address, so this is what a window that registered
+// the real one with an earlier build gets when it asks again. The caches go first, once the worker this one
+// replaced has finished its last writes (a worker is stopped once its registration is gone, so nothing may be
+// left for after that); then the registration, so that nothing can keep it; then the pages it served are
+// loaded again from the app. A browser may not ask for a day (it keeps the real one in its ordinary cache),
+// so the app itself removes the registration too when it starts (web/src/app/core/service-worker.ts).
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const pages = await self.clients.matchAll({ type: 'window' });
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    for (const key of await caches.keys()) await caches.delete(key);
+    await self.registration.unregister();
+    for (const page of pages) {
+      try { await page.navigate(page.url); } catch (error) { /* already loading, or going away */ }
+    }
+  })());
+});
+"""
+
 _angular = PROJECT_DIR / "web" / "dist" / "raid-review-web" / "browser"
-if _angular.is_dir():
+if (_angular / "index.html").is_file():      # a build that failed half-way leaves the folder without it
+    if not store.hosted():
+
+        @app.get("/live", include_in_schema=False)
+        def desktop_app_page_without_slash() -> RedirectResponse:
+            return RedirectResponse(url="/live/")
+
+        @app.get("/live/", include_in_schema=False)
+        def desktop_app_page() -> HTMLResponse:
+            """The built app's page, marked as shown in the desktop window: the app reads the mark when it starts and
+            then registers no service worker and removes one that an earlier build left (web/src/app/core/
+            service-worker.ts), so the app on screen is always the one on the disk."""
+            page = (_angular / "index.html").read_text(encoding="utf-8")
+            return HTMLResponse(page.replace("<head>", '<head>\n<meta name="raid-review-desktop" content="1">', 1),
+                                headers={"Cache-Control": "no-cache"})
+
+        @app.get("/live/ngsw-worker.js", include_in_schema=False)
+        def worker_that_leaves_on_the_desktop() -> Response:
+            """The desktop window keeps its storage between launches and its server is on the same computer, so the
+            app's service worker has nothing to cache for it: a stored shell would only outlive an update. The
+            browser replaces a registered worker only with a script at its own address, and a window that ran an
+            earlier build (until 31 December 2026) still holds the real one: this takes its place, removes itself
+            and its caches, and loads the pages it served again. (The hosted site keeps the real worker.)"""
+            return Response(_WORKER_THAT_LEAVES, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
     app.mount("/live", StaticFiles(directory=_angular, html=True), name="live")
+else:
+
+    @app.get("/live/{path:path}", response_class=HTMLResponse, include_in_schema=False)
+    def app_not_built(path: str) -> HTMLResponse:
+        return HTMLResponse(
+            "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Raid Review</title>"
+            "<body style=\"font-family:system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 1rem;line-height:1.5\">"
+            "<h1>Raid Review's pages are not built</h1>"
+            "<p>The pages are the Angular app in <code>web/</code>, and its build (<code>web/dist</code>) is missing. "
+            "In the repository, run:</p><pre>cd web\nnpm install\nnpm run build</pre>"
+            "<p>then load this page again.</p></body></html>")
+
 
 app.include_router(dashboard.router)
 app.include_router(raiders.router)

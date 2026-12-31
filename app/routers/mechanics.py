@@ -1,18 +1,16 @@
 from datetime import date, datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
 from sqlalchemy import String, cast, func
 from sqlalchemy.orm import Session
 
 from app import difficulty
 from app.database import get_db
-from app.death_limit import DEFAULT_DEATH_LIMIT, counted_deaths, death_limit
-from app.templating import templates
-from app.dependencies import pop_flash
+from app.death_limit import DEFAULT_DEATH_LIMIT, death_limit
 from app.mechanics import BOSS_MECHANICS, Mechanic, boss_order_key, hits_in_pulls
-from app.models import Death, Fight, FightPlayer, Raider, Report, Tier
+from app.models import Fight, Raider, Report, Tier
 
 router = APIRouter()
 
@@ -20,7 +18,7 @@ router = APIRouter()
 # --- The pages as JSON (docs/api/): the Angular app shows the same pages ----------------------------------------------
 
 def tier_data(t: Tier) -> dict:
-    """A tier as the filter bar lists it (_ui.html filter_bar)."""
+    """A tier as the app's filter bar lists it."""
     return {"id": t.id, "name": t.name, "is_current": t.is_current}
 
 
@@ -163,22 +161,6 @@ def mechanics_context(db: Session, tier_id: Optional[int] = None, night: Optiona
         "selected_boss": selected_boss,
         "sections": sections,
     }
-
-
-@router.get("/mechanics", response_class=HTMLResponse)
-def mechanics_page(
-    request: Request,
-    tier_id: Optional[int] = Query(default=None),
-    night: Optional[str] = Query(default=None),
-    boss: Optional[str] = Query(default=None),
-    db: Session = Depends(get_db),
-    limit: int = Depends(death_limit),
-):
-    return templates.TemplateResponse(request, "mechanics.html", {
-        "request": request,
-        "flash_messages": pop_flash(request),
-        **mechanics_context(db, tier_id, night, boss, limit),
-    })
 
 
 @router.get("/api/mechanics")

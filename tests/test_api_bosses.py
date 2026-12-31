@@ -1,8 +1,7 @@
-"""The Bosses and Mechanics pages as JSON for the Angular app (docs/api/bosses.md, docs/api/mechanics.md):
-GET /api/bosses and GET /api/mechanics answer what the pages are built from, as plain data, for the visitor's
-guild and the difficulty they are looking at. The blame-by-hand routes of the Bosses page are here too."""
+"""GET /api/bosses and GET /api/mechanics: the data the app's Bosses and Mechanics pages are built from (web/;
+docs/api/bosses.md, docs/api/mechanics.md), as plain data for the visitor's guild and the difficulty they are
+looking at. The blame-by-hand routes of the Bosses page are here too."""
 import json
-import re
 from contextlib import contextmanager
 from datetime import date, datetime
 from types import SimpleNamespace
@@ -15,7 +14,6 @@ from fastapi.testclient import TestClient
 from app import difficulty
 from app.database import get_db
 from app.death_limit import DEFAULT_DEATH_LIMIT
-from app.dependencies import flash
 from app.main import app
 from app.mechanics import Mechanic, WipeTrigger
 from app.models import Death, EncounterPhase, Fight, FightPlayer, MechanicEvent, Raider, Report, Tier, WipeBlame
@@ -35,7 +33,7 @@ MECHS = {"First Boss": [Mechanic("hit", "Hit", "Standing in the slam", (("damage
 @pytest.fixture()
 def client(db):
     """The app on the test's database. Each request's session is told the difficulty its visitor looks at, as
-    get_db does for a page (app/database.py); between requests the session sees every pull again."""
+    get_db does for a request (app/database.py); between requests the session sees every pull again."""
     def page_session():
         db.info["difficulty_view"] = difficulty.current_id()
         try:
@@ -51,13 +49,13 @@ def client(db):
 
 @pytest.fixture()
 def mechanics_client(client):
-    with patch("app.routers.mechanics.BOSS_MECHANICS", MECHS):   # as the Mechanics page tests: "Untracked Boss" has none
+    with patch("app.routers.mechanics.BOSS_MECHANICS", MECHS):   # as test_mechanics.py: "Untracked Boss" has none
         yield client
 
 
 @contextmanager
 def looking_at(db, shown):
-    """The test's own session while it is a page's whose visitor looks at one difficulty."""
+    """The test's own session while it is a request's whose visitor looks at one difficulty."""
     db.info["difficulty_view"] = shown
     try:
         yield db
@@ -158,16 +156,6 @@ def _player(r):
     return {"id": r.id, "name": r.name, "role": r.role, "class_name": r.class_name}
 
 
-def _options(html, select_id):
-    """A filter bar's option values, in order (_ui.html filter_bar)."""
-    select = re.search(r'<select[^>]*id="%s".*?</select>' % select_id, html, re.S).group(0)
-    return re.findall(r'<option value="([^"]*)"', select)
-
-
-def _sections(html):
-    return re.findall(r'<h2 class="rr-section-title mb-0">([^<]+)</h2>', html)
-
-
 def _assert_plain(value, path="$"):
     """Only what JSON has is left: no ORM row, no dataclass, no tuple, no datetime, and every key a string."""
     assert type(value) in (dict, list) or value is None or type(value) in (str, bool, int, float), \
@@ -244,30 +232,22 @@ def test_bosses_json_is_what_the_page_is_built_from(client, db):
     assert eggs["chart"]["bands"] == [] and eggs["chart"]["by_phase"] is False
 
 
-def test_bosses_page_and_json_are_built_from_the_same_data(client, db):
+def test_bosses_json_has_a_chart_point_per_pull_and_every_lost_pull_listed(client, db):
+    """Across the sections: the chart holds one point per pull of the tier (a wipe or a kill), and every pull
+    lost to a wipe trigger is listed with the cause the log proved or none."""
     s = _seed_bosses(db)
-    html = client.get("/bosses").text
     data = client.get("/api/bosses").json()
-    with looking_at(db, MYTHIC):
-        assert data == plain_data(bosses.bosses_context(db))
-    # What test_bosses.py reads off the page is what the JSON says.
-    assert _sections(html) == [x["boss"] for x in data["sections"]]
     points = [p for x in data["sections"] for p in x["chart"]["points"]]
-    assert html.count('class="pull"') == sum(not p["kill"] for p in points) == 5
-    assert html.count('class="kill"') == sum(p["kill"] for p in points) == 1 and "Killed" in html
-    assert re.findall(r'<tr data-fight="(\d+)"', html) == [
-        str(l["fight_id"]) for x in data["sections"] for l in reversed(x["lost_pulls"])]     # newest first on the page
-    assert "Caustic Waves hatched their egg" in html and ">Cause unknown, check VOD<" in html
-    assert _options(html, "bossFilter") == [""] + data["boss_names"]
-    assert _options(html, "nightFilter") == [""] + data["raid_nights"]
-    assert _options(html, "tierFilter") == [str(t["id"]) for t in data["all_tiers"]]
+    assert len(points) == 6 and sum(not p["kill"] for p in points) == 5
+    assert sum(p["kill"] for p in points) == 1
+    assert [(l["fight_id"], l["cause"]) for x in data["sections"] for l in x["lost_pulls"]] == [
+        (s.lost[0].id, "Caustic Waves hatched their egg"), (s.lost[1].id, None)]  # cause unknown: for the owner's VOD
 
 
 def test_bosses_filters_are_the_pages_filters(client, db):
     s = _seed_bosses(db)
     one = client.get("/api/bosses", params={"boss": "Egg Boss"}).json()
     assert one["selected_boss"] == "Egg Boss" and [x["boss"] for x in one["sections"]] == ["Egg Boss"]
-    assert _sections(client.get("/bosses", params={"boss": "Egg Boss"}).text) == ["Egg Boss"]
     every = client.get("/api/bosses", params={"boss": "Nope"}).json()               # not a boss of this tier: all of them
     assert every["selected_boss"] == "" and [x["boss"] for x in every["sections"]] == ["Boss", "Egg Boss"]
     night = client.get("/api/bosses", params={"night": "2026-10-01"}).json()
@@ -284,7 +264,6 @@ def test_a_visitor_looking_at_heroic_sees_heroic_pulls_on_the_bosses_page(client
     assert client.post("/view/difficulty", json={"difficulty": HEROIC}).json() == {
         "ok": True, "difficulty": HEROIC, "name": "Heroic"}
     data = client.get("/api/bosses").json()
-    html = client.get("/bosses").text
     assert data["boss_names"] == ["Boss"]                     # Egg Boss was only pulled on Mythic
     (boss,) = data["sections"]
     assert (boss["pulls"], boss["kills"], boss["best"], boss["wipes"], boss["first_kill"]) == (2, 0, 12.0, 2, None)
@@ -293,7 +272,6 @@ def test_a_visitor_looking_at_heroic_sees_heroic_pulls_on_the_bosses_page(client
     assert [(n["night"], n["pulls"], n["best"]) for n in boss["nights"]] == [("2026-10-01", 1, 60.0), ("2026-10-08", 1, 12.0)]
     assert (boss["end_phase"], boss["deaths_by_phase"]) == ([["Stage One", 1], ["Stage Two", 1]],) * 2
     assert {p["raider"]["name"]: p["count"] for p in boss["first_dyers"]} == {"Alice": 1, "Bob": 1}
-    assert _sections(html) == ["Boss"] and html.count('class="pull"') == 2
 
 
 def test_mechanics_json_is_what_the_page_is_built_from(mechanics_client, db):
@@ -324,31 +302,15 @@ def test_mechanics_json_is_what_the_page_is_built_from(mechanics_client, db):
                       "rows": [], "totals": {"slam": 0}}
 
 
-def test_mechanics_page_and_json_are_built_from_the_same_data(mechanics_client, db):
-    _seed_mechanics(db)
-    html = mechanics_client.get("/mechanics").text
-    data = mechanics_client.get("/api/mechanics").json()
-    with looking_at(db, MYTHIC):
-        assert data == plain_data(mechanics.mechanics_context(db))
-    assert _sections(html) == [x["boss"] for x in data["sections"]]
-    assert _options(html, "bossFilter") == [""] + data["boss_names"]
-    first = data["sections"][0]
-    assert re.findall(r'data-sort="([^"]+)" class="text-nowrap mech-player', html)[:2] == [r["raider"]["name"] for r in first["rows"]]
-    assert re.findall(r'mech-total" data-sort="(\d+)"', html)[:2] == [str(r["total"]) for r in first["rows"]]
-    assert 'title="Not counted for tanks">—' in html                          # the "—" cell: Bob's role, from the JSON row
-    assert 'Hit <strong>3</strong>' in html                                   # the chip: the per-mechanic total
-
-
 def test_mechanics_filters_are_the_pages_filters(mechanics_client, db):
     _seed_mechanics(db)
     one = mechanics_client.get("/api/mechanics", params={"boss": "Second Boss"}).json()
     assert one["selected_boss"] == "Second Boss" and [x["boss"] for x in one["sections"]] == ["Second Boss"]
-    assert _sections(mechanics_client.get("/mechanics", params={"boss": "Second Boss"}).text) == ["Second Boss"]
     every = mechanics_client.get("/api/mechanics", params={"boss": "Nope"}).json()
     assert every["selected_boss"] == "" and [x["boss"] for x in every["sections"]] == ["First Boss", "Second Boss"]
     night = mechanics_client.get("/api/mechanics", params={"night": "2026-10-08"}).json()
     assert night["selected_night"] == "2026-10-08"
-    assert _options(mechanics_client.get("/mechanics", params={"night": "2026-10-08"}).text, "bossFilter") == ["", "First Boss"]
+    assert night["boss_names"] == ["First Boss"]            # only the bosses pulled that night are offered
     assert [x["boss"] for x in night["sections"]] == ["First Boss"]
     (row, tank), = [x["rows"][:2] for x in night["sections"]]
     assert (row["raider"]["name"], row["pulls"], row["counts"], row["per_pull"], row["damage"]) == ("Alice", 1, {"hit": 1}, 1.0, 1000)
@@ -365,7 +327,6 @@ def test_a_visitor_looking_at_heroic_sees_heroic_pulls_on_the_mechanics_page(mec
     assert alice == {"raider": _player(s.alice), "pulls": 1, "counts": {"hit": 3}, "total": 3, "per_pull": 3.0,
                      "damage": 1000, "damage_by": {"hit": 1000}, "damage_per_pull": 1000.0}
     assert (bob["pulls"], bob["counts"]) == (1, {"hit": None})
-    assert _sections(mechanics_client.get("/mechanics").text) == ["First Boss"]
 
 
 def _plain_route_answer(db, build, route):
@@ -402,24 +363,9 @@ def test_plain_data_turns_rows_and_dates_into_json_and_refuses_the_rest(db):
     with pytest.raises(TypeError, match="Request"):
         plain_data(object.__new__(Request))
     with pytest.raises(TypeError, match="Report"):
-        plain_data(s.zone.reports[0])            # an ORM row no page shows as it is: not silently dumped
+        plain_data(s.zone.reports[0])            # an ORM row the app never shows as it is: not silently dumped
     with pytest.raises(TypeError, match="key"):
         plain_data({None: 1})
-
-
-def test_json_calls_leave_the_flash_messages_to_the_pages(client, db):
-    @app.get("/_flash")
-    def _flash(request: Request):
-        flash(request, "Kept for the page", "info")
-        return {"ok": True}
-
-    try:
-        client.get("/_flash")
-        for path in ("/api/bosses", "/api/mechanics"):
-            assert set(client.get(path).json()) == FILTERS | {"sections"}    # no flash, no request, no helpers
-        assert "Kept for the page" in client.get("/bosses").text
-    finally:
-        app.router.routes.remove(next(r for r in app.router.routes if getattr(r, "path", "") == "/_flash"))
 
 
 def test_without_a_tier_both_answer_with_empty_filters(client):
@@ -450,7 +396,7 @@ def test_blame_by_hand_routes(client, db):
     assert (pull["raiders"], pull["by_hand"]) == ([], {})
     # Only a pull lost to a wipe trigger, of the difficulty the visitor looks at, can be blamed.
     mythic_id, heroic_lost_id, alice_id = s.mythic[0].id, s.heroic_lost.id, s.alice.id
-    db.expunge_all()                             # as a page's fresh session: db.get asks the database again
+    db.expunge_all()                             # as a fresh request's session: db.get asks the database again
     assert client.get("/bosses/blame/candidates", params={"fight_id": mythic_id}).status_code == 404
     assert client.get("/bosses/blame/candidates", params={"fight_id": heroic_lost_id}).status_code == 404   # a Heroic pull
     for path in ("/bosses/blame", "/bosses/blame/remove"):

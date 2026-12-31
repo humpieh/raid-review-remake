@@ -1,6 +1,5 @@
-"""Raider Overview: pulls are the pulls the raider was in, not every pull of the boss."""
-import html as html_lib
-import re
+"""Raider Overview as the Angular app reads it (GET /api/raiders/{id}): pulls are the pulls the raider was in,
+not every pull of the boss; the Parses tab lists every kill per boss, oldest first."""
 from datetime import datetime
 
 from fastapi.testclient import TestClient
@@ -29,13 +28,13 @@ def test_pulls_count_only_the_raiders_own_pulls(db):
 
     app.dependency_overrides[get_db] = lambda: db
     try:
-        html = TestClient(app).get(f"/raiders/{bench.id}").text
+        summary = TestClient(app).get(f"/api/raiders/{bench.id}").json()["boss_summary"]
     finally:
         app.dependency_overrides.clear()
 
-    rows = re.findall(r'<tr data-boss="([^"]+)" data-nights="([^"]*)".*?data-total-pulls="(\d+)"\s+'
-                      r'data-pull-counts="([^"]*)"', html, re.S)
-    assert rows == [("Boss", "2026-10-08", "2", "2026-10-08:2")]   # not 10 pulls; no "Other Boss" row
+    # One row per boss the raider played: the boss, its nights, the pulls and the pulls per night.
+    rows = [(b["boss_name"], b["nights"], b["pulls"], b["night_pulls"]) for b in summary]
+    assert rows == [("Boss", ["2026-10-08"], 2, {"2026-10-08": 2})]   # not 10 pulls; no "Other Boss" row
 
 
 def test_parses_tab_lists_every_kill_per_boss(db):
@@ -58,11 +57,14 @@ def test_parses_tab_lists_every_kill_per_boss(db):
 
     app.dependency_overrides[get_db] = lambda: db
     try:
-        html = TestClient(app).get(f"/raiders/{me.id}").text
+        parse_rows = TestClient(app).get(f"/api/raiders/{me.id}").json()["parse_rows"]
     finally:
         app.dependency_overrides.clear()
 
-    chips = re.findall(r'class="rr-parse-chip pc-(\w+)" href="([^"]+)"', html)
-    assert [c for c, _ in chips] == ["orange", "green"]                       # oldest kill first, WCL colours
-    assert html_lib.unescape(chips[0][1]) == f"https://www.warcraftlogs.com/reports/{'C' * 16}#fight=4&type=damage-done"
-    assert re.search(r'<tr data-boss="Other Boss".*?parse-none"\s*>no kill', html, re.S)   # pulled, no kill
+    # Every boss they pulled, each with its kills: oldest kill first, with its Warcraft Logs link.
+    assert [(r["boss_name"], r["nights"]) for r in parse_rows] == [("Boss", ["2026-10-01"]), ("Other Boss", ["2026-10-01"])]
+    boss, other = parse_rows
+    assert [(k["parse"], k["link"]) for k in boss["kills"]] == [
+        (96.4, f"https://www.warcraftlogs.com/reports/{'C' * 16}#fight=4&type=damage-done"),
+        (42, f"https://www.warcraftlogs.com/reports/{'C' * 16}#fight=9&type=damage-done")]
+    assert other["kills"] == []                                                   # pulled, no kill

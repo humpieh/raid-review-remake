@@ -1,14 +1,13 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import String, case, cast, func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.death_limit import counted_casts, counted_deaths, death_limit, trigger_counts
-from app.templating import templates
-from app.dependencies import flash, home_path, pop_flash
+from app.dependencies import home_path
 from app.mechanics import BOSS_MECHANICS, boss_order_key
 from app.models import CastEvent, Death, Fight, FightPlayer, Raider, Report, Tier, WipeBlame
 from app.routers.mechanics import _mechanic_rows
@@ -99,7 +98,7 @@ def root(request: Request):
 
 
 def _tier_data(tier: Optional[Tier]) -> Optional[dict]:
-    """A tier as plain data: every column the page's template can read (dates as ISO 8601)."""
+    """A tier as plain data: the columns the app's tier picker reads (dates as ISO 8601)."""
     if tier is None:
         return None
     return {"id": tier.id, "name": tier.name, "wcl_zone_id": tier.wcl_zone_id,
@@ -115,16 +114,15 @@ def _raider_data(raider: Raider) -> dict:
 
 
 def _plain_stats(stats: dict) -> dict:
-    """_roster_stats as JSON carries it (the page's script reads it this way too): every per-raider map with
-    its raider ids as strings, the summary as it is."""
+    """_roster_stats as JSON carries it: every per-raider map with its raider ids as strings, the summary as it is."""
     return {key: ({str(rid): n for rid, n in values.items()} if key != "summary" else values)
             for key, values in stats.items()}
 
 
 def dashboard_context(db: Session, tier_id: Optional[int], night: Optional[str], boss: Optional[str],
                       limit: int) -> dict:
-    """What the dashboard page is built from (dashboard.html), as plain data. The page renders it and
-    GET /api/dashboard returns it (docs/api/dashboard.md). db is the visitor's session (get_db), so it holds
+    """What the app's Dashboard page is built from, as plain data: GET /api/dashboard returns it
+    (docs/api/dashboard.md). db is the visitor's session (get_db), so it holds
     the difficulty they look at (app/difficulty.py)."""
     all_tiers = [_tier_data(t) for t in db.query(Tier).order_by(Tier.id)]
     tier = (
@@ -189,22 +187,6 @@ def dashboard_context(db: Session, tier_id: Optional[int], night: Optional[str],
     }
 
 
-@router.get("/dashboard", response_class=HTMLResponse)
-def dashboard(
-    request: Request,
-    db: Session = Depends(get_db),
-    tier_id: Optional[int] = Query(default=None),
-    night: Optional[str] = Query(default=None),
-    boss: Optional[str] = Query(default=None),
-    limit: int = Depends(death_limit),
-):
-    return templates.TemplateResponse(request, "dashboard.html", {
-        **dashboard_context(db, tier_id, night, boss, limit),
-        "request": request,
-        "flash_messages": pop_flash(request),
-    })
-
-
 @router.get("/api/dashboard")
 def dashboard_json(
     request: Request,
@@ -214,62 +196,18 @@ def dashboard_json(
     boss: Optional[str] = Query(default=None),
     limit: int = Depends(death_limit),
 ):
-    """The dashboard page's data as JSON, for the Angular app: the page's own context (dashboard_context)
-    with the page's filters. docs/api/dashboard.md."""
+    """The Dashboard page's data for the app (dashboard_context), with the page's filters. docs/api/dashboard.md."""
     return JSONResponse(dashboard_context(db, tier_id, night, boss, limit))
 
 
-@router.get("/dashboard/stats")
-def dashboard_stats(
-    request: Request,
-    db: Session = Depends(get_db),
-    tier_id: Optional[int] = Query(default=None),
-    night: Optional[str] = Query(default=None),
-    boss: Optional[str] = Query(default=None),
-    limit: int = Depends(death_limit),
-):
-    """Lightweight JSON endpoint for in-place dashboard updates."""
-    tier = (
-        db.query(Tier).filter(Tier.id == tier_id).first()
-        if tier_id else _get_current_tier(db)
-    )
-    if not tier:
-        return JSONResponse({"stats": {}, "boss_names": []})
-
-    boss_q = db.query(Fight.boss_name).join(Report).filter(Report.tier_id == tier.id)
-    if night:
-        boss_q = boss_q.filter(cast(func.date(Report.report_date), String) == night)
-    boss_names = sorted((r[0] for r in boss_q.distinct().all()), key=boss_order_key)
-
-    stats = _roster_stats(db, tier, night, boss, limit)
-    return JSONResponse({
-        "stats": _plain_stats(stats),
-        "boss_names": boss_names,
-    })
-
-
-@router.get("/tiers", response_class=HTMLResponse)
-def tiers_page(request: Request, db: Session = Depends(get_db)):
-    tiers = db.query(Tier).order_by(Tier.id).all()
-    return templates.TemplateResponse(request, "tiers.html", {
-        "request": request,
-        "flash_messages": pop_flash(request),
-        "tiers": tiers,
-    })
-
-
 @router.post("/tiers/{tier_id}/set-current")
-def set_current_tier(
-    tier_id: int,
-    request: Request,
-    db: Session = Depends(get_db),
-):
+def set_current_tier(tier_id: int, db: Session = Depends(get_db)):
+    """Make a tier the one every page shows by default (the app's Tiers page)."""
     db.query(Tier).update({"is_current": False})
     tier = db.query(Tier).filter(Tier.id == tier_id).first()
     if not tier:
-        flash(request, "Tier not found.", "danger")
-    else:
-        tier.is_current = True
-        flash(request, f"Active tier set to {tier.name}.", "success")
+        db.rollback()      # nothing changes: the tiers keep their current one
+        raise HTTPException(status_code=404, detail="Tier not found.")
+    tier.is_current = True
     db.commit()
-    return RedirectResponse(url="/tiers", status_code=302)
+    return {"ok": True, "name": tier.name}

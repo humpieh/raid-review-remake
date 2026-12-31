@@ -71,8 +71,8 @@ def test_the_switch_counts_every_difficulty_and_the_visitor_picks_one(db):
 
 
 def test_the_visitor_picks_the_difficulty_in_their_session(db):
-    """The switch's route keeps the choice in the visitor's session; every request then shows it. Another
-    visitor's choice is their own."""
+    """The switch's route keeps the choice in the visitor's session; every request then shows it, the switch the
+    app's shell reads (GET /api/context) among them. Another visitor's choice is their own."""
     _pulls(db, (4, 4, 5))
     shown = []
 
@@ -90,9 +90,10 @@ def test_the_visitor_picks_the_difficulty_in_their_session(db):
         assert mine.get("/_shown_difficulty").json()["difficulty"] == 4
         assert other.get("/_shown_difficulty").json()["difficulty"] == difficulty.DEFAULT
         assert mine.post("/view/difficulty", json={"difficulty": 3}).status_code == 400    # not tracked
-        page = mine.get("/dashboard")
-        assert page.status_code == 200 and 'data-ui="difficulty-switch"' in page.text
-        assert "Heroic" in page.text and "Mythic" in page.text
+        switch = mine.get("/api/context")
+        assert switch.status_code == 200 and switch.headers["content-type"].startswith("application/json")
+        assert switch.json()["difficulty"] == {"current": 4, "name": "Heroic", "options": [
+            {"id": 4, "name": "Heroic", "pulls": 2}, {"id": 5, "name": "Mythic", "pulls": 1}]}
     finally:
         app.dependency_overrides.clear()
         app.router.routes.remove(next(r for r in app.router.routes if getattr(r, "path", "") == "/_shown_difficulty"))

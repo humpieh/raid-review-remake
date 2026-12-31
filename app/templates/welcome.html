@@ -50,6 +50,7 @@
       <p class="small mb-2" data-ui="welcome-sign-in">If your guild's logs are unlisted or private on Warcraft Logs,
         <a href="/auth/wcl/login">sign in with Warcraft Logs</a> first (you come back here), then add the guild.</p>
       {% endif %}
+      <p class="small text-danger mb-2" id="wclOutcome" role="status" hidden></p>
       <label class="form-label small fw-semibold" for="welcomeUrl">Paste a link to one of your guild's Warcraft Logs reports, or the address of its page there</label>
       <input class="form-control" id="welcomeUrl" placeholder="https://www.warcraftlogs.com/reports/… or …/guild/id/…" autocomplete="off" required>
       <div class="small text-muted mt-2">The guild (name, server, region) comes from Warcraft Logs. Nothing is imported yet:
@@ -79,6 +80,13 @@ document.getElementById('credentialsForm')?.addEventListener('submit', async (e)
   error.textContent = data.detail || `HTTP ${resp.status}`;
   btn.disabled = false; btn.textContent = 'Connect';
 });
+const wcl = new URLSearchParams(location.search).get('wcl');   // back from the Warcraft Logs sign-in (app/routers/wcl.py)
+if (wcl) {
+  const line = document.getElementById('wclOutcome');
+  line.textContent = { cancelled: 'Warcraft Logs sign-in was cancelled.', failed: 'Warcraft Logs sign-in failed. Please try again.' }[wcl] || '';
+  line.hidden = !line.textContent;
+  history.replaceState(null, '', location.pathname);
+}
 document.getElementById('welcomeForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = document.getElementById('welcomeBtn'), error = document.getElementById('welcomeError');

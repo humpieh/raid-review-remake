@@ -1,6 +1,6 @@
-"""Tests for the "your logs" dropdown endpoints (WCL mocked, no network)."""
+"""Tests for the log list, the Warcraft Logs sign-in and the import endpoints the Ingest page uses (Warcraft
+Logs mocked, no network)."""
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from unittest.mock import patch
 
 import httpx
@@ -133,23 +133,22 @@ def _finish(client, query, **exchange):
         return client.get(f"/auth/wcl/callback?{query}", follow_redirects=False)
 
 
-def test_the_sign_in_comes_back_to_the_page_it_started_from(client):
-    """A server-rendered page passes where it is (wcl-logs.js), and is told how the sign-in went there."""
-    _start_sign_in(client, "/tiers")
-    back = _finish(client, "code=x&state=the-state")
-    assert back.status_code == 302 and back.headers["location"] == "/tiers"
-    page = client.get("/tiers")
-    assert page.status_code == 200 and "Signed in to Warcraft Logs." in page.text
-    assert "Signed in to Warcraft Logs." not in client.get("/tiers").text     # said once
-
-    _start_sign_in(client, "/tiers")
-    _finish(client, "error=access_denied&state=the-state")
-    assert "Warcraft Logs sign-in was cancelled" in client.get("/tiers").text
+def test_the_sign_in_started_from_the_welcome_page_comes_back_there_and_says_how_it_went(client, registry):
+    """The welcome page offers the sign-in without naming a page (it is the way in while no guild is tracked):
+    the sign-in comes back there with how it went in the address, for that page to say."""
+    registry.unlink()
+    for query, outcome in (("code=x&state=the-state", "signed-in"), ("error=access_denied&state=the-state", "cancelled"),
+                           ("code=x&state=wrong", "failed")):
+        _start_sign_in(client, "")
+        assert _finish(client, query).headers["location"] == f"/welcome?wcl={outcome}"
+    page = client.get("/welcome")
+    assert page.status_code == 200 and 'id="wclOutcome"' in page.text
+    assert "Warcraft Logs sign-in was cancelled." in page.text and "Warcraft Logs sign-in failed. Please try again." in page.text
 
 
 def test_signing_in_from_the_app_comes_back_to_its_page_and_says_how_it_went_there(client):
-    """The app's Ingest page passes its address, and comes back to it with the outcome in the address: the app
-    shows no flash messages, so one would wait there until a server-rendered page is opened."""
+    """The app's Ingest page passes its address, and comes back to it with the outcome in the address, for that
+    page to say."""
     import httpx
     for query, outcome in (("code=x&state=the-state", "signed-in"), ("code=&state=the-state", "cancelled"),
                            ("code=x&state=wrong", "failed")):
@@ -158,9 +157,6 @@ def test_signing_in_from_the_app_comes_back_to_its_page_and_says_how_it_went_the
     _start_sign_in(client, "/live/#/ingest")
     down = _finish(client, "code=x&state=the-state", side_effect=httpx.ConnectError("down"))
     assert down.headers["location"] == "/live/#/ingest?wcl=failed"
-    for said in ("Signed in to Warcraft Logs.", "sign-in was cancelled", "sign-in failed"):
-        assert said not in client.get("/tiers").text          # nothing is left for a page to show later
-
     # The outcome goes after what the page's address already asks for; a bare app address opens on Ingest,
     # the page that says it.
     _start_sign_in(client, "/live/#/ingest?refresh=1")
@@ -171,18 +167,7 @@ def test_signing_in_from_the_app_comes_back_to_its_page_and_says_how_it_went_the
 
 def test_the_sign_in_never_comes_back_to_another_site(client):
     _start_sign_in(client, "https://evil.example")
-    assert _finish(client, "code=x&state=the-state").headers["location"] == "/dashboard"   # home: the desktop app
-
-
-def test_dropdown_offers_the_two_buttons_and_cancel():
-    """The server-rendered pages' Ingest dropdown offers what the app's Ingest page does (owner, 2026-12-24):
-    the two buttons that import by what the logs hold, a cancel per waiting log, and "Cancel all queued"."""
-    app_dir = Path(__file__).parent.parent / "app"
-    page = (app_dir / "templates" / "base.html").read_text(encoding="utf-8")
-    script = (app_dir / "static" / "wcl-logs.js").read_text(encoding="utf-8")
-    for name in ("wclImportMythic", "wclImportHeroic", "wclCancelAll", "wclQueueNote", "wclPoints"):
-        assert f'id="{name}"' in page
-        assert f"'{name}" in script
+    assert _finish(client, "code=x&state=the-state").headers["location"] == "/live/#/ingest?wcl=signed-in"   # home, on Ingest
 
 
 def test_points_are_warcraft_logs_own_count_of_the_hour(client):

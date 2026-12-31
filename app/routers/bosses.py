@@ -5,8 +5,8 @@ import logging
 from collections import Counter, defaultdict
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import String, cast, func
 from sqlalchemy.orm import Session
@@ -14,12 +14,10 @@ from sqlalchemy.orm import Session
 from app import difficulty
 from app.database import get_db
 from app.death_limit import DEFAULT_DEATH_LIMIT, counted_deaths, death_limit
-from app.dependencies import pop_flash
 from app.mechanics import WIPE_TRIGGERS, boss_order_key, cause_text
 from app.models import Death, EncounterPhase, Fight, FightPlayer, Raider, Report, Tier, WipeBlame
 from app.routers.mechanics import plain_data
 from app.services.manual_blames import add_blames, remove_blame
-from app.templating import templates
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -263,22 +261,6 @@ def bosses_context(db: Session, tier_id: Optional[int] = None, night: Optional[s
     }
 
 
-@router.get("/bosses", response_class=HTMLResponse)
-def bosses_page(
-    request: Request,
-    tier_id: Optional[int] = Query(default=None),
-    night: Optional[str] = Query(default=None),
-    boss: Optional[str] = Query(default=None),
-    db: Session = Depends(get_db),
-    limit: int = Depends(death_limit),
-):
-    return templates.TemplateResponse(request, "bosses.html", {
-        "request": request,
-        "flash_messages": pop_flash(request),
-        **bosses_context(db, tier_id, night, boss, limit),
-    })
-
-
 @router.get("/api/bosses")
 def bosses_json(
     tier_id: Optional[int] = Query(default=None),
@@ -287,7 +269,7 @@ def bosses_json(
     db: Session = Depends(get_db),
     limit: int = Depends(death_limit),
 ):
-    """The Bosses page's data as JSON for the Angular app: the page's context as plain data (docs/api/bosses.md)."""
+    """The Bosses page's data for the app: its context as plain data (docs/api/bosses.md)."""
     return JSONResponse(plain_data(bosses_context(db, tier_id, night, boss, limit)))
 
 

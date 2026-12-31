@@ -1,15 +1,12 @@
 from collections import Counter, defaultdict
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import HTMLResponse
-from sqlalchemy import String, case, cast, func
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import String, cast, func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.death_limit import DEFAULT_DEATH_LIMIT, counted_casts, death_limit
-from app.templating import templates
-from app.dependencies import pop_flash
 from app.mechanics import boss_order_key
 from app.models import CastEvent, Fight, FightPlayer, Raider, Report, Tier, UtilityEvent
 from app.routers.raiders import _tier_data
@@ -54,8 +51,7 @@ def _utility_rows(db: Session, tier_id: int, night: Optional[str], boss: Optiona
 
 def tools_context(db: Session, filter: str = "defensives", tier_id: Optional[int] = None, night: Optional[str] = None,
                   boss: Optional[str] = None, limit: int = DEFAULT_DEATH_LIMIT) -> dict:
-    """What the Defensives page shows, as plain data: the page's template (tools.html) and GET /api/tools
-    read this same dict. `filter` picks the table: defensives (default), hp_pots or utility.
+    """What the Defensives page shows, as plain data: GET /api/tools answers this dict. `filter` picks the table: defensives (default), hp_pots or utility.
 
     `db` is the page's session (get_db): the guild the visitor picked, one difficulty (app/difficulty.py);
     `limit` is the wipe limit (app/death_limit.py)."""
@@ -190,23 +186,6 @@ def tools_context(db: Session, filter: str = "defensives", tier_id: Optional[int
         "selected_night": night or "",
         "selected_boss": boss or "",
     }
-
-
-@router.get("/tools", response_class=HTMLResponse)
-def tools_page(
-    request: Request,
-    filter: str = "defensives",
-    tier_id: Optional[int] = Query(default=None),
-    night: Optional[str] = Query(default=None),
-    boss: Optional[str] = Query(default=None),
-    db: Session = Depends(get_db),
-    limit: int = Depends(death_limit),
-):
-    return templates.TemplateResponse(request, "tools.html", {
-        "request": request,
-        "flash_messages": pop_flash(request),
-        **tools_context(db, filter, tier_id, night, boss, limit),
-    })
 
 
 @router.get("/api/tools")

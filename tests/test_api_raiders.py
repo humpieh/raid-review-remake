@@ -1,6 +1,6 @@
 """JSON for the Angular app (web/): GET /api/raiders/{id} (the raider page), GET /api/tools (the Defensives
 page) and GET /api/raiders/{id}/improve/result (an Improve analysis) return what those pages are built
-from, as plain data, from the page's own session (the visitor's guild and difficulty)."""
+from, as plain data, from the request's own session (the visitor's guild and difficulty)."""
 import json
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
@@ -33,8 +33,8 @@ RESULT = {"boss": "Ula'tek", "class": "Rogue", "spec": "Assassination", "metric"
 
 @pytest.fixture
 def client(db):
-    """The app on the test database. Its page session is told the difficulty the visitor looks at, as
-    get_db does in the app, so these routes see one difficulty exactly as the pages do."""
+    """The app on the test database. Each request's session is told the difficulty the visitor looks at, as
+    get_db does in the app, so these routes see one difficulty exactly as the app's pages do."""
     def page_session():
         db.info["difficulty_view"] = difficulty.current_id()
         yield db
@@ -184,7 +184,7 @@ def test_raider_json_is_what_the_page_is_built_from(client, data):
     built = raider_context(data.db, data.me.id)
     _assert_plain(built)
     assert got.json() == jsonable_encoder(built)
-    assert not {"request", "flash_messages", "html"} & set(got.json())      # the page's, not the data's
+    assert not {"request", "html"} & set(got.json())         # nothing of a request or a rendered template
     assert set(got.json()) == {"raider", "tier", "boss_summary", "parse_rows", "death_timeline", "mechanic_groups",
                                "night_trend", "header", "cast_timeline", "chart_labels", "chart_data", "raid_nights",
                                "boss_names", "boss_nights", "all_tiers", "selected_tier_id"}
@@ -286,15 +286,6 @@ def test_raider_json_mechanics_and_tools_tabs(client, data):
     assert casts[0]["link"] == f"{WCL}{CODE['n1']}#fight=1&start=90000&end=100000"
 
 
-def test_the_raider_page_still_renders_from_the_same_data(client, data):
-    """The page reads the same context; only the request and the flash messages are added for it."""
-    page = client.get(f"/raiders/{data.me.id}")
-    assert page.status_code == 200 and 'data-boss="Ula&#39;tek" data-nights="2026-12-23,2026-10-01"' in page.text
-    assert 'data-total-pulls="3"' in page.text and 'id="improveBoss"' in page.text
-    unknown = client.get("/raiders/999999", follow_redirects=False)
-    assert unknown.status_code == 302 and unknown.headers["location"] == "/dashboard"
-
-
 def test_an_unknown_raider_is_404(client, data):
     answer = client.get("/api/raiders/999999")
     assert answer.status_code == 404 and answer.json() == {"detail": "Raider not found."}
@@ -314,7 +305,7 @@ def test_raider_json_follows_the_tier_parameter(client, data):
 
 def test_a_visitor_looking_at_heroic_sees_heroic_pulls_only(client, data):
     """The session get_db hands out sees one difficulty (app/difficulty.py): Mythic until the visitor picks,
-    Heroic after they do — for the JSON exactly as for the page."""
+    Heroic after they do — for the JSON the app's raider page is built from."""
     mythic = client.get(f"/api/raiders/{data.me.id}").json()
     assert mythic["header"]["pulls"] == 6 and len(mythic["death_timeline"]) == 4
     assert client.post("/view/difficulty", json={"difficulty": HEROIC}).json()["name"] == "Heroic"
@@ -338,7 +329,7 @@ def test_tools_json_is_what_the_page_is_built_from(client, data):
     built = tools_context(data.db, "defensives")
     _assert_plain(built)
     assert got.json() == jsonable_encoder(built)
-    assert not {"request", "flash_messages"} & set(got.json())
+    assert not {"request", "html"} & set(got.json())         # nothing of a request or a rendered template
     assert set(got.json()) == {"tier", "all_tiers", "selected_tier_id", "filter", "rows", "boss_names", "raid_nights",
                                "selected_night", "selected_boss"}
 
@@ -372,8 +363,6 @@ def test_tools_json_utility(client, data):
          "interrupts": 0, "dispels": 2, "interrupts_pp": 0.0, "dispels_pp": 0.5,
          "top_interrupts": [], "top_dispels": ["Venom ×2"]},
     ]                                                               # Hidden is hidden from the dashboard
-    page = client.get("/tools", params={"filter": "utility"})
-    assert page.status_code == 200 and "Fenwick" in page.text and "Hidden" not in page.text
 
 
 def test_tools_json_follows_the_filters(client, data):
@@ -432,7 +421,7 @@ def test_improve_result_is_the_stored_analysis(client, data):
     got = client.get(f"/api/raiders/{data.me.id}/improve/result", params={"boss": "Ula'tek"}).json()
     assert got == {"status": "done", "message": None, "updated_at": "2026-12-22T19:05:09+00:00", "new_pulls": 1, "result": RESULT}
     json.dumps(got)                                                      # the whole answer is JSON already
-    # The page's own state route says the same and adds the rendered HTML; it's as it was.
+    # The Improve tab's own state route, which the app reads, says the same and adds the rendered HTML.
     state = client.get(f"/raiders/{data.me.id}/improve", params={"boss": "Ula'tek"}).json()
     assert (state["status"], state["new_pulls"], state["updated_at"]) == ("done", 1, "2026-12-22T19:05")
     assert 'data-ui="improve-scope"' in state["html"] and "html" not in got

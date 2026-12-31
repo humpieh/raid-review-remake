@@ -237,14 +237,12 @@ def test_tab_reads_state_without_starting_anything(db):
                                last_fight_id=fight.id - 1, result=json.dumps(result)))
         db.commit()
         st = TestClient(app).get(f"/raiders/{raider.id}/improve", params={"boss": "Ula'tek"}).json()
-        page = TestClient(app).get(f"/raiders/{raider.id}").text
     finally:
         app.dependency_overrides.clear()
     assert st["status"] == "done" and st["new_pulls"] == 1
     assert 'data-ui="improve-talents"' in st["html"] and ">Sprint</a>" in st["html"] and "1 new pull since" in st["html"]
     # Gone (owner, 2026-10-24): trinkets, the "top findings" list and the raid-cost (mechanics) table.
     assert not any(x in st["html"] for x in ('improve-trinkets', 'improve-findings"', 'improve-cost'))
-    assert 'id="improveTab"' in page and 'id="improveBoss"' in page
 
 
 def test_analyses_cut_off_by_closing_the_app_are_marked_interrupted(db):

@@ -2,19 +2,15 @@ import json as _json
 from datetime import date, datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, Depends, Form, HTTPException, Query
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.death_limit import DEFAULT_DEATH_LIMIT, counted_casts, counted_deaths, death_limit, trigger_counts
-from app.templating import templates
-from app.dependencies import flash, pop_flash
 from app.mechanics import (BOSS_MECHANICS, boss_order_key, counted_events, death_ability_ids, find_mechanic, marked_deaths,
                            hit_clusters, same_mistake)
-from app.models import (CastEvent, Death, Fight, FightPlayer, KillParse, MechanicEvent, Raider, RaiderNote, RaiderStatus,
-                        Report, Tier, WipeBlame, ImproveAnalysis, ImprovePullStats)
+from app.models import (CastEvent, Death, Fight, FightPlayer, KillParse, MechanicEvent, Raider, Report, Tier, WipeBlame)
 
 router = APIRouter()
 
@@ -37,8 +33,8 @@ def _raid_night(report_date: Optional[datetime]) -> Optional[date]:
 
 def raider_context(db: Session, raider_id: int, tier_id: Optional[int] = None,
                    limit: int = DEFAULT_DEATH_LIMIT) -> Optional[dict]:
-    """What the raider page shows, every tab, as plain data: the page's template (raider.html) and
-    GET /api/raiders/{raider_id} read this same dict. None: no raider has that id.
+    """What the raider page shows, every tab, as plain data: GET /api/raiders/{raider_id} answers this
+    dict. None: no raider has that id.
 
     `db` is the page's session (get_db): it holds the guild the visitor picked and sees one difficulty
     only (app/difficulty.py). `limit` is the wipe limit (app/death_limit.py)."""
@@ -523,25 +519,6 @@ def raider_context(db: Session, raider_id: int, tier_id: Optional[int] = None,
     }
 
 
-@router.get("/raiders/{raider_id}", response_class=HTMLResponse)
-def raider_view(
-    raider_id: int,
-    request: Request,
-    db: Session = Depends(get_db),
-    tier_id: Optional[int] = Query(default=None),
-    limit: int = Depends(death_limit),
-):
-    context = raider_context(db, raider_id, tier_id, limit)
-    if context is None:
-        flash(request, "Raider not found.", "danger")
-        return RedirectResponse(url="/dashboard", status_code=302)
-    return templates.TemplateResponse(request, "raider.html", {
-        "request": request,
-        "flash_messages": pop_flash(request),
-        **context,
-    })
-
-
 @router.get("/api/raiders/{raider_id}")
 def raider_json(
     raider_id: int,
@@ -549,87 +526,48 @@ def raider_json(
     tier_id: Optional[int] = Query(default=None),
     limit: int = Depends(death_limit),
 ):
-    """The raider page's data as JSON, with the page's query parameters: everything its template is
-    given for all its tabs (raider_context), minus what belongs to a server-rendered page (the request,
-    flash messages). 404 for an unknown raider."""
+    """The raider page's data as JSON, with the page's query parameters: everything its tabs are given
+    (raider_context). 404 for an unknown raider."""
     context = raider_context(db, raider_id, tier_id, limit)
     if context is None:
         raise HTTPException(status_code=404, detail="Raider not found.")
     return context
 
 
-@router.post("/raiders/{raider_id}/hide")
-def hide_raider(
-    raider_id: int,
-    request: Request,
-    db: Session = Depends(get_db),
-):
+def _raider_or_404(db: Session, raider_id: int) -> Raider:
     raider = db.query(Raider).filter(Raider.id == raider_id).first()
     if not raider:
-        flash(request, "Raider not found.", "danger")
-        return RedirectResponse(url="/dashboard", status_code=302)
-    raider.is_active = False
+        raise HTTPException(status_code=404, detail="Raider not found.")
+    return raider
+
+
+@router.post("/raiders/{raider_id}/hide")
+def hide_raider(raider_id: int, db: Session = Depends(get_db)):
+    """Leave a raider out of the pages (the app's raider page asks for it); reactivate brings them back."""
+    _raider_or_404(db, raider_id).is_active = False
     db.commit()
-    flash(request, f"{raider.name} is now hidden from the dashboard.", "success")
-    return RedirectResponse(url=f"/raiders/{raider_id}", status_code=302)
+    return {"ok": True}
 
 
 @router.post("/raiders/{raider_id}/reactivate")
-def reactivate_raider(
-    raider_id: int,
-    request: Request,
-    db: Session = Depends(get_db),
-):
-    raider = db.query(Raider).filter(Raider.id == raider_id).first()
-    if not raider:
-        flash(request, "Raider not found.", "danger")
-        return RedirectResponse(url="/dashboard", status_code=302)
-    raider.is_active = True
+def reactivate_raider(raider_id: int, db: Session = Depends(get_db)):
+    _raider_or_404(db, raider_id).is_active = True
     db.commit()
-    flash(request, f"{raider.name} is back on the dashboard.", "success")
-    return RedirectResponse(url=f"/raiders/{raider_id}", status_code=302)
-
-
-@router.post("/raiders/{raider_id}/delete")
-def delete_raider(
-    raider_id: int,
-    request: Request,
-    db: Session = Depends(get_db),
-):
-    raider = db.query(Raider).filter(Raider.id == raider_id).first()
-    if not raider:
-        flash(request, "Raider not found.", "danger")
-        return RedirectResponse(url="/dashboard", status_code=302)
-    name = raider.name
-    db.query(Death).filter(Death.raider_id == raider_id).delete()
-    db.query(WipeBlame).filter(WipeBlame.raider_id == raider_id).delete()
-    db.query(ImprovePullStats).filter(ImprovePullStats.raider_id == raider_id).delete()
-    db.query(ImproveAnalysis).filter(ImproveAnalysis.raider_id == raider_id).delete()
-    db.query(CastEvent).filter(CastEvent.raider_id == raider_id).delete()
-    db.query(RaiderNote).filter(RaiderNote.raider_id == raider_id).delete()
-    db.query(RaiderStatus).filter(RaiderStatus.raider_id == raider_id).delete()
-    db.delete(raider)
-    db.commit()
-    flash(request, f"{name} has been removed.", "success")
-    return RedirectResponse(url="/dashboard", status_code=302)
+    return {"ok": True}
 
 
 @router.post("/raiders/{raider_id}/update")
 def update_raider(
     raider_id: int,
-    request: Request,
     role: str = Form(""),
     spec_name: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    raider = db.query(Raider).filter(Raider.id == raider_id).first()
-    if not raider:
-        flash(request, "Raider not found.", "danger")
-        return RedirectResponse(url="/dashboard", status_code=302)
+    """Set a raider's role and spec by hand (the app's raider page). An empty field is left as it is."""
+    raider = _raider_or_404(db, raider_id)
     if role.strip():
         raider.role = role.strip()
     if spec_name.strip():
         raider.spec_name = spec_name.strip()
     db.commit()
-    flash(request, "Raider updated.", "success")
-    return RedirectResponse(url=f"/raiders/{raider_id}", status_code=302)
+    return {"ok": True}

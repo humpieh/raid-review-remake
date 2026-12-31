@@ -17,7 +17,8 @@ from urllib.parse import urlparse
 import uvicorn
 import webview
 
-from app.config import DATA_DIR, settings
+from app.config import DATA_DIR, PROJECT_DIR, settings
+from app.dependencies import front_path
 from app.services import wcl_auth
 
 # Floating button injected into external pages (e.g. warcraftlogs.com) — the window
@@ -27,7 +28,7 @@ _BACK_BUTTON_JS = """
   if (document.getElementById('rr-back-home')) return;
   const a = document.createElement('a');
   a.id = 'rr-back-home';
-  a.href = '%s/dashboard';
+  a.href = '%s';
   a.textContent = '\\u2190 Back to Raid Review';
   a.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:2147483647;padding:8px 14px;' +
     'background:#212529;color:#fff;border-radius:6px;font:600 14px system-ui,sans-serif;' +
@@ -50,7 +51,7 @@ def _on_page_loaded(window: webview.Window, base: str) -> None:
         # Logged in, but WCL dropped us on a normal page — resume at the approval step.
         window.load_url(f"{base}/auth/wcl/login")
         return
-    window.evaluate_js(_BACK_BUTTON_JS % base)
+    window.evaluate_js(_BACK_BUTTON_JS % (base + front_path()))
 
 logging.basicConfig(
     filename=DATA_DIR / "app.log",
@@ -84,6 +85,11 @@ def _port_in_use(port: int) -> bool:
 
 
 def main() -> None:
+    if not (PROJECT_DIR / "web" / "dist" / "raid-review-web" / "browser" / "index.html").is_file():
+        ctypes.windll.user32.MessageBoxW(
+            None, "Raid Review's pages are not built on this computer.\n\nIn the repository, run:\n"
+                  "  cd web\n  npm install\n  npm run build\n\nthen start Raid Review again.", "Raid Review", 0x40)
+        return
     if not _has_webview2():
         answer = ctypes.windll.user32.MessageBoxW(
             None, "Raid Review needs the Microsoft Edge WebView2 Runtime, which is missing on this computer.\n\n"
@@ -108,7 +114,7 @@ def main() -> None:
         time.sleep(0.05)
 
     base = f"http://127.0.0.1:{port}"
-    window = webview.create_window("Raid Review", f"{base}/dashboard", width=1400, height=900, min_size=(900, 600))
+    window = webview.create_window("Raid Review", f"{base}{front_path()}", width=1400, height=900, min_size=(900, 600))
     window.events.loaded += lambda: _on_page_loaded(window, base)
     # Non-private mode + a fixed storage folder keeps the warcraftlogs.com login across launches.
     webview.start(private_mode=False, storage_path=str(DATA_DIR / "webview"))

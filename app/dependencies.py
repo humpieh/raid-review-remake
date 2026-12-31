@@ -1,21 +1,11 @@
-from fastapi import Request
 
-from app import guilds, store
-
-
-def flash(request: Request, message: str, category: str = "info") -> None:
-    msgs = request.session.setdefault("flash_messages", [])
-    msgs.append({"message": message, "category": category})
-
-
-def pop_flash(request: Request) -> list[dict]:
-    return request.session.pop("flash_messages", [])
+from app import guilds
 
 
 def front_path() -> str:
-    """The application's front page: the Angular app on the hosted site, where it is the default interface
-    (owner, 2026-12-24), and the server-rendered dashboard in the desktop app."""
-    return "/live/" if store.hosted() else "/dashboard"
+    """The application's front page. The pages are the Angular app (web/, served at /live/ by app/main.py) on the
+    hosted site and in the desktop window alike (owner, 2026-12-31: the desktop app shows what the website shows)."""
+    return "/live/"
 
 
 def home_path() -> str:

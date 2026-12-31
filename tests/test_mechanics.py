@@ -1,4 +1,3 @@
-import re
 from datetime import datetime
 from unittest.mock import patch
 
@@ -40,46 +39,34 @@ def _seed(db):
     db.commit()
 
 
-def _boss_options(html):
-    select = re.search(r'<select[^>]*id="bossFilter".*?</select>', html, re.S).group(0)
-    return re.findall(r'<option value="([^"]+)"', select)
-
-
-def _sections(html):
-    return re.findall(r'<h2 class="rr-section-title mb-0">([^<]+)</h2>', html)
-
-
-def _expanded(html):
-    return re.findall(r'<div class="collapse (show)?\s*" id="boss-\d+">', html)
+def _sections(data):
+    """The bosses the answer has a section for, in order."""
+    return [s["boss"] for s in data["sections"]]
 
 
 def test_bosses_listed_in_raid_order_with_a_section_each(client, db):
     _seed(db)
-    html = client.get("/mechanics").text
-    assert _boss_options(html) == ["First Boss", "Second Boss", "Third Boss"]   # no "Untracked Boss"
-    assert _sections(html) == ["First Boss", "Second Boss", "Third Boss"]   # "All bosses"
-    assert _expanded(html) == ["", "", ""]                                 # all collapsed
+    data = client.get("/api/mechanics").json()
+    assert data["boss_names"] == ["First Boss", "Second Boss", "Third Boss"]   # no "Untracked Boss"
+    assert _sections(data) == ["First Boss", "Second Boss", "Third Boss"]     # "All bosses"
 
 
 def test_selected_boss_shows_only_its_section(client, db):
     _seed(db)
-    html = client.get("/mechanics?boss=Second Boss").text
-    assert _sections(html) == ["Second Boss"]
-    assert _expanded(html) == ["show"]                                     # opened
-    assert re.search(r'<option value="Second Boss" selected', html)
+    data = client.get("/api/mechanics", params={"boss": "Second Boss"}).json()
+    assert data["selected_boss"] == "Second Boss"
+    assert _sections(data) == ["Second Boss"]
 
 
 def test_unknown_boss_falls_back_to_all(client, db):
     _seed(db)
-    assert _sections(client.get("/mechanics?boss=Nope").text) == ["First Boss", "Second Boss", "Third Boss"]
+    data = client.get("/api/mechanics", params={"boss": "Nope"}).json()
+    assert data["selected_boss"] == ""
+    assert _sections(data) == ["First Boss", "Second Boss", "Third Boss"]
 
 
 def test_night_filter_limits_bosses(client, db):
     _seed(db)
-    html = client.get("/mechanics?night=2026-10-08").text
-    assert _boss_options(html) == ["First Boss", "Third Boss"]
-    assert re.search(r'<option value="2026-10-08" selected', html)
-
-
-def test_empty_state_without_data(client):
-    assert "No bosses with tracked mechanics" in client.get("/mechanics").text
+    data = client.get("/api/mechanics", params={"night": "2026-10-08"}).json()
+    assert data["selected_night"] == "2026-10-08"
+    assert data["boss_names"] == ["First Boss", "Third Boss"]

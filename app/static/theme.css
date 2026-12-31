@@ -1,9 +1,9 @@
-/* Raid Review theme. The dark mode is Discord's "Desert Khaki" colour theme (warm dark surfaces, olive-brown
-   text). The light mode is "Mist" (owner, 24 December 2026): a cool blue-grey page, light cards and ink tables,
-   with slate ink for text. Class colours are the game's own, exactly, in both.
-   Built on Bootstrap 5.3 (data-bs-theme="light" on <html>); this file sets the
-   palette and restyles components so pages need little markup.
-   Surfaces are translucent layers over the gradient, like Discord's colour themes. */
+/* Raid Review's palette, and the style of the pages the server renders itself: the welcome page, sign-in, setup
+   and the password change, built on Bootstrap 5.3 (data-bs-theme="light" or "dark" on <html>), and the cookie
+   dialog's script. Every other page is the Angular app, which carries the same palette under its own names
+   (web/src/styles.css). The dark mode is Discord's "Desert Khaki" colour theme (warm dark surfaces, olive-brown
+   text); the light mode is "Mist" (owner, 24 December 2026): a cool blue-grey page, light cards and ink tables,
+   with slate ink for text. Surfaces are translucent layers over the gradient, like Discord's colour themes. */
 
 :root,
 [data-bs-theme="light"] {
@@ -42,7 +42,7 @@
   --rr-switch-edge: #43556b;    /* its outline: 3:1 on the sidebar, so the control can be seen */
   --rr-edge: #43556b;           /* cards, tables, menus and modals: 3:1 against the page and against the card (owner, 2026-12-24) */
   --rr-input-edge: #43556b;     /* the outlines of fields: 3:1 against the field and the card (WCAG 1.4.11) */
-  /* The ink: every table and the raider's header in the light theme (see "Ink tables" below). The owner's choice of
+  /* The ink: every table and the raider's header in the light theme (the app's tables in the light theme). The owner's choice of
    * 24 December 2026, from scripts/dev/prototypes/ink-tables.html: Mist, the darkest of the four pages shown and
    * the second-lightest of its five inks, so a table stands out less than on a bright page while all thirteen
    * class colours still show on it (the weakest, the Death Knight's red, 2.4:1). */
@@ -74,6 +74,7 @@
 }
 
 /* Dark theme: the same layout, with warm dark surfaces and brighter text. */
+
 [data-bs-theme="dark"] {
   --rr-gradient: linear-gradient(38.99deg, #211d18 12.92%, #27231c 52%, #1c1915 100%);
   --rr-html-bg: #15130f;
@@ -129,649 +130,92 @@
 }
 
 html { background: var(--rr-html-bg); }
+
 body {
   background: var(--rr-gradient) fixed;
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
 }
 
-/* ---------- Layout: sidebar + main ---------- */
-.rr-shell { display: flex; min-height: 100vh; }
-
-.rr-sidebar {
-  position: fixed; inset: 0 auto 0 0;
-  width: var(--rr-sidebar-width);
-  background: var(--rr-sidebar);
-  border-right: 1px solid var(--rr-border);
-  backdrop-filter: blur(6px);
-  display: flex; flex-direction: column;
-  padding: 14px 10px 64px;   /* bottom room for the page-reference widget */
-  z-index: 1030;
-  /* No overflow clipping on desktop: the Ingest dropdown opens to the right of the sidebar. */
-}
-/* Mobile top bar: hidden on desktop, shown when the sidebar becomes a drawer. */
-.rr-mobilebar { display: none; }
-.rr-sidebar-close { display: none; }
-.rr-sidebar-backdrop { display: none; }
-/* Update notice (app/services/updates.py): the bottom of the sidebar, above the page-reference widget. */
-.rr-update {
-  margin-top: auto; display: block; padding: 8px 10px; border-radius: 6px;
-  border: 1px solid var(--rr-accent); background: color-mix(in srgb, var(--rr-accent) 8%, transparent);
-  text-decoration: none; font-size: 0.8rem; line-height: 1.35;
-}
-.rr-update:hover { background: color-mix(in srgb, var(--rr-accent) 16%, transparent); }
-.rr-update-title { display: block; font-weight: 600; color: var(--rr-link); }
-.rr-update-sub { color: var(--rr-muted); }
-/* Sidebar footer (hosted): who is signed in, and the way out (app/templates/base.html). */
-.rr-officer {
-  margin-top: auto; padding: 8px 10px 0; border-top: 1px solid var(--rr-border);
-  font-size: 0.78rem; color: var(--rr-muted);
-}
-.rr-officer-name { font-weight: 600; color: var(--rr-text-strong); margin-bottom: 2px; }
-.rr-officer-links { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
-.rr-officer-links a { color: var(--rr-muted); text-decoration: none; }
-.rr-officer-links a:hover { color: var(--rr-text-strong); text-decoration: underline; }
-.rr-officer-signout { border: 0; background: none; padding: 0; color: var(--rr-muted); font: inherit; }
-.rr-officer-signout:hover { color: var(--rr-danger-ink); text-decoration: underline; }
-/* min-width: 0 lets wide tables scroll inside .table-responsive instead of widening the page. */
-.rr-main { flex: 1; min-width: 0; margin-left: var(--rr-sidebar-width); min-height: 100vh; }
-/* No max-width: on a wide or ultrawide screen the page uses the whole window. */
-.rr-content { padding: 28px 32px 48px; }
-
-.rr-brand {
-  display: flex; align-items: center; gap: 10px;
-  padding: 6px 8px 16px; margin-bottom: 8px;
-  border-bottom: 1px solid var(--rr-border);
-  color: var(--rr-text-strong); text-decoration: none;
-}
-.rr-brand img {
-  width: 38px; height: 38px; object-fit: contain; border-radius: 12px;
-  background: var(--rr-active); padding: 3px; box-shadow: 0 2px 6px rgba(var(--rr-tint), 0.3);
-}
-.rr-brand-name { font-weight: 700; font-size: 1rem; line-height: 1.1; }
-.rr-brand-sub { font-size: 0.72rem; color: var(--rr-muted); }
-.rr-brand:hover { color: var(--rr-text-strong); }
-.rr-brand-letter {
-  width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--rr-active); color: var(--rr-text-strong); font-weight: 700; font-size: 1.1rem;
-}
-
-/* Guild dropdown: the guild every page shows (app/routers/guilds.py). */
-.rr-guild { margin: 0 0 6px; }
-/* Difficulty switch under the guild picker (app/templates/base.html): Heroic | Mythic, with pull counts. */
-.rr-difficulty { margin: 2px 0 10px; }
-.rr-difficulty .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
-  /* Nudge the text a pixel up: lowercase letters sit low in the line box, so it reads as centred. */
-  padding-top: calc(.25rem - 1px); padding-bottom: calc(.25rem + 1px);
-}
-.rr-difficulty-count { font-size: .72rem; }   /* in the text colour of its button, undimmed */
-.rr-guild-toggle {
-  display: flex; align-items: center; gap: 6px; width: 100%;
-  padding: 7px 10px; border-radius: 6px; border: 1px solid var(--rr-input-edge);
-  background: var(--rr-surface); color: var(--rr-text-strong); font-weight: 600; font-size: 0.9rem; text-align: left;
-}
-.rr-guild-toggle:hover { background: var(--rr-hover); }
-.rr-guild-toggle::after { margin-left: auto; }
-.rr-guild-menu { min-width: 100%; max-width: 22rem; }
-
-.rr-nav-label {
-  font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
-  color: var(--rr-muted); padding: 14px 10px 6px;
-}
-.rr-nav-link {
-  display: flex; align-items: center; gap: 10px;
-  padding: 8px 10px; margin: 1px 0; border-radius: 6px;
-  color: var(--rr-muted); font-weight: 500; text-decoration: none;
-  border: 0; background: none; width: 100%; text-align: left;
-}
-.rr-nav-link svg { width: 18px; height: 18px; flex-shrink: 0; opacity: 0.85; }
-.rr-nav-link:hover { background: var(--rr-hover); color: var(--rr-text); }
-.rr-nav-link.active { background: var(--rr-active); color: var(--rr-text-strong); font-weight: 600; }
-.rr-nav-link.dropdown-toggle::after { margin-left: auto; }
-/* Ingest menu: fixed header/footer rows, the log list scrolls inside, and the whole menu never leaves the
-   viewport (its height changes after the logs load, so the page's script repositions it then). */
-#wclLogsMenu {
-  max-height: calc(100vh - 16px);
-  max-height: calc(100dvh - 16px);
-  overflow: hidden;
-}
-#wclLogsMenu.show { display: flex; flex-direction: column; }
-#wclLogsMenu > * { flex-shrink: 0; }
-#wclLogsMenu > #wclLogsBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-/* The theme switch (app/templates/base.html): an iOS-style toggle at the bottom of the sidebar, right above who is
- * signed in. Dark is the default, so it reads as on in the dark theme. Its auto margin is the one that pushes the
- * bottom group down: the update notice above and the signed-in block below have theirs taken away when they sit
- * next to it. The Angular app has the same switch in web/src/app/shell/shell.component.css. */
-.rr-switch {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  width: 100%; margin: auto 0 0; padding: 8px 10px; border: 0; border-radius: 6px;
-  font: inherit; font-size: 0.9rem; font-weight: 500; color: var(--rr-muted);
-  background: none; cursor: pointer; transition: background-color 0.12s ease, color 0.12s ease;
-}
-.rr-switch:hover { background: var(--rr-hover); color: var(--rr-text); }
-.rr-switch + .rr-officer { margin-top: 0; }
-.rr-update + .rr-switch { margin-top: 0; }
-.rr-switch-track {
-  position: relative; flex: none; box-sizing: border-box; width: 40px; height: 24px;
-  border: 1px solid var(--rr-switch-edge); border-radius: 999px; background: var(--rr-switch-off);
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-.rr-switch[aria-checked="true"] .rr-switch-track { border-color: transparent; background: var(--rr-accent); }
-.rr-switch-knob {
-  position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); transition: transform 0.2s ease;
-}
-.rr-switch[aria-checked="true"] .rr-switch-knob { transform: translateX(16px); }
-@media (prefers-reduced-motion: reduce) { .rr-switch-track, .rr-switch-knob { transition: none; } }
-/* Never wider than its share of the sidebar link: a long text is cut here and told in full by its tooltip. */
-.rr-nav-link .rr-progress { margin-left: auto; font-size: 0.75rem; color: var(--rr-text); display: inline-flex;
-  align-items: center; max-width: 7.5rem; min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; cursor: help; }
-.rr-live {
-  display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 999px;
-  font-size: 0.65rem; font-weight: 700; letter-spacing: 0.05em; color: var(--rr-danger-ink);
-  background: rgba(209, 56, 61, 0.14);
-}
-.rr-live[hidden] { display: none; }
-.rr-by-hand { background: var(--rr-btn-bg-hover); color: var(--rr-text); font-weight: 600; font-size: 0.65rem; }
-.rr-live::before {
-  content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--rr-danger);
-  animation: rr-pulse 1.6s ease-in-out infinite;
-}
-@keyframes rr-pulse { 50% { opacity: 0.25; } }
-.rr-live-bar {
-  display: flex; align-items: center; gap: 10px; margin: -12px 0 16px; font-size: 0.85rem; color: var(--rr-muted);
-}
-.rr-live-bar[hidden] { display: none; }
-.rr-live-bar strong { color: var(--rr-text-strong); }
-
-/* ---------- Page header + filter bar (same on every page) ---------- */
-.rr-page-header {
-  display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap;
-  gap: 16px; margin-bottom: 22px;
-}
-.rr-page-title { font-size: 1.55rem; font-weight: 700; color: var(--rr-text-strong); margin: 0; }
-.rr-page-subtitle { color: var(--rr-muted); margin-top: 2px; }
-
-.rr-filters { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
-.rr-filter { display: flex; flex-direction: column; gap: 4px; margin: 0; }
-.rr-filter-label {
-  font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rr-muted);
-}
-.rr-filter .form-select { width: 200px; }
-.rr-filter-narrow .form-select { width: 110px; }
-.rr-filter-changed .rr-filter-label { color: var(--rr-warning-ink); }
-.rr-filter-changed .form-select { border-color: var(--rr-warning); }
-
-/* ---------- Form controls ---------- */
+/* Fields: the theme's surface and the 3:1 outline (WCAG 1.4.11, owner 2026-12-24), a ring of the accent when
+   focused. */
 .form-select, .form-control {
   background-color: var(--rr-bg);
   border: 1px solid var(--rr-input-edge);
   color: var(--rr-text);
   border-radius: 6px;
 }
+
 .form-select:focus, .form-control:focus {
   border-color: var(--rr-accent);
   box-shadow: 0 0 0 2px var(--rr-bg), 0 0 0 4px var(--rr-accent);
   background-color: var(--rr-bg-strong);
   color: var(--rr-text);
 }
-.form-check-input { background-color: var(--rr-bg-strong); border-color: var(--bs-border-color); }
-.form-check-input:checked { background-color: var(--rr-accent); border-color: var(--rr-accent); }
 
 /* ---------- Buttons ---------- */
+
 .btn { border-radius: 6px; font-weight: 500; }
+
 .btn-primary { --bs-btn-bg: var(--rr-accent-fill); --bs-btn-border-color: var(--rr-accent-fill);
   --bs-btn-hover-bg: var(--rr-accent-fill-hover); --bs-btn-hover-border-color: var(--rr-accent-fill-hover);
   --bs-btn-active-bg: var(--rr-accent-hover); --bs-btn-disabled-bg: var(--rr-accent); --bs-btn-disabled-border-color: var(--rr-accent); }
-.btn-outline-secondary, .btn-secondary, .rr-btn-ghost {
+
+.btn-outline-secondary, .btn-secondary {
   --bs-btn-color: var(--rr-text); --bs-btn-bg: var(--rr-btn-bg); --bs-btn-border-color: transparent;
   --bs-btn-hover-color: var(--rr-text-strong); --bs-btn-hover-bg: var(--rr-btn-bg-hover); --bs-btn-hover-border-color: transparent;
   --bs-btn-active-bg: var(--rr-btn-bg-active); --bs-btn-active-border-color: transparent;
 }
-.btn-outline-primary { --bs-btn-color: var(--rr-link); --bs-btn-border-color: var(--rr-accent);
-  --bs-btn-hover-bg: var(--rr-accent-fill); --bs-btn-hover-border-color: var(--rr-accent-fill); --bs-btn-active-bg: var(--rr-accent-fill-hover); }
-.btn-outline-warning { --bs-btn-color: var(--rr-warning-ink); --bs-btn-border-color: var(--rr-warning-ink);
-  --bs-btn-hover-bg: var(--rr-warning-ink); --bs-btn-hover-color: #fff; }
-[data-bs-theme="dark"] .btn-outline-warning { --bs-btn-hover-color: #1c1915; }   /* its ink shade is light there */
-.btn-outline-success, .btn-success { --bs-btn-color: #fff; --bs-btn-bg: #1b7a44; --bs-btn-border-color: #1b7a44;
-  --bs-btn-hover-bg: #186e3c; --bs-btn-hover-border-color: #186e3c; }
-.btn-link { --bs-btn-color: var(--rr-link); }
 
-/* ---------- Cards & tables ---------- */
-.card, .table-responsive, .rr-card {
+.card, .rr-card {
   background: var(--rr-surface);
   border: 1px solid var(--rr-edge);
   border-radius: var(--rr-radius);
   box-shadow: 0 1px 2px rgba(var(--rr-tint), 0.1);
 }
-.card-header {
-  background: transparent; border-bottom: 1px solid var(--rr-edge);
-  font-weight: 600; color: var(--rr-text-strong);
-}
-.table-responsive { margin-bottom: 10px; }
-.table-responsive > .table { margin-bottom: 0; }
 
-.table {
-  --bs-table-bg: transparent;
-  --bs-table-color: var(--rr-text);
-  --bs-table-border-color: var(--rr-edge);
-  --bs-table-hover-bg: var(--rr-hover);
-  --bs-table-hover-color: var(--rr-text-strong);
-}
-.table > :not(caption) > * > * { padding: 0.6rem 0.85rem; }
-.table-sm > :not(caption) > * > * { padding: 0.4rem 0.7rem; }
-.table thead th,
-.table-dark, .table-secondary {
-  --bs-table-bg: var(--rr-surface-2);
-  --bs-table-color: var(--rr-muted);
-  --bs-table-border-color: var(--rr-edge);
-}
-.table thead th {
-  font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
-  color: var(--rr-muted); border-bottom-width: 1px; white-space: nowrap;
-}
-.table-responsive > .table thead th:first-child { border-top-left-radius: var(--rr-radius); }
-.table-responsive > .table thead th:last-child { border-top-right-radius: var(--rr-radius); }
-.table tbody tr:last-child > * { border-bottom: 0; }
-th.sortable { cursor: pointer; user-select: none; }
-th.sortable:hover { color: var(--rr-text); }
-.sort-icon { font-size: 0.8em; }   /* in the colour of its header, so the arrows keep 4.5:1 */
-
-/* ---------- Badges: soft "pill" tints ---------- */
-.badge { border-radius: 999px; font-weight: 700; font-size: 0.78rem; padding: 0.3em 0.7em; min-width: 2.3em; }
-/* Success is the one solid badge in the light theme: a dark green with white in it (5.35:1), as the owner asked,
-   and with a fine outline of its own, so it keeps its shape on an ink table too. */
-.badge.bg-success, .badge.text-bg-success { background: #1b7a44 !important; color: #fff !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32); }
-.badge.bg-warning, .badge.text-bg-warning { background: rgba(214, 150, 0, 0.18) !important; color: var(--rr-warning-ink) !important; }
-.badge.bg-danger, .badge.text-bg-danger { background: rgba(209, 56, 61, 0.14) !important; color: var(--rr-danger-ink) !important; }
-.badge.bg-secondary, .badge.text-bg-secondary { background: rgba(16, 24, 33, 0.1) !important; color: var(--rr-text) !important; }
-.badge.bg-primary, .badge.text-bg-primary { background: rgba(88, 101, 242, 0.15) !important; color: var(--rr-link) !important; }
-/* Bootstrap's coloured text takes the palette's shades for text, as the badges do. Its own green (#198754), red
-   (#dc3545) and blue (the accent, in the light theme) come to 3.3:1 at most on the cards and menus of either
-   theme, and under 3:1 on the ink. The blue is the link's shade: an indicator drawn in it (a spinner) keeps 3:1. */
+/* Bootstrap's coloured text takes the palette's ink shades: its own green (#198754) and red (#dc3545) come to
+   3.3:1 at most on the cards of either theme. */
 .text-success { color: var(--rr-success-ink) !important; }
-.text-warning { color: var(--rr-warning-ink) !important; }
 .text-danger { color: var(--rr-danger-ink) !important; }
-.text-primary { color: var(--rr-link) !important; }
 
-/* ---------- Alerts ---------- */
 /* In the light theme the tints are opaque and mixed with the card colour: a see-through tint would be the page
    itself, which is too dark for the ink shades to read on. */
+
 .alert { border-radius: var(--rr-radius); border: 1px solid var(--rr-edge); }
-.alert-success { background: #a9c8c6; color: #0e4d26; border-color: rgba(31, 138, 76, 0.5); }
+
 .alert-danger { background: #cdbcc3; color: #8a171d; border-color: rgba(209, 56, 61, 0.5); }
-.alert-warning { background: #d8ccb4; color: #6a4700; border-color: rgba(214, 150, 0, 0.55); }
-.alert-info { background: #c8cdea; color: #232a85; border-color: rgba(88, 101, 242, 0.5); }
 
-/* ---------- Tabs: underline style ---------- */
-.nav-tabs { border-bottom: 1px solid var(--rr-edge); gap: 6px; }
-.nav-tabs .nav-link {
-  border: 0; border-bottom: 2px solid transparent; border-radius: 0;
-  color: var(--rr-muted); font-weight: 600; padding: 8px 4px; margin-right: 14px; background: none;
-}
-.nav-tabs .nav-link:hover { color: var(--rr-text); border-bottom-color: rgba(16, 24, 33, 0.35); }
-.nav-tabs .nav-link.active { color: var(--rr-text-strong); background: none; border-bottom-color: var(--rr-accent); }
+/* Links: warm, not the browser's blue. */
 
-/* ---------- Dropdowns & modals ---------- */
-.dropdown-menu {
-  --bs-dropdown-bg: var(--rr-bg-strong); --bs-dropdown-border-color: var(--rr-edge);
-  --bs-dropdown-link-hover-bg: var(--rr-hover); --bs-dropdown-color: var(--rr-text);
-  --bs-dropdown-link-color: var(--rr-text);
-  /* The item chosen is filled like a primary button: white reads on that in both themes (4.6:1). On the accent
-     itself it was 3.1:1 in the dark theme. The header takes the muted ink: Bootstrap's grey for it is 3.4:1 in
-     the light theme and 2.9:1 in the dark one. */
-  --bs-dropdown-link-active-bg: var(--rr-accent-fill); --bs-dropdown-link-active-color: #fff;
-  --bs-dropdown-header-color: var(--rr-muted);
-  border-radius: var(--rr-radius); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
-}
-/* What stands under the chosen guild reads in the item's own white: muted, the realm was 1.9:1 on the fill. */
-.dropdown-item.active .text-muted { color: #fff !important; }
-.dropdown-item.active .rr-live { color: #fff; background: rgba(255, 255, 255, 0.2); }
-.dropdown-menu .list-group-item { background: transparent; border-color: var(--rr-edge); color: var(--rr-text); }
-.dropdown-menu .list-group-item-action:hover { background: var(--rr-hover); }
-.modal-content { background: var(--rr-bg-strong); color: var(--rr-text); border: 1px solid var(--rr-edge); border-radius: 12px; }
-.modal-header, .modal-footer { border-color: var(--rr-border); }
-
-/* ---------- Collapsible boss cards (Mechanics page) ---------- */
-.mech-boss-head {
-  display: flex; align-items: center; gap: 12px; width: 100%;
-  padding: 14px 18px; background: none; border: 0; text-align: left; color: inherit;
-  border-radius: var(--rr-radius);
-}
-.mech-boss-head:hover { background: var(--rr-hover); }
-.mech-boss-head .mech-caret { color: var(--rr-muted); width: 1rem; }
-.mech-boss-body { padding: 0 14px 14px; }
-.mech-boss-body .table-responsive { box-shadow: none; }
-.mech-boss-body .rr-empty { margin: 0; }
-
-/* ---------- Bosses page: progression chart, bars ---------- */
-.rr-subtitle { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
-  color: var(--rr-muted); margin: 6px 0 8px; }
-.rr-chart svg { width: 100%; height: 230px; display: block; }
-.rr-chart .grid { stroke: var(--rr-border); stroke-width: 1; }
-.rr-chart .band-1 { fill: rgba(88, 101, 242, 0.08); }     /* phase bands: P1, P2, ... */
-.rr-chart .band-2 { fill: rgba(31, 138, 76, 0.09); }
-.rr-chart .band-3 { fill: rgba(214, 140, 30, 0.11); }
-.rr-chart .band-4 { fill: rgba(190, 60, 60, 0.09); }
-/* Each theme sets the three (the palettes above); the Angular app's chart reads the same variables. */
-.rr-chart .band-int { fill: var(--rr-chart-intermission); }
-.rr-chart .band-line { stroke: var(--rr-muted); stroke-width: 1.5; opacity: 0.6; }
-.rr-chart .band-label { fill: var(--rr-muted); font-size: 12px; font-weight: 600; }
-.rr-chart .night { stroke: rgba(16, 24, 33, 0.3); stroke-width: 1; stroke-dasharray: 3 4; }
-.rr-chart .axis { fill: var(--rr-muted); font-size: 11px; }
-.rr-chart .best { fill: none; stroke: var(--rr-accent); stroke-width: 2; opacity: 0.8; }
-.rr-chart .pull { fill: var(--rr-chart-pull); stroke: var(--rr-bg-strong); stroke-width: 1.2; }
-.rr-chart .pull:hover { fill: var(--rr-accent); r: 6; }
-.rr-chart .kill { fill: var(--rr-chart-kill); stroke: var(--rr-bg-strong); stroke-width: 2; }
-.rr-bar { display: inline-block; width: 70%; height: 8px; border-radius: 999px; background: var(--rr-quiet-bg);
-  vertical-align: middle; margin-right: 6px; overflow: hidden; }
-.rr-bar > span { display: block; height: 100%; background: var(--rr-danger); opacity: 0.75; }
-.rr-bar.rr-bar-share { width: 4.5rem; }
-.rr-bar.rr-bar-share > span { background: var(--rr-accent); opacity: 0.6; }
-
-/* ---------- Improve tab: build card ---------- */
-.improve-build .table-responsive { box-shadow: none; }
-.improve-build-split { border-top: 1px solid var(--rr-border); margin-top: 6px !important; }
-
-/* ---------- Polish ---------- */
-h1, h2, h3, .rr-page-title, .rr-section-title, .rr-brand-name, .rr-stat-value {
-  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  letter-spacing: -0.01em;
-}
-.rr-page-title { font-size: 1.7rem; }
-.table, .rr-stat-value, .badge { font-variant-numeric: tabular-nums; }
-
-/* Links: warm, not default blue. Table links read as text and light up on hover. */
 a { color: var(--rr-link); }
+
 a:hover { color: var(--rr-link-hover); }
-.table a:not(.rr-player):not(.rr-parse-chip) { color: var(--rr-text-strong); font-weight: 600; }
-.table a:not(.rr-player):not(.rr-parse-chip):hover { color: var(--rr-accent-hover); text-decoration: underline; }
-.btn-link { --bs-btn-color: var(--rr-link); --bs-btn-hover-color: var(--rr-link-hover); text-decoration: none; font-weight: 600; }
-
-/* Player names: class colour + a small class-colour dot. */
-.rr-player { font-weight: 600; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
-.rr-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.85; flex-shrink: 0; }
-
-/* Role badges. */
-.rr-role { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
-  border-radius: 7px; vertical-align: middle; }
-.rr-role svg { width: 14px; height: 14px; }
-.rr-role-tank { color: #2f5f96; background: rgba(47, 95, 150, 0.13); }
-.rr-role-healer { color: #1f7a45; background: rgba(31, 122, 69, 0.13); }
-.rr-role-dps { color: #a8402f; background: rgba(168, 64, 47, 0.12); }
-.rr-role-lg { width: 56px; height: 56px; border-radius: 16px; box-shadow: 0 2px 8px rgba(var(--rr-tint), 0.2); }
-.rr-role-lg svg { width: 28px; height: 28px; }
-
-/* Tables: a touch denser, gentle hover, quiet borders. */
-.table > :not(caption) > * > * { padding: 0.55rem 0.85rem; }
-.table-hover > tbody > tr { transition: background-color 0.12s ease; }
-.rr-sub { display: block; font-size: 0.72rem; color: var(--rr-muted); line-height: 1.1; margin-top: 1px; }
-
-/* Stat tiles. */
-.rr-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
-.rr-stat {
-  background: var(--rr-surface); border: 1px solid var(--rr-edge); border-radius: var(--rr-radius);
-  padding: 12px 16px; box-shadow: 0 1px 2px rgba(var(--rr-tint), 0.1); position: relative; overflow: hidden;
-}
-.rr-stat::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--rr-accent); opacity: 0.55; }
-.rr-stat.good::before { background: var(--rr-success); }
-.rr-stat.warn::before { background: var(--rr-warning); }
-.rr-stat.bad::before { background: var(--rr-danger); }
-.rr-stat-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--rr-muted); }
-.rr-stat-value { font-size: 1.55rem; font-weight: 700; color: var(--rr-text-strong); line-height: 1.2; margin-top: 2px; }
-.rr-stat-sub { font-size: 0.78rem; color: var(--rr-muted); }
-
-/* Raider header card. */
-.rr-hero { display: flex; align-items: center; gap: 18px; padding: 18px 20px; margin-bottom: 18px;
-  background: var(--rr-surface); border: 1px solid var(--rr-edge); border-radius: 14px;
-  box-shadow: 0 1px 2px rgba(var(--rr-tint), 0.1); position: relative; overflow: hidden; }
-.rr-hero-accent { position: absolute; inset: 0 auto 0 0; width: 5px; }
-.rr-hero-accent::before { content: ""; position: absolute; inset: 0; background: currentColor; }
-.rr-hero-name { font-size: 1.9rem; font-weight: 700; margin: 0; line-height: 1.1; }
-.rr-hero .rr-stats { margin: 0 0 0 auto; grid-template-columns: repeat(4, minmax(120px, 1fr)); }
-.rr-hero .rr-stat { padding: 8px 14px; box-shadow: none; background: var(--rr-surface); }
-.rr-hero .rr-stat-value { font-size: 1.25rem; }
-
-/* Sidebar: accent bar on the active item. */
-.rr-nav-link { position: relative; transition: background-color 0.12s ease, color 0.12s ease; }
-.rr-nav-link.active::before { content: ""; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 4px;
-  border-radius: 0 4px 4px 0; background: var(--rr-accent); }
-
-/* A table that is shown, but kept back: the hidden raiders. In the light theme the ink table already sets it
-   apart, and dimming it would dim the class colours with it. */
-.rr-dim { opacity: 0.75; }
-[data-bs-theme="light"] .table-responsive.rr-dim { opacity: 1; }
-
-/* Content fades in. */
-@keyframes rr-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.rr-content { animation: rr-in 0.18s ease-out; }
-
-/* The page-reference helper: out of the way by its place and size, not by being faded. In the light theme its
-   buttons sit on the sidebar over the page, where a quiet tint of the ink is too dark for their text (4.42:1):
-   there they take the card's surface and the strong ink. */
-#pageRef .btn { font-size: 0.75rem; padding: 0.2rem 0.5rem; }
-[data-bs-theme="light"] #pageRef .btn { --bs-btn-color: var(--rr-text-strong); --bs-btn-hover-color: var(--rr-text-strong);
-  --bs-btn-bg: var(--rr-surface); --bs-btn-hover-bg: var(--rr-bg-strong); }
 
 /* ---------- Bits ---------- */
+
 a { text-decoration: none; }
+
 .text-muted { color: var(--rr-muted) !important; }
-.rr-section-title { font-size: 1.05rem; font-weight: 700; color: var(--rr-text-strong); margin: 0 0 10px; }
-.rr-hint { color: var(--rr-muted); font-size: 0.8rem; }
-.rr-empty {
-  background: var(--rr-surface); border: 1px dashed var(--rr-edge); border-radius: var(--rr-radius);
-  padding: 22px; color: var(--rr-muted); text-align: center;
-}
-.rr-chip {
-  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
-  background: var(--rr-quiet-bg); color: var(--rr-text); font-size: 0.78rem; font-weight: 600;
-}
-/* Parses (raider page): Warcraft Logs' own colour bands, exactly, in both themes, by the owner's choice
-   (24 December 2026), so a band does not reach 4.5:1 on the light page. Kept for reference, in case they are
-   wanted again: darkened to read on khaki, gold #a8801a, pink #c2407f, orange #d96a00, purple #8a2be2,
-   blue #0060d0, green #1a8a1a, grey #8a8170; darkened to 4.5:1 on the light page, gold #7d5f0e, pink #a32f68,
-   orange #9e4d00, purple #8a2be2, blue #0060d0, green #167016, grey #655e51. web/src/styles.css holds the same
-   values for the Angular app. */
-.pc-gold { color: #e2bf55; } .pc-pink { color: #f08cbc; } .pc-orange { color: #f59a4a; }
-.pc-purple { color: #c48cff; } .pc-blue { color: #6db4ff; } .pc-green { color: #78d478; } .pc-grey { color: #b8b1a0; }
-.rr-parses .rr-parse { font-weight: 700; }
-.rr-parse-chip {
-  display: inline-block; min-width: 2.3em; margin: 1px 3px 1px 0; padding: 0 5px; border: 1px solid currentColor;
-  border-radius: 5px; background: var(--rr-surface); text-align: center; font-size: 0.78rem; font-weight: 700;
-  text-decoration: none;
-}
-.rr-parse-chip:hover { background: var(--rr-btn-bg-hover); }
-.rr-parses tfoot td { border-top: 2px solid var(--rr-edge); font-weight: 600; }
-.mech-chip { cursor: pointer; }
-.mech-chip:hover { background: var(--rr-btn-bg-hover); }
-.mech-chip.active { background: var(--rr-accent); color: #fff; }
-.rr-avatar { width: 56px; height: 56px; border-radius: 50%; border: 3px solid var(--rr-bg-strong); object-fit: cover;
-  box-shadow: 0 2px 6px rgba(var(--rr-tint), 0.25); }
-.rr-role-icon { width: 20px; height: 20px; border-radius: 50%; vertical-align: middle; }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
+
 ::-webkit-scrollbar-thumb { background: rgba(var(--rr-tint), 0.3); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+
 ::-webkit-scrollbar-track { background: transparent; }
 
-/* ---------- WoW class colours ----------
-   The game's own values (RAID_CLASS_COLORS, warcraft.wiki.gg/wiki/Class_colors), exactly, in both themes, by
-   the owner's choice (24 December 2026): neither deepened nor lifted for contrast, and with no exception, the
-   Priest's white included. In the light theme names stand on the ink (tables and the raider's header), where all
-   thirteen show; the weakest there is the Death Knight's red at 2.4:1, which the owner saw and chose.
-   web/src/styles.css holds the same values for the Angular app. */
-.cls-death-knight { color: #c41e3a !important; }
-.cls-demon-hunter { color: #a330c9 !important; }
-.cls-druid { color: #ff7c0a !important; }
-.cls-evoker { color: #33937f !important; }
-.cls-hunter { color: #aad372 !important; }
-.cls-mage { color: #3fc7eb !important; }
-.cls-monk { color: #00ff98 !important; }
-.cls-paladin { color: #f48cba !important; }
-.cls-priest { color: #ffffff !important; }
-.cls-rogue { color: #fff468 !important; }
-.cls-shaman { color: #0070dd !important; }
-.cls-warlock { color: #8788ee !important; }
-.cls-warrior { color: #c69b6d !important; }
-a[class*="cls-"]:hover { text-decoration: underline; }
-
-
 /* Welcome page (no guild tracked yet) */
+
 .rr-welcome { max-width: 36rem; margin: 0 auto; padding: 10vh 1rem 0; }
 
 /* ---------- Dark theme refinements for colours that are set directly ---------- */
-[data-bs-theme="dark"] .alert-success { background: rgba(76, 194, 123, 0.14); color: #9be3b8; border-color: rgba(76, 194, 123, 0.3); }
+
 [data-bs-theme="dark"] .alert-danger { background: rgba(240, 107, 111, 0.14); color: #ffb3b5; border-color: rgba(240, 107, 111, 0.34); }
-[data-bs-theme="dark"] .alert-warning { background: rgba(224, 176, 74, 0.15); color: #f0c66a; border-color: rgba(224, 176, 74, 0.36); }
-[data-bs-theme="dark"] .alert-info { background: rgba(124, 134, 255, 0.15); color: #b9c0ff; border-color: rgba(124, 134, 255, 0.34); }
-[data-bs-theme="dark"] .badge.bg-success, [data-bs-theme="dark"] .badge.text-bg-success { background: rgba(76, 194, 123, 0.18) !important; color: #8fe0ae !important; }
-[data-bs-theme="dark"] .badge.bg-warning, [data-bs-theme="dark"] .badge.text-bg-warning { color: #f0c66a !important; }
-[data-bs-theme="dark"] .badge.bg-danger, [data-bs-theme="dark"] .badge.text-bg-danger { color: #ffb3b5 !important; }
-[data-bs-theme="dark"] .badge.bg-secondary, [data-bs-theme="dark"] .badge.text-bg-secondary { background: rgba(255, 255, 255, 0.12) !important; color: var(--rr-text) !important; }
-[data-bs-theme="dark"] .badge.bg-primary { color: #c3c9ff !important; }
-/* The form-select caret in the theme's light text colour: Bootstrap's dark one does not show on --rr-bg. */
-[data-bs-theme="dark"] .form-select { --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23e8e2d4' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e"); }
-[data-bs-theme="dark"] .rr-chart .night { stroke: rgba(255, 255, 255, 0.22); }
-[data-bs-theme="dark"] .rr-role-tank { color: #8dbcf0; background: rgba(120, 170, 230, 0.16); }
-[data-bs-theme="dark"] .rr-role-healer { color: #7bd6a0; background: rgba(90, 200, 130, 0.15); }
-[data-bs-theme="dark"] .rr-role-dps { color: #f09a86; background: rgba(230, 120, 95, 0.15); }
+
 [data-bs-theme="dark"] ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.24); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
-[data-bs-theme="dark"] .rr-brand img { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
 
-/* ---------- Ink tables and the ink header (light theme) ----------
- * In the light theme every table and the raider's header are the ink, a dark blue-grey, and the cards around
- * them stay light: the owner's choice of 24 December 2026 (scripts/dev/prototypes/ink-tables.html: Mist, the
- * darkest page shown, the second ink). On that ground all thirteen class colours show exactly as the game has
- * them, the Priest's white included. Inside an ink surface the palette's variables take the dark theme's values,
- * so text, links, badges and role icons read as they do there. The dark theme needs none of this: its cards are
- * dark already. web/src/app/shared/rr-common.css does the same for the Angular app. */
-[data-bs-theme="light"] .table-responsive,
-[data-bs-theme="light"] .rr-hero {
-  --rr-surface: var(--rr-ink-table);
-  --rr-surface-2: var(--rr-ink-table-head);
-  --rr-hover: rgba(255, 255, 255, 0.07);
-  --rr-active: rgba(255, 255, 255, 0.11);
-  --rr-border: rgba(255, 255, 255, 0.13);
-  --rr-text: #e4ebf3;
-  --rr-text-strong: #f3f6fa;
-  --rr-muted: #a8b6c6;
-  --rr-accent-hover: #8d96ff;
-  --rr-link: #9aa4ff;
-  --rr-link-hover: #b9c0ff;
-  --rr-success-ink: #8fe0ae;
-  --rr-warning-ink: #f0c66a;
-  --rr-danger-ink: #ffb3b5;
-  --rr-quiet-bg: rgba(255, 255, 255, 0.09);
-  --rr-btn-bg: rgba(255, 255, 255, 0.08);
-  --rr-btn-bg-hover: rgba(255, 255, 255, 0.14);
-  --rr-btn-bg-active: rgba(255, 255, 255, 0.18);
-  color: var(--rr-text);
-}
-/* The ink is its own edge: the card's outline would only grey its rim. */
-[data-bs-theme="light"] .table-responsive { border-color: var(--rr-ink-table); }
-[data-bs-theme="light"] .rr-hero { border-color: var(--rr-ink-table); box-shadow: none; }
-[data-bs-theme="light"] .table-responsive .table {
-  --bs-table-color: var(--rr-text);
-  --bs-table-border-color: var(--rr-ink-table-line);
-  --bs-table-hover-bg: var(--rr-hover);
-  --bs-table-hover-color: var(--rr-text-strong);
-}
-[data-bs-theme="light"] .table-responsive .table thead th { --bs-table-bg: var(--rr-ink-table-head); }
-[data-bs-theme="light"] .table-responsive .rr-parses tfoot td { border-top-color: var(--rr-ink-table-line); }
-/* The soft badges and the role icons take the dark theme's tints and shades on the ink; the solid green success
- * badge keeps its own, with the outline that lets it hold its shape there. */
-[data-bs-theme="light"] .table-responsive .badge.bg-danger,
-[data-bs-theme="light"] .table-responsive .badge.text-bg-danger { background: rgba(240, 107, 111, 0.18) !important; }
-[data-bs-theme="light"] .table-responsive .badge.bg-warning { background: rgba(224, 176, 74, 0.18) !important; }
-[data-bs-theme="light"] .table-responsive .badge.bg-secondary,
-[data-bs-theme="light"] .table-responsive .badge.text-bg-secondary { background: rgba(255, 255, 255, 0.12) !important; }
-[data-bs-theme="light"] .table-responsive .badge.bg-primary { background: rgba(124, 134, 255, 0.15) !important; }
-[data-bs-theme="light"] .table-responsive .rr-role-tank, [data-bs-theme="light"] .rr-hero .rr-role-tank { color: #8dbcf0; background: rgba(120, 170, 230, 0.16); }
-[data-bs-theme="light"] .table-responsive .rr-role-healer, [data-bs-theme="light"] .rr-hero .rr-role-healer { color: #7bd6a0; background: rgba(90, 200, 130, 0.15); }
-[data-bs-theme="light"] .table-responsive .rr-role-dps, [data-bs-theme="light"] .rr-hero .rr-role-dps { color: #f09a86; background: rgba(230, 120, 95, 0.15); }
-/* The raider's tiles are lighter panels of the ink itself. */
-[data-bs-theme="light"] .rr-hero .rr-stat { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.14); }
-/* A field that sits in a table (a tick list, a rename row) reads as a field of the ink, not a light box in it. Its
-   outline is white at 46%: that is 3:1 and more against the ink, against the darker panel of a detail row and
-   against the field itself (WCAG 1.4.11); at 32% it was 2.8:1 at most. The Angular app's is the same. */
-[data-bs-theme="light"] .table-responsive .form-control,
-[data-bs-theme="light"] .table-responsive .form-select {
-  background-color: rgba(255, 255, 255, 0.08); color: var(--rr-text); border-color: rgba(255, 255, 255, 0.46);
-}
-[data-bs-theme="light"] .table-responsive .form-select:focus,
-[data-bs-theme="light"] .table-responsive .form-control:focus { background-color: rgba(255, 255, 255, 0.12); color: var(--rr-text); }
-[data-bs-theme="light"] .table-responsive .form-select { --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23e8e2d4' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e"); }
+/* ---------- Phones and narrow tablets ---------- */
 
-/* ---------- Phones and narrow tablets: the sidebar becomes a drawer ---------- */
 @media (max-width: 900px) {
-  .rr-mobilebar {
-    display: flex; align-items: center; gap: 10px;
-    position: sticky; top: 0; z-index: 1040; height: 52px; padding: 0 12px;
-    background: var(--rr-mobilebar); border-bottom: 1px solid var(--rr-border); backdrop-filter: blur(8px);
-  }
-  .rr-menu-btn {
-    display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px;
-    border-radius: 8px; border: 1px solid var(--rr-input-edge); background: var(--rr-surface);
-    color: var(--rr-text); padding: 7px; cursor: pointer; flex-shrink: 0;
-  }
-  .rr-menu-btn svg { width: 22px; height: 22px; }
-  .rr-mobile-brand {
-    display: inline-flex; align-items: center; gap: 8px; min-width: 0;
-    color: var(--rr-text-strong); font-weight: 700; text-decoration: none;
-  }
-  .rr-mobile-brand img { width: 26px; height: 26px; border-radius: 6px; object-fit: contain; flex-shrink: 0; }
-  .rr-mobile-brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .rr-sidebar {
-    width: min(84vw, 300px); padding: 14px 10px 24px;
-    overflow-y: auto; overscroll-behavior: contain;
-    transform: translateX(-105%); transition: transform 0.2s ease;
-    box-shadow: 8px 0 28px rgba(0, 0, 0, 0.28); z-index: 1050;
-  }
-  body.rr-sidebar-open .rr-sidebar { transform: translateX(0); }
-  .rr-sidebar-close {
-    display: inline-flex; align-items: center; justify-content: center; position: absolute; top: 10px; right: 10px;
-    width: 32px; height: 32px; border: 1px solid var(--rr-input-edge); background: var(--rr-surface);
-    color: var(--rr-text); border-radius: 8px; font-size: 1.25rem; line-height: 1; cursor: pointer; z-index: 1;
-  }
-  .rr-brand { padding-right: 36px; }
-  .rr-sidebar-backdrop {
-    display: block; position: fixed; inset: 0; z-index: 1045; background: rgba(0, 0, 0, 0.45);
-    opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
-  }
-  .rr-sidebar-backdrop-open { opacity: 1; pointer-events: auto; }
-  body.rr-sidebar-open { overflow: hidden; }
-  .rr-main { margin-left: 0; }
-  .rr-content { padding: 16px 12px 40px; overflow-wrap: break-word; }
-  .rr-page-header { align-items: flex-start; gap: 10px; margin-bottom: 16px; }
-  .rr-page-title { font-size: 1.35rem; }
-  .rr-page-subtitle { font-size: 0.88rem; }
-  .rr-filters { width: 100%; gap: 8px; }
-  .rr-filter { flex: 1 1 9rem; min-width: 0; }
-  .rr-filter .form-select, .rr-filter-narrow .form-select { width: 100%; }
-  .rr-stats { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; }
-  .rr-stat { padding: 10px 12px; }
-  .rr-stat-value { font-size: 1.3rem; }
-  .rr-hero { flex-wrap: wrap; align-items: flex-start; gap: 12px; padding: 14px; }
-  .rr-hero-name { font-size: 1.45rem; }
-  .rr-hero .rr-stats { margin: 0; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rr-hero .rr-stat { padding: 8px 10px; }
-  .rr-hero .rr-stat-value { font-size: 1.15rem; }
-  .rr-live-bar { margin: -4px 0 12px; flex-wrap: wrap; }
-  .nav-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .nav-tabs .nav-link { white-space: nowrap; margin-right: 10px; }
-  .mech-boss-head { flex-wrap: wrap; gap: 8px; padding: 12px; }
-  .mech-boss-head > span:last-child { width: 100%; justify-content: flex-start; margin-left: 0 !important; }
-  .mech-boss-body { padding: 0 8px 10px; }
-  .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .table > :not(caption) > * > * { padding: 0.5rem 0.6rem; }
-  .rr-sidebar .dropdown-menu[data-bs-popper],
-  #wclLogsMenu {
-    position: static !important; inset: auto !important; transform: none !important;
-    max-width: 100%; margin: 4px 0;
-  }
-  #wclLogsMenu { width: auto !important; max-width: 100%; }
-  #pageRef { display: none; }
   .rr-welcome { padding: 6vh 0.75rem 0; }
 }

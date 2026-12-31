@@ -6,19 +6,17 @@ by tests/test_hosted_postgres.py when RAIDREVIEW_TEST_DATABASE_URL is set.
 import contextlib
 import re
 from collections import Counter
-from html import unescape
 from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import difficulty, guilds, store
+from app import guilds, store
 from app.main import app
 from app.services import officers
 
 HTTPS = "https://testserver"
-_TEMP = re.compile(r"temporary password:? ([A-Z][2-9][a-z2-9]{14})")
 _hashes: dict[str, str] = {}
 
 
@@ -174,9 +172,9 @@ HTML = {"Accept": "text/html"}
 
 def test_the_desktop_app_has_no_sign_in(registry):
     client = _client()
-    for path in ("/auth/login", "/auth/setup", "/auth/password", "/officers"):
+    for path in ("/auth/login", "/auth/setup", "/auth/password"):
         got = client.get(path, follow_redirects=False)
-        assert got.status_code == 302 and got.headers["location"] == "/dashboard"
+        assert got.status_code == 302 and got.headers["location"] == "/live/"      # the app: one user, no accounts
 
 
 def test_the_cookie_consent_dialog_is_offered_on_the_welcome_page(registry):
@@ -209,7 +207,7 @@ def test_the_access_key_guards_setup_until_the_first_officer_exists(hosted, monk
     assert fresh.get("/auth/setup", headers=HTML, follow_redirects=False).headers["location"] == (
         "/auth/login?next=/auth/setup")
     assert fresh.get("/auth/login").status_code == 200
-    assert fresh.get("/dashboard", headers=HTML, follow_redirects=False).headers["location"].startswith("/auth/login")
+    assert fresh.get("/live/", headers=HTML, follow_redirects=False).headers["location"].startswith("/auth/login")
 
 
 def test_the_first_admin_signs_up_and_lands_on_the_officers_page(hosted):
@@ -237,10 +235,9 @@ def test_the_first_admin_signs_up_and_lands_on_the_officers_page(hosted):
     assert token not in hosted.session_rows                 # only the token's hash is stored
     assert officers.token_hash(token) in hosted.session_rows
 
-    page = client.get("/officers")
-    assert page.status_code == 200 and "boss" in page.text and "Admin" in page.text
-    assert 'data-ui="signed-in-officer"' in page.text and "/auth/logout" in page.text
-    assert "New temporary password" in page.text
+    listed = client.get("/api/officers")                    # what the Officers page of the app reads
+    assert listed.status_code == 200 and listed.json()["me"] == {"id": admin["id"], "username": "boss"}
+    assert [o["username"] for o in listed.json()["officers"]] == ["boss"] and listed.json()["officers"][0]["is_admin"]
 
 
 # --- Signing in and out, and what an unauthenticated visitor gets ---------------------------------------------
@@ -312,8 +309,8 @@ def test_the_angular_app_is_where_a_signed_in_officer_lands(hosted, monkeypatch)
     assert client.get("/auth/login", follow_redirects=False).headers["location"] == "/live/"
     assert client.get("/welcome", follow_redirects=False).headers["location"] == "/live/"
 
-    # A page asked for still wins: a bookmark of a server-rendered page comes back there.
-    assert _sign_in(_client(), "alice", "Raidleader1", next="/bosses").headers["location"] == "/bosses"
+    # A page asked for still wins: a bookmark of the app comes back there.
+    assert _sign_in(_client(), "alice", "Raidleader1", next="/live/#/defensives").headers["location"] == "/live/#/defensives"
 
     # A saved password, and coming back from signing in to Warcraft Logs.
     saved = client.post("/auth/password", data={"current": "Raidleader1", "password": "Anotherpass1",
@@ -330,8 +327,8 @@ def test_the_angular_app_is_where_a_signed_in_officer_lands(hosted, monkeypatch)
 def test_a_visitor_who_is_not_signed_in_is_sent_to_the_sign_in_page_or_401(hosted):
     _officer(hosted, "alice", is_admin=True)
     client = _client()
-    page = client.get("/dashboard", headers=HTML, follow_redirects=False)
-    assert page.status_code == 302 and page.headers["location"] == "/auth/login?next=/dashboard"
+    page = client.get("/live/", headers=HTML, follow_redirects=False)
+    assert page.status_code == 302 and page.headers["location"] == "/auth/login?next=/live/"
     api = client.get("/api/context")
     assert api.status_code == 401 and api.json() == {"detail": "Sign in to Raid Review."}
     # Static files stay open; the watcher needs a sign-in like everything else.
@@ -372,7 +369,7 @@ def test_a_temporary_password_must_be_changed_before_anything_else(hosted):
     client = _client()
     got = _sign_in(client, "newbie", "Temporarypw1")
     assert got.status_code == 303 and got.headers["location"] == "/auth/password"
-    assert client.get("/dashboard", headers=HTML, follow_redirects=False).headers["location"] == "/auth/password"
+    assert client.get("/live/", headers=HTML, follow_redirects=False).headers["location"] == "/auth/password"
     api = client.get("/api/context")
     assert api.status_code == 403 and api.json() == {"detail": "Change your password first."}
     form = client.get("/auth/password")
@@ -419,13 +416,10 @@ def test_admins_add_officers_who_then_sign_in_with_the_temporary_password(hosted
     admin = _client()
     assert _sign_in(admin, "alice", "Raidleader1").status_code == 303
 
-    added = admin.post("/officers/add", data={"username": "Bob"}, follow_redirects=False)
-    assert added.status_code == 303 and added.headers["location"] == "/officers"
-    page = admin.get("/officers")
-    assert page.status_code == 200 and "bob can sign in with the temporary password" in page.text
-    (temporary,) = _TEMP.findall(page.text)
-    assert "It is not shown again" in page.text
-    assert temporary not in admin.get("/officers").text           # the notice shows once
+    added = admin.post("/api/officers/add", json={"username": "Bob"})
+    assert added.status_code == 200
+    temporary = added.json()["temporary"]
+    assert f"bob can sign in with the temporary password {temporary}" in added.json()["message"]
     bob = hosted.officer_by_name("bob")
     assert bob["is_admin"] is False and bob["must_change_password"] is True
     assert officers.check_password(temporary, bob["password_hash"])
@@ -434,10 +428,10 @@ def test_admins_add_officers_who_then_sign_in_with_the_temporary_password(hosted
     first = _sign_in(newcomer, "bob", temporary)
     assert first.status_code == 303 and first.headers["location"] == "/auth/password"
 
-    duplicate = admin.post("/officers/add", data={"username": "BOB"}, follow_redirects=True)
-    assert "Not added: There is an officer with that username already." in duplicate.text
-    bad = admin.post("/officers/add", data={"username": "a"}, follow_redirects=True)
-    assert "Not added: A username has 3 to 32 characters" in bad.text
+    duplicate = admin.post("/api/officers/add", json={"username": "BOB"})
+    assert duplicate.status_code == 400 and duplicate.json()["detail"] == "There is an officer with that username already."
+    bad = admin.post("/api/officers/add", json={"username": "a"})
+    assert bad.status_code == 400 and bad.json()["detail"].startswith("A username has 3 to 32 characters")
 
 
 def test_only_admins_can_open_the_combat_log_watcher(hosted, monkeypatch):
@@ -458,30 +452,26 @@ def test_only_admins_can_open_the_combat_log_watcher(hosted, monkeypatch):
     assert tester.status_code == 403
     assert tester.json() == {"detail": "Only an admin can use the rule tester."}
 
-    # The sidebar link is for admins only; the officers page is the admin-only page that extends base.html.
+    # With a guild tracked, home is the app: opening the watcher's address as a page sends an officer who isn't
+    # an admin there.
     monkeypatch.setattr(store, "list_guilds", lambda: [{"id": "main", "name": "Test"}])
-    monkeypatch.setattr(difficulty, "nav",
-                        lambda db=None: {"current": 5, "name": "Mythic", "options": []})
     guilds._cached, guilds._cached_at = [], 0.0
-    assert 'data-ui="watcher-link"' in admin.get("/officers").text
-    # Opening the watcher's address as a page sends an officer who isn't an admin to the app.
     assert officer.get("/wcl/live/pull-ended", headers=HTML, follow_redirects=False).headers["location"] == "/live/"
     # ... and so does the rule tester's address.
     assert officer.get("/api/rule-tester/report", headers=HTML,
                        follow_redirects=False).headers["location"] == "/live/"
-    assert 'data-ui="watcher-link"' not in officer.get("/auth/password").text
 
 
 def test_only_admins_manage_officers(hosted):
     _officer(hosted, "alice", is_admin=True)
-    charlie = _officer(hosted, "charlie")
+    _officer(hosted, "charlie")
     client = _client()
     assert _sign_in(client, "charlie", "Raidleader1").status_code == 303
-    assert client.get("/officers").status_code == 403
-    refused = client.post("/officers/add", data={"username": "dave"})
-    assert refused.status_code == 403 and "Only an admin" in refused.text
+    listed = client.get("/api/officers")
+    assert listed.status_code == 403 and listed.json()["detail"] == "Only an admin can manage officers."
+    refused = client.post("/api/officers/add", json={"username": "dave"})
+    assert refused.status_code == 403 and "Only an admin" in refused.json()["detail"]
     assert hosted.officer_by_name("dave") is None
-    assert "officers" not in client.get("/auth/password").text   # no admin link in the sidebar
 
 
 def test_admins_manage_officers_through_the_json_api(hosted):
@@ -526,12 +516,12 @@ def test_an_admin_resets_a_password_ends_sign_ins_enables_disables_and_shares_or
     assert _sign_in(admin, "alice", "Raidleader1").status_code == 303
     bob_client = _client()
     assert _sign_in(bob_client, "bob", "Raidleader1").status_code == 303
-    assert admin.get("/officers").text.count("End sign-ins") >= 1
+    assert [o["username"] for o in admin.get("/api/officers").json()["officers"]] == ["alice", "bob"]
 
     # A new temporary password ends their sign-ins and must be changed at the next sign-in.
-    reset = admin.post(f"/officers/{bob['id']}/password", follow_redirects=True)
-    assert f"bob has a new temporary password" in reset.text
-    (temporary,) = _TEMP.findall(reset.text)
+    reset = admin.post(f"/api/officers/{bob['id']}/password")
+    temporary = reset.json()["temporary"]
+    assert reset.status_code == 200 and f"bob has a new temporary password: {temporary}" in reset.json()["message"]
     assert hosted.officer_by_name("bob")["must_change_password"] is True
     assert bob_client.get("/auth/password", headers=HTML, follow_redirects=False).status_code == 302
     assert _sign_in(_client(), "bob", "Raidleader1").status_code == 401
@@ -541,35 +531,35 @@ def test_an_admin_resets_a_password_ends_sign_ins_enables_disables_and_shares_or
 
     # End sign-ins: they have to sign in again.
     hosted.update_officer(bob["id"], must_change_password=False)
-    ended = admin.post(f"/officers/{bob['id']}/sessions", follow_redirects=True)
-    assert "1 sign-in(s) of bob were ended." in ended.text
+    ended = admin.post(f"/api/officers/{bob['id']}/sessions")
+    assert ended.json()["message"] == "1 sign-in(s) of bob were ended."
     assert again.get("/auth/password", headers=HTML, follow_redirects=False).status_code == 302
 
     # Disabling blocks signing in and ends the sign-ins there were; enabling lets them back in.
     again = _client()
     assert _sign_in(again, "bob", temporary).status_code == 303
-    off = admin.post(f"/officers/{bob['id']}/disabled", follow_redirects=True)
-    assert "bob was disabled; their sign-ins were ended" in off.text
+    off = admin.post(f"/api/officers/{bob['id']}/disabled")
+    assert off.json()["message"] == "bob was disabled; their sign-ins were ended."
     assert hosted.officer_by_name("bob")["disabled"] is True
     assert again.get("/auth/password", headers=HTML, follow_redirects=False).status_code == 302
     assert _sign_in(_client(), "bob", temporary).status_code == 401
-    on = admin.post(f"/officers/{bob['id']}/disabled", follow_redirects=True)
-    assert "bob can sign in again" in on.text
+    on = admin.post(f"/api/officers/{bob['id']}/disabled")
+    assert on.json()["message"] == "bob can sign in again."
     assert _sign_in(_client(), "bob", temporary).status_code == 303
 
     # Admins: make bob an admin, then both can manage; the last admin can't be demoted or disabled, and nobody
     # can disable themselves.
-    assert admin.post(f"/officers/{bob['id']}/admin", follow_redirects=True).text.count("bob is now an admin") == 1
+    assert admin.post(f"/api/officers/{bob['id']}/admin").json()["message"] == "bob is now an admin."
     assert hosted.officer_by_name("bob")["is_admin"] is True
-    assert unescape(admin.post(f"/officers/{alice['id']}/disabled", follow_redirects=True).text).count(
-        "you can't disable yourself") == 1
+    myself = admin.post(f"/api/officers/{alice['id']}/disabled")
+    assert myself.status_code == 400 and "you can't disable yourself" in myself.json()["detail"]
     assert hosted.officer_by_name("alice")["is_admin"] is True
-    assert admin.post(f"/officers/{bob['id']}/admin", follow_redirects=True).text.count("bob is no longer an admin") == 1
-    last = admin.post(f"/officers/{alice['id']}/admin", follow_redirects=True)
-    assert "Not changed: someone has to be the admin." in last.text
+    assert admin.post(f"/api/officers/{bob['id']}/admin").json()["message"] == "bob is no longer an admin."
+    last = admin.post(f"/api/officers/{alice['id']}/admin")
+    assert last.status_code == 400 and last.json()["detail"] == "Not changed: someone has to be the admin."
     assert hosted.officer_by_name("alice")["is_admin"] is True
-    for path in (f"/officers/999/password", f"/officers/999/admin", f"/officers/999/disabled",
-                 f"/officers/999/sessions"):
+    for path in (f"/api/officers/999/password", f"/api/officers/999/admin", f"/api/officers/999/disabled",
+                 f"/api/officers/999/sessions"):
         assert admin.post(path).status_code == 404
 
 
