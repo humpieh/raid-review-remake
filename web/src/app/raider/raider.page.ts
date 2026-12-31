@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ParamMap, Params, Router, RouterLink } from '@angular/router';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { combineLatest } from 'rxjs';
 import { ApiError, ApiService, toApiError } from '../core/api';
 import { FilterBarComponent } from '../shared/filter-bar.component';
 import { RoleIconComponent } from '../shared/role-icon.component';
+import { median as medianOf, parseClass as parseBand, shortNum as short } from './format';
+import { ImproveTabComponent } from './improve/improve-tab.component';
+import type { ImproveResultState } from './improve/improve.model';
 import type {
   BossSummary,
   CastTimelineEntry,
@@ -33,12 +35,13 @@ interface BossRow {
 
 /**
  * One raider's page: the overview, parses, death timeline, mechanics and tool usage from
- * GET /api/raiders/{id}. The tab lives in the URL so a link can open one directly, and so do the
- * raid night and boss filters: the server sends every tab whole and the page narrows them itself.
+ * GET /api/raiders/{id}, and the Improve tab (improve/) from its own two routes. The tab lives in the URL so a
+ * link can open one directly, and so do the raid night and boss filters: the server sends every tab whole and
+ * the page narrows them itself.
  */
 @Component({
   selector: 'app-raider-page',
-  imports: [RouterLink, FilterBarComponent, RoleIconComponent],
+  imports: [RouterLink, FilterBarComponent, RoleIconComponent, ImproveTabComponent],   // the Improve tab's is a deferred dependency
   templateUrl: './raider.page.html',
   styleUrl: './raider.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,7 +50,6 @@ export class RaiderPage implements OnInit {
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly sanitizer = inject(DomSanitizer);
   private readonly destroyRef = inject(DestroyRef);
   private improveTimer: ReturnType<typeof setTimeout> | null = null;
   /** What the page last asked the server for: the raider, the tier and the tab in the address. */
@@ -183,6 +185,8 @@ export class RaiderPage implements OnInit {
   protected readonly raiderId = signal('');
   protected readonly improveBoss = signal('');
   protected readonly improveState = signal<ImproveState | null>(null);
+  /** The done analysis's result (GET /api/raiders/{id}/improve/result); null until it is read, or in any other state. */
+  protected readonly improveResult = signal<ImproveResultState | null>(null);
   protected readonly improveLoading = signal(false);
   protected readonly improveSaving = signal(false);
   protected readonly improveError = signal<string | null>(null);
@@ -190,9 +194,12 @@ export class RaiderPage implements OnInit {
   protected readonly editRole = signal('');
   protected readonly editSpec = signal('');
   protected readonly actionError = signal<string | null>(null);
-  protected readonly trustedHtml = computed<SafeHtml>(() =>
-    this.sanitizer.bypassSecurityTrustHtml(this.improveState()?.html ?? ''),
-  );
+
+  /** The parse of each of their kills on the Improve tab's boss, as the Parses tab lists them: its scope line's median. */
+  protected readonly improveKills = computed<number[]>(() => {
+    const row = this.data()?.parse_rows.find((candidate) => candidate.boss_name === this.improveBoss());
+    return row?.kills.map((kill) => kill.parse) ?? [];
+  });
 
   protected readonly tabs: { key: Tab; label: string }[] = [
     { key: 'overview', label: 'Overview' },
@@ -291,21 +298,29 @@ export class RaiderPage implements OnInit {
     });
   }
 
-  /** The Improve tab's boss and result belong to a tier: another tier shown starts it over. */
+  /** The Improve tab's boss and result belong to a tier: another tier shown starts it over. A request out for
+   * the old boss answers to nobody (loadImprove and runImprove check the boss). */
   private resetImprove(): void {
     this.improveBoss.set('');
     this.improveState.set(null);
+    this.improveResult.set(null);
     this.clearImproveTimer();
+    this.improveLoading.set(false);
+    this.improveSaving.set(false);
   }
 
   protected selectImproveBoss(boss: string): void {
     this.improveBoss.set(boss);
     this.improveState.set(null);
+    this.improveResult.set(null);
     this.improveError.set(null);
+    // A request out for the boss unpicked answers to nobody (loadImprove and runImprove check the boss): the
+    // tab isn't waiting for it.
+    this.clearImproveTimer();
+    this.improveLoading.set(false);
+    this.improveSaving.set(false);
     if (boss) {
       void this.loadImprove();
-    } else {
-      this.clearImproveTimer();
     }
   }
 
@@ -319,16 +334,34 @@ export class RaiderPage implements OnInit {
     this.improveError.set(null);
     try {
       const state = await this.api.improveState<ImproveState>(this.raiderId(), boss);
+      if (this.improveBoss() !== boss) {
+        return;               // another boss was picked meanwhile: that one's answer is the one shown
+      }
       this.improveState.set(state);
-      if (state.status === 'queued' && state.start) {
+      this.improveResult.set(null);
+      if (state.status === 'done') {
+        await this.loadImproveResult(boss);
+      } else if (state.status === 'queued' && state.start) {
         await this.runImprove();
       } else if (state.status === 'queued' || state.status === 'running') {
         this.scheduleImprove();
       }
     } catch (error) {
-      this.improveError.set(toApiError(error).message);
+      if (this.improveBoss() === boss) {
+        this.improveError.set(toApiError(error).message);
+      }
     } finally {
-      this.improveLoading.set(false);
+      if (this.improveBoss() === boss) {
+        this.improveLoading.set(false);
+      }
+    }
+  }
+
+  /** The done analysis's document for the boss (GET /api/raiders/{id}/improve/result), which the tab shows. */
+  private async loadImproveResult(boss: string): Promise<void> {
+    const result = await this.api.improveResult<ImproveResultState>(this.raiderId(), boss);
+    if (this.improveBoss() === boss) {
+      this.improveResult.set(result);
     }
   }
 
@@ -342,14 +375,25 @@ export class RaiderPage implements OnInit {
     this.improveError.set(null);
     try {
       const state = await this.api.startImprove<ImproveState>(this.raiderId(), boss);
+      if (this.improveBoss() !== boss) {
+        return;
+      }
       this.improveState.set(state);
-      if (state.status === 'queued' || state.status === 'running') {
+      this.improveResult.set(null);
+      if (state.status === 'done') {
+        // Hosted, the analysis ran in that request: its result is read next.
+        await this.loadImproveResult(boss);
+      } else if (state.status === 'queued' || state.status === 'running') {
         this.scheduleImprove();
       }
     } catch (error) {
-      this.improveError.set(toApiError(error).message);
+      if (this.improveBoss() === boss) {
+        this.improveError.set(toApiError(error).message);
+      }
     } finally {
-      this.improveSaving.set(false);
+      if (this.improveBoss() === boss) {
+        this.improveSaving.set(false);
+      }
     }
   }
 
@@ -441,12 +485,7 @@ export class RaiderPage implements OnInit {
   }
 
   protected median(row: ParseRow): number | null {
-    if (!row.kills.length) {
-      return null;
-    }
-    const sorted = row.kills.map((kill) => kill.parse).sort((a, b) => a - b);
-    const middle = Math.floor(sorted.length / 2);
-    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+    return medianOf(row.kills.map((kill) => kill.parse));
   }
 
   protected metrics(): string {
@@ -459,40 +498,10 @@ export class RaiderPage implements OnInit {
     return [...metrics].join(' / ');
   }
 
-  protected parseClass(parse: number): string {
-    if (parse >= 100) {
-      return 'rr-parse--gold';
-    }
-    if (parse >= 99) {
-      return 'rr-parse--pink';
-    }
-    if (parse >= 95) {
-      return 'rr-parse--orange';
-    }
-    if (parse >= 75) {
-      return 'rr-parse--purple';
-    }
-    if (parse >= 50) {
-      return 'rr-parse--blue';
-    }
-    if (parse >= 25) {
-      return 'rr-parse--green';
-    }
-    return 'rr-parse--grey';
-  }
+  /** A parse's Warcraft Logs colour band (format.ts), as the Parses tab's chips and the Improve tab's median take it. */
+  protected readonly parseClass = parseBand;
 
-  protected shortNum(value: number): string {
-    if (value >= 1_000_000) {
-      return `${(value / 1_000_000).toFixed(1)}M`;
-    }
-    if (value >= 10_000) {
-      return `${Math.round(value / 1_000)}K`;
-    }
-    if (value >= 1_000) {
-      return `${(value / 1_000).toFixed(1)}K`;
-    }
-    return String(Math.round(value));
-  }
+  protected readonly shortNum = short;
 
   protected formatAmount(value: number | null): string {
     return value == null ? '' : Math.round(value).toLocaleString('en-US').replace(/,/g, ' ');

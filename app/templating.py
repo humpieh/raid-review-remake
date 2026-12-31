@@ -1,26 +1,12 @@
-"""The Jinja2 templates of the pages the server renders itself, with the filters they use: the way in (the
-welcome page, sign-in, setup and the password change; app/routers/guilds.py and auth.py) and the Improve result
-(app/routers/improve.py, shown by the app in its raider page's Improve tab). Every other page is the Angular
-app (web/).
+"""The Jinja2 templates of the pages the server renders itself, with the globals they use: the way in (the
+welcome page, sign-in, setup and the password change; app/routers/guilds.py and auth.py). Every other page
+is the Angular app (web/), which builds the Improve tab from JSON too (app/routers/improve.py).
 """
 from fastapi.templating import Jinja2Templates
 
 from app.config import APP_DIR
 
 templates = Jinja2Templates(directory=APP_DIR / "templates")
-
-
-def short_num(n) -> str:
-    """1234567 -> '1.2M', 45300 -> '45K', 1500 -> '1.5K'."""
-    if n is None:
-        return "—"
-    if n >= 1_000_000:
-        return f"{n / 1_000_000:.1f}M"
-    if n >= 10_000:
-        return f"{n / 1_000:.0f}K"
-    if n >= 1_000:
-        return f"{n / 1_000:.1f}K"
-    return str(int(n))
 
 
 def asset(path: str) -> str:
@@ -33,7 +19,6 @@ def asset(path: str) -> str:
     return f"/static/{path}?v={version}"
 
 
-templates.env.filters["short_num"] = short_num
 templates.env.globals["asset"] = asset
 
 

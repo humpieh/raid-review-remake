@@ -387,7 +387,7 @@
               <select class="rr-select" [value]="improveBoss()" (change)="selectImproveBoss(selectValue($event))">
                 <option value="">Pick a boss…</option>
                 @for (boss of d.boss_summary; track boss.boss_name) {
-                  <option [value]="boss.boss_name">{{ boss.boss_name }}</option>
+                  <option [value]="boss.boss_name" [selected]="boss.boss_name === improveBoss()">{{ boss.boss_name }}</option>
                 }
               </select>
             </label>
@@ -418,10 +418,13 @@
             @if (state.status === 'failed') {
               <div class="rr-alert rr-alert--bad" role="alert">{{ state.message || 'The analysis failed.' }}</div>
             } @else if (state.status === 'done') {
-              @if (state.new_pulls) {
-                <div class="rr-hint">{{ state.new_pulls }} new pull{{ state.new_pulls === 1 ? '' : 's' }} since the analysis.</div>
+              <!-- The result's component is a deferred dependency (imported above, used only here): its own chunk,
+                   loaded when a result is there to show, so the Improve tab's markup leaves the first bundle. -->
+              @defer (on immediate) {
+                <app-improve-tab [state]="improveResult()" [kills]="improveKills()" />
+              } @placeholder {
+                <span></span>
               }
-              <div class="rr-improve" [innerHTML]="trustedHtml()"></div>
             } @else if (state.status === 'none') {
               <div class="rr-empty">Pick a boss to compare {{ d.raider.name }} with the top players of their spec. The first time takes a minute.</div>
             }

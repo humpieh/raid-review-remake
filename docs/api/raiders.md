@@ -4,8 +4,8 @@ Tested in `tests/test_api_raiders.py`.
 
 ## GET /api/raiders/{raider_id}
 
-What the app's raider page (`/live/#/raiders/<id>`) is built from; there is no HTML page at `/raiders/{id}`
-any more (it went with the server-rendered pages on 2026-12-31). Query parameters: `tier_id` (default current
+What the app's raider page (`/live/#/raiders/<id>`) is built from; the HTML page that was there is gone
+(see the end of this file). Query parameters: `tier_id` (default current
 tier); `night` and `boss` are not taken here. Unknown id: `404`.
 
 Keys: `raider`, `tier`, `boss_summary`, `parse_rows`, `death_timeline`, `mechanic_groups`, `night_trend`,
@@ -24,7 +24,8 @@ Keys: `raider`, `tier`, `boss_summary`, `parse_rows`, `death_timeline`, `mechani
   `{parse, ilvl_parse, amount, metric, spec, night, link}` (empty when none).
 - `death_timeline`: `[{date, boss, pull, is_kill, ability, ability_id, last_hits, link, survival_abilities}]`
   — one entry per counted death (`survival_abilities` is `[[ability, seconds before death], ...]`).
-- `mechanic_groups`: `[{boss, key, label, damage, hits}]` in first-seen order; each hit:
+- `mechanic_groups`: `[{boss, key, mechanic, note, ability_id, hits}]` in boss raid order, then each boss's
+  rule order; each hit:
   `{date, boss, pull, key, mechanic, note, ability_id, at, damage, detail, link}` (plus `twice` /
   `copy_damage` on hits shared with another column; `damage`/`detail` `null` where none; grouping keys
   `_sort` are never sent).
@@ -32,7 +33,7 @@ Keys: `raider`, `tier`, `boss_summary`, `parse_rows`, `death_timeline`, `mechani
   — defensive and other tool casts; `heal_amount` is a formatted string (`"1.2M"`, `"340K"`) or `null`;
   `instances` are `[{heal_amount, is_overheal, link}]` for multi-use healing abilities (else `[]`); `link`
   is a Warcraft Logs deep link (`https://www.warcraftlogs.com/reports/<code>#fight=..&start=..&end=..`).
-- `raid_nights`: all raid nights of the tier (every difficulty); `boss_names`: the tier's bosses in raid
+- `raid_nights`: all raid nights of the tier (every difficulty); `boss_names`: the bosses of `boss_summary` (those the raider pulled) in raid
   order (shown difficulty); `boss_nights`: `{boss: [nights]}`.
 
 ## The raider's form routes
@@ -62,7 +63,8 @@ Row shapes by filter (sorted as the page sorts them):
 
 - `defensives`: `{raider, raider_id, class_name, role, total, top_abilities, per_fight, total_heal, avg_heal}`
   — `raider` name only (not the player object); `top_abilities` e.g. `["Feint ×3", "Evasion ×2"]`;
-  `per_fight` is a string (`"0.8"`) or `null`; heal fields only on `hp_pots`.
+  `per_fight` is always a string (`"0.8"`); `total_heal` / `avg_heal` are sent on every filter and
+  `null` where nothing was healed.
 - `hp_pots`: same row, `total_heal` / `avg_heal` filled.
 - `utility`: `{raider, pulls, interrupts, dispels, interrupts_pp, dispels_pp, top_interrupts, top_dispels}` —
   `raider` is the player object here (`{id, name, class_name, role}`); `interrupts_pp` / `dispels_pp` are per
@@ -78,7 +80,9 @@ Other states carry `{status, message, updated_at, new_pulls}` (`new_pulls` is `n
 and counts pulls since the analysis for the shown difficulty when done or failed); `status` is one of
 `queued`, `running`, `failed`, `done`. `done` adds `result`: the stored analysis JSON document, or `null`
 when the stored text isn't JSON. Hosted, an analysis cut off past its lease is marked `failed` before it is
-read. The state route `GET /raiders/{raider_id}/improve?boss=<name>` answers the same with the rendered
-`html` of the Improve fragment (`app/templates/_improve.html`), which the app's Improve tab inserts; the
-API answer never includes `html`. `POST /raiders/{raider_id}/improve` with JSON `{"boss": "<name>"}` starts
-or updates the analysis (`docs/api/improve.md`).
+read. The state route `GET /raiders/{raider_id}/improve?boss=<name>` answers the same without the result
+(`{status, message, updated_at, new_pulls}`, plus `start: true` hosted for a queued analysis nothing blocks):
+the app's Improve tab reads it first and this route when the state is `done`, and renders the result itself
+(`web/src/app/raider/improve/`; nothing of Improve is rendered by the server since 2026-12-31).
+`POST /raiders/{raider_id}/improve` with JSON `{"boss": "<name>"}` starts or updates the analysis
+(`docs/api/improve.md`).

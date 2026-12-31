@@ -137,13 +137,14 @@ export interface RaiderPageData {
   selected_tier_id: number | null;
 }
 
-/** The Improve tab's state from GET/POST /raiders/{id}/improve (app/routers/improve.py). */
+/** The Improve tab's state from GET/POST /raiders/{id}/improve (app/routers/improve.py): not started, queued,
+ *  running, failed or done. The done analysis's document comes from GET /api/raiders/{id}/improve/result
+ *  (improve.model.ts). */
 export interface ImproveState {
   status: 'none' | 'queued' | 'running' | 'failed' | 'done';
   message?: string | null;
   updated_at?: string;
+  /** Hosted, a queued analysis nothing blocks: the page starts it with the POST. */
   start?: boolean;
   new_pulls?: number | null;
-  /** The server-rendered result, as the server page shows it. */
-  html?: string;
 }

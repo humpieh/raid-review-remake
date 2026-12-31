@@ -240,9 +240,15 @@ export class ApiService {
     return this.submitForm(`/tiers/${tierId}/set-current`);
   }
 
-  /** The Improve tab's state for one raider and boss (the server renders the result). */
+  /** The Improve tab's state for one raider and boss: not started, queued, running, failed or done. The server
+   *  renders nothing; the done analysis's document is read with improveResult. */
   improveState<T>(raiderId: string | number, boss: string): Promise<T> {
     return this.get<T>(`/raiders/${encodeURIComponent(String(raiderId))}/improve?boss=${encodeURIComponent(boss)}`);
+  }
+
+  /** The Improve analysis's result as JSON (app/routers/improve.py), with its state: the app's Improve tab is built from it. */
+  improveResult<T>(raiderId: string | number, boss: string): Promise<T> {
+    return this.get<T>(`/api/raiders/${encodeURIComponent(String(raiderId))}/improve/result?boss=${encodeURIComponent(boss)}`);
   }
 
   /** Start or update an Improve analysis; hosted, the analysis runs in this request. */

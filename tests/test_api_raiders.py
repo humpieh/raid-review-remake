@@ -22,7 +22,7 @@ MYTHIC, HEROIC = 5, 4          # Warcraft Logs' ids; said "Mythic" and "Heroic" 
 CODE = {"n1": "A" * 16, "n2": "B" * 16, "n3": "C" * 16, "old": "D" * 16}
 WCL = "https://www.warcraftlogs.com/reports/"
 
-# An analysis as run_analysis stores it (app/services/improve.py): a JSON document the tab renders.
+# An analysis as run_analysis stores it (app/services/improve.py): a JSON document the app's Improve tab renders.
 RESULT = {"boss": "Ula'tek", "class": "Rogue", "spec": "Assassination", "metric": "dps", "tank": False,
           "item_level": 333, "bracket": [332, 334], "ref_days": 14, "from_pull": {"night": "2026-10-01", "pull": 2},
           "references": [{"name": "Top", "server": "S", "region": "EU", "amount": 5e5, "item_level": 333,
@@ -421,10 +421,11 @@ def test_improve_result_is_the_stored_analysis(client, data):
     got = client.get(f"/api/raiders/{data.me.id}/improve/result", params={"boss": "Ula'tek"}).json()
     assert got == {"status": "done", "message": None, "updated_at": "2026-12-22T19:05:09+00:00", "new_pulls": 1, "result": RESULT}
     json.dumps(got)                                                      # the whole answer is JSON already
-    # The Improve tab's own state route, which the app reads, says the same and adds the rendered HTML.
+    # The Improve tab's state route, which the app reads first, says the same without the result: nothing is
+    # rendered there (the app builds the tab from this route's JSON).
     state = client.get(f"/raiders/{data.me.id}/improve", params={"boss": "Ula'tek"}).json()
     assert (state["status"], state["new_pulls"], state["updated_at"]) == ("done", 1, "2026-12-22T19:05")
-    assert 'data-ui="improve-scope"' in state["html"] and "html" not in got
+    assert not {"html", "result"} & set(state)
     # The one pull since the analysis is a Mythic one: looking at Heroic, the count is Heroic pulls.
     client.post("/view/difficulty", json={"difficulty": HEROIC})
     heroic = client.get(f"/api/raiders/{data.me.id}/improve/result", params={"boss": "Ula'tek"}).json()

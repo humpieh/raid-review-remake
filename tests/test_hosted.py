@@ -499,7 +499,7 @@ def test_the_improve_tab_runs_an_analysis_through_the_page(fake_store, db, monke
         client = TestClient(app)
         assert client.get(tab).json() == {"status": "none"}
         started = client.post(f"/raiders/{raider.id}/improve", json={"boss": "Boss"}).json()
-        assert started["status"] == "done" and "html" in started and ran == ["Boss"]
+        assert started["status"] == "done" and "html" not in started and ran == ["Boss"]
 
         other = ImproveAnalysis(raider_id=raider.id, boss_name="Other", status="running", message="Halfway",
                                 updated_at=datetime.utcnow())

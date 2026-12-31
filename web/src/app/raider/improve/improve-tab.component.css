@@ -1,0 +1,144 @@
+:host {
+  display: block;
+  margin-top: 0.75rem;
+}
+
+/* The scope line of the result (what it compared, from which pull, when): the hint it was, a hand's width below. */
+.rr-improve-scope {
+  margin: 0 0 1rem;
+}
+
+/* Its parse chip stands free, where the Parses tab's sit in a table: Warcraft Logs' colour reads on the ink
+ * alone in the light theme (the owner's rule for the parse colours), so the chip takes the ink as its ground
+ * in both themes (the --rr-ink-table variable of styles.css). */
+.rr-improve-scope .rr-parse {
+  background: var(--rr-ink-table);
+}
+
+/* Section titles, as the page's own (.rr-subtitle in raider.page.css): small caps in the soft ink. The clean-play
+ * check stands further off the cards above it. */
+.rr-section-title {
+  margin: 1.25rem 0 0.5rem;
+  color: var(--rr-ink-soft);
+  font-size: 0.78rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rr-section-title--far {
+  margin-top: 1.5rem;
+}
+
+.rr-improve-build,
+.rr-improve-card {
+  margin-bottom: 1rem;
+}
+
+/* A card's title: the text's size, semibold, in the strong ink (as a card's heading reads elsewhere). */
+.rr-improve-title {
+  margin: 0 0 0.5rem;
+  color: var(--rr-ink-strong);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* A hint under a card's title, over its table: the title's own margin stands between them. */
+.rr-improve-title + .rr-hint {
+  margin-top: 0;
+  margin-bottom: 0.75rem;
+}
+
+/* The talents block's first line: its title, the hero badge and the other hero trees, wrapped. */
+.rr-improve-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.rr-improve-head .rr-improve-title {
+  margin: 0;
+}
+
+.rr-improve-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+
+.rr-improve-split > * {
+  flex: 1 1 28rem;
+  min-width: 0;
+}
+
+.rr-improve-split > .rr-improve-wide {
+  flex-basis: 100%;
+}
+
+/* A table's title inside a card, as the page's section titles: small caps in the soft ink. */
+.rr-improve-subtitle {
+  margin: 1rem 0 0.25rem;
+  color: var(--rr-ink-soft);
+  font-size: 0.78rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rr-improve-tree {
+  width: 6rem;
+}
+
+.rr-improve-you {
+  width: 4rem;
+}
+
+.rr-improve-verdict {
+  width: 6rem;
+}
+
+.rr-improve-nowrap {
+  white-space: nowrap;
+}
+
+/* The tick that says an effect is worn is text, so it takes the shade success is written in, as the badges do. */
+.rr-improve-tick {
+  color: var(--rr-success-ink);
+  font-weight: 600;
+}
+
+.rr-improve-choice {
+  margin-left: 0.25rem;
+}
+
+.rr-improve-findings {
+  margin: 1rem 0 0.5rem;
+  padding-left: 1.5rem;
+}
+
+.rr-improve-findings li {
+  margin: 0.15rem 0;
+}
+
+.rr-improve-far {
+  margin-bottom: 1.5rem;
+}
+
+.rr-improve-dropped {
+  margin: 0.5rem 0 1rem;
+  padding-left: 1.5rem;
+}
+
+.rr-improve-refs {
+  margin-top: 0.5rem;
+}
+
+.rr-improve-refs summary {
+  margin-bottom: 0.25rem;
+  cursor: pointer;
+}

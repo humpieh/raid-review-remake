@@ -1,0 +1,56 @@
+@if (count()) {
+  @if (title()) {
+    <h5 class="rr-improve-subtitle">{{ title() }}</h5>
+  }
+  <ng-template #row let-x>
+    <tr>
+      <td>
+        @if (x.ability) {
+          <a [href]="'https://www.wowhead.com/spell=' + x.ability" target="_blank" rel="noopener">{{ x.label }}</a>
+        } @else {
+          {{ x.label }}
+        }
+        @if (cooldowns()) {
+          &ngsp;<span class="rr-muted rr-small">every {{ round(x.cooldown_s ?? 0) }} s</span>
+        }
+      </td>
+      <td class="text-right">{{ fixed(x.mine, x.fmt) }}{{ x.unit }}</td>
+      <td class="text-right rr-muted">{{ fixed(x.low, x.fmt) }}–{{ fixed(x.high, x.fmt) }}{{ x.unit }}</td>
+      <td class="text-center"><app-improve-verdict [verdict]="x.verdict" /></td>
+    </tr>
+  </ng-template>
+  <div class="rr-table-wrap">
+    <table class="rr-table">
+      <thead>
+        <tr>
+          <th></th>
+          <th class="text-right">You (median pull)</th>
+          <th class="text-right" title="Middle half of the top players (25th–75th percentile)">Top players</th>
+          <th class="text-center rr-improve-verdict"></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (x of shown(); track $index) {
+          <ng-container *ngTemplateOutlet="row; context: { $implicit: x }" />
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (rest().length) {
+    <details class="rr-small rr-improve-more">
+      <summary class="rr-muted">All {{ count() }} abilities</summary>
+      <div class="rr-table-wrap">
+        <table class="rr-table">
+          <tbody>
+            @for (x of rest(); track $index) {
+              <ng-container *ngTemplateOutlet="row; context: { $implicit: x }" />
+            }
+          </tbody>
+        </table>
+      </div>
+    </details>
+  }
+  @if (hint()) {
+    <p class="rr-hint">{{ hint() }}</p>
+  }
+}

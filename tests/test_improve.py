@@ -237,12 +237,12 @@ def test_tab_reads_state_without_starting_anything(db):
                                last_fight_id=fight.id - 1, result=json.dumps(result)))
         db.commit()
         st = TestClient(app).get(f"/raiders/{raider.id}/improve", params={"boss": "Ula'tek"}).json()
+        got = TestClient(app).get(f"/api/raiders/{raider.id}/improve/result", params={"boss": "Ula'tek"}).json()
     finally:
         app.dependency_overrides.clear()
-    assert st["status"] == "done" and st["new_pulls"] == 1
-    assert 'data-ui="improve-talents"' in st["html"] and ">Sprint</a>" in st["html"] and "1 new pull since" in st["html"]
-    # Gone (owner, 2026-10-24): trinkets, the "top findings" list and the raid-cost (mechanics) table.
-    assert not any(x in st["html"] for x in ('improve-trinkets', 'improve-findings"', 'improve-cost'))
+    # The tab's state says the analysis is done and that one pull came since; the result is the JSON route's.
+    assert st["status"] == "done" and st["new_pulls"] == 1 and "html" not in st
+    assert got["status"] == "done" and got["new_pulls"] == 1 and got["result"] == result and "html" not in got
 
 
 def test_analyses_cut_off_by_closing_the_app_are_marked_interrupted(db):
@@ -257,7 +257,10 @@ def test_analyses_cut_off_by_closing_the_app_are_marked_interrupted(db):
     assert got["Coiled"][0] == "done"
 
 
-def test_a_result_in_an_older_format_offers_update_instead_of_an_error(db):
+def test_a_result_in_an_older_format_is_answered_as_stored(db):
+    """A result saved before the analysis's shape changed is sent as it was stored, and the state route
+    still says it is done: nothing here judges its shape. The app's Improve tab says it can't show such a
+    result and offers Update (web/src/app/raider/improve/)."""
     from app.database import get_db
     from app.main import app
     raider, fight = _raider_with_pull(db)
@@ -268,6 +271,8 @@ def test_a_result_in_an_older_format_offers_update_instead_of_an_error(db):
     app.dependency_overrides[get_db] = lambda: db
     try:
         st = TestClient(app).get(f"/raiders/{raider.id}/improve", params={"boss": "Ula'tek"}).json()
+        got = TestClient(app).get(f"/api/raiders/{raider.id}/improve/result", params={"boss": "Ula'tek"}).json()
     finally:
         app.dependency_overrides.clear()
-    assert st["status"] == "done" and "older version" in st["html"] and "js-improve-update" in st["html"]
+    assert set(st) == {"status", "message", "updated_at", "new_pulls"} and (st["status"], st["new_pulls"]) == ("done", 0)
+    assert got["status"] == "done" and got["result"] == old and got["new_pulls"] == 0

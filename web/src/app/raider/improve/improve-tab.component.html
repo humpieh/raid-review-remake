@@ -1,0 +1,387 @@
+@if (state(); as state) {
+  @if (state.status === 'done') {
+    @if (result(); as r) {
+      @let b = r.build;
+      @let dropped = r.dropped ?? [];
+
+      <p class="rr-hint rr-improve-scope" data-ui="improve-scope">
+        Compared with <strong>{{ b.n_refs }}</strong> top {{ r.spec }} {{ r.class }} parses ({{ r.metric === 'hps' ? 'HPS' : 'DPS' }})
+        on {{ r.boss }} — item level {{ r.bracket[0] }}–{{ r.bracket[1] }}, last {{ r.ref_days }} days.
+        Their build: {{ r.from_pull.night }} pull {{ r.from_pull.pull }} (item level {{ r.item_level }}).
+        @if (r.tank) {
+          <br />Tanks are ranked on DPS. Tank assignments (taunt swaps, who takes the adds) differ from raid to raid, so
+          damage and boss share here are partly the raid's plan, not only your play.
+        }
+        @if (killParse(); as killParse) {
+          Their parse here: <span [class]="'rr-parse ' + parseClass(killParse.value)">{{ killParse.value }}</span> (median of {{ killParse.kills }} kill{{ killParse.kills === 1 ? '' : 's' }}).
+        }
+        Analysed {{ analysed() }}.
+        @if (state.new_pulls) {
+          <strong>{{ state.new_pulls }} new pull{{ state.new_pulls === 1 ? '' : 's' }} since.</strong>
+        }
+      </p>
+
+      <h3 class="rr-section-title">Your build vs top players</h3>
+      <div class="rr-card rr-improve-build" data-ui="improve-build">
+        <section data-ui="improve-talents-block">
+          <div class="rr-improve-head">
+            <h4 class="rr-improve-title">Talents</h4>
+            @if (b.hero.mine) {
+              <span class="rr-badge rr-badge--muted" data-ui="improve-hero" [title]="heroCounts(b.hero.counts, b.n_refs)">
+                Hero: {{ b.hero.mine }} — {{ heroMine(b.hero.counts, b.hero.mine) }} of {{ b.n_refs }} top players
+              </span>
+              @for (count of b.hero.counts; track count[0]) {
+                @if (count[0] !== b.hero.mine) {
+                  <span class="rr-muted rr-small">{{ count[0] }}: {{ count[1] }} of {{ b.n_refs }}</span>
+                }
+              }
+            }
+          </div>
+          @if (b.swaps; as swaps) {
+            @if (swaps.length) {
+              <div class="rr-table-wrap" data-ui="improve-talents">
+                <table class="rr-table">
+                  <thead>
+                    <tr>
+                      <th class="rr-improve-tree">Tree</th>
+                      <th title="Taken by at least 60% of the top players (hero talents: of those on your hero tree)">Most top players take — you don't</th>
+                      <th title="Taken by at most 40% of the top players">You take instead</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (tree of swaps; track $index) {
+                      @for (row of tree.rows; track $index; let i = $index) {
+                        <tr>
+                          <td class="rr-muted rr-small">{{ i === 0 ? treeName(tree.tree) : '' }}</td>
+                          <td><app-improve-talent [talent]="row.common" /></td>
+                          <td>
+                            <app-improve-talent [talent]="row.yours" />
+                            @if (row.choice) {
+                              &ngsp;<span class="rr-badge rr-badge--muted rr-improve-choice" title="The same choice node: you picked the other side">other side of this choice</span>
+                            }
+                          </td>
+                        </tr>
+                      }
+                      @for (f of tree.fewer; track $index; let i = $index) {
+                        <tr>
+                          <td class="rr-muted rr-small">{{ i === 0 && !tree.rows.length ? treeName(tree.tree) : '' }}</td>
+                          <td>
+                            <app-improve-talent [talent]="f" />
+                            &ngsp;<span class="rr-muted rr-small">at {{ f.usual_points }} points</span>
+                          </td>
+                          <td>{{ f.name }} at {{ f.mine }} point{{ f.mine === 1 ? '' : 's' }}</td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="rr-empty">You take what most top players take.</div>
+            }
+            <p class="rr-hint">
+              {{ b.talents_same }} other talents match most top players. Left: taken by at least 60% of them; right: your
+              talents that at most 40% of them take. Same row with "other side of this choice": one choice node, picked the other way;
+              otherwise there's no 1:1 swap — the right column is where those points went instead. Talents the top players are split on aren't listed.
+            </p>
+          } @else {
+            <div class="rr-empty">Press Update to see the talent comparison.</div>
+          }
+        </section>
+
+        <div class="rr-improve-split">
+          <section data-ui="improve-effects-block">
+            <h4 class="rr-improve-title">Embellishments &amp; gear effects</h4>
+            @if (b.effects.length) {
+              <div class="rr-table-wrap" data-ui="improve-effects">
+                <table class="rr-table">
+                  <thead><tr><th>Effect</th><th>Top players</th><th class="text-center rr-improve-you">You</th></tr></thead>
+                  <tbody>
+                    @for (e of b.effects.slice(0, 10); track $index) {
+                      <tr>
+                        <td>{{ e.key }}</td>
+                        <td class="rr-improve-nowrap">
+                          <span class="rr-bar"><span [style.width.%]="(100 * e.n) / (b.n_refs || 1)"></span></span><span class="rr-small">{{ e.n }} of {{ b.n_refs }}</span>
+                        </td>
+                        <td class="text-center">
+                          @if (e.mine) {
+                            <span class="rr-improve-tick" title="You have it">✓</span>
+                          } @else {
+                            <span class="rr-muted">—</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="rr-empty">No embellishments or gear effects found.</div>
+            }
+          </section>
+
+          <section data-ui="improve-stats-block">
+            <h4 class="rr-improve-title">Secondary stats</h4>
+            @if (b.stats.length) {
+              <div class="rr-table-wrap" data-ui="improve-stats">
+                <table class="rr-table">
+                  <thead><tr><th>Stat</th><th class="text-right">You</th><th class="text-right" title="Middle half of the top players (25th–75th percentile)">Top players</th></tr></thead>
+                  <tbody>
+                    @for (s of b.stats; track $index) {
+                      <tr>
+                        <td>{{ s.stat }}</td>
+                        <td class="text-right">
+                          @if (s.outside) {
+                            <span class="rr-badge rr-badge--warning">{{ fixed(s.mine, '{:.0f}') }}%</span>
+                          } @else {
+                            {{ fixed(s.mine, '{:.0f}') }}%
+                          }
+                        </td>
+                        <td class="text-right rr-muted">{{ fixed(s.low, '{:.0f}') }}–{{ fixed(s.high, '{:.0f}') }}%</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <p class="rr-hint">Share of crit + haste + mastery + versatility. Highlighted: outside the top players' middle half.</p>
+            } @else {
+              <div class="rr-empty">Not enough stat data.</div>
+            }
+          </section>
+        </div>
+      </div>
+
+      @if (r.rotation; as rot) {
+        <h3 class="rr-section-title">How you play vs top players</h3>
+        @if (rot.cooldowns.length) {
+          <div class="rr-card rr-improve-card" data-ui="improve-cooldowns">
+            <h4 class="rr-improve-title">Cooldowns — over the whole pull</h4>
+            <p class="rr-hint">
+              Uses vs possible in your pulls (median of {{ rot.pulls }}, each up to where it was lost) vs the top players
+              over the first {{ rot.horizon_s }} s of their kills — the same time to use them. A cooldown used in Stage One is still
+              cooling down in Stage Two, so this isn't split by phase.
+            </p>
+            <app-improve-metric-table
+              [rows]="rot.cooldowns"
+              [cooldowns]="true"
+              hint="Cooldown length = the shortest gap between casts in the top players' own logs. Possible uses: available at the pull, then every cooldown."
+              data-ui="improve-cooldowns-table"
+            />
+          </div>
+        }
+        @if (rot.am; as am) {
+          <div class="rr-card rr-improve-card" data-ui="improve-mitigation">
+            <h4 class="rr-improve-title">Active mitigation while tanking</h4>
+            <p class="rr-hint">
+              Tanking = an enemy (boss or add) swung at you in the last 3 s, hit or not. Uptime counts only that time,
+              so off-tanking and add duty don't lower it. Your pulls ({{ am.pulls ?? 0 }} judged, each up to where it was lost; pulls
+              with under 10 s of tanking left out) vs {{ am.refs }} top tanks over the first {{ rot.horizon_s }} s of their kills.
+            </p>
+            @if (am.too_little !== undefined) {
+              <div class="rr-empty">
+                Not judged: you tanked little here (median {{ am.too_little }} s per pull over {{ am.of }} pulls;
+                fewer than 3 pulls with 10 s or more). Your co-tank likely holds this boss.
+              </div>
+            } @else {
+              <app-improve-metric-table [rows]="am.rows ?? []" hint="Time tanking is context only — how much you tank is the raid's plan." />
+            }
+          </div>
+        }
+        @if (rot.dots; as dots) {
+          <div class="rr-card rr-improve-card" data-ui="improve-dot-drops">
+            <h4 class="rr-improve-title">When your DoTs drop on the boss</h4>
+            <p class="rr-hint">
+              Moments a DoT is down for 3 s or more in your pulls while the top players keep it up (at most a quarter of their kills
+              down there, and at least 30% more of your pulls). Bosses only (units on from the pull, not adds); cooldown DoTs left out.
+            </p>
+            <div class="rr-table-wrap">
+              <table class="rr-table">
+                <thead>
+                  <tr><th>DoT</th><th>On</th><th class="text-right">Drops</th><th class="text-right">Back</th><th class="text-right">Your pulls</th>
+                    <th class="text-right">Top kills</th><th>Top players refresh it</th></tr>
+                </thead>
+                <tbody>
+                  @for (d of dots; track $index) {
+                    @for (x of d.drops; track $index) {
+                      <tr>
+                        <td><a [href]="'https://www.wowhead.com/spell=' + d.ability" target="_blank" rel="noopener">{{ d.label }}</a></td>
+                        <td>{{ d.target }}</td>
+                        <td class="text-right">~{{ x.drop_s }} s</td>
+                        <td class="text-right">~{{ x.back_s }} s</td>
+                        <td class="text-right">{{ x.mine }}/{{ x.of }}</td>
+                        <td class="text-right rr-muted">{{ x.top }}/{{ x.top_of }}</td>
+                        <td class="rr-muted">
+                          @if (x.refresh; as refresh) {
+                            at {{ refresh.low }}–{{ refresh.high }} s (median {{ refresh.median }}) in {{ refresh.n }}/{{ x.top_of }}
+                          } @else {
+                            —
+                          }
+                        </td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+            <p class="rr-hint">Times from the pull. Drops / back: medians over your pulls where it dropped. Refresh: the top players' last cast of it in the 15 s before.</p>
+          </div>
+        }
+        @if (rot.ramp; as ramp) {
+          <div class="rr-card rr-improve-card" data-ui="improve-ramp">
+            <h4 class="rr-improve-title">Ramp before the big raid hits</h4>
+            <p class="rr-hint">
+              A big hit = a boss ability landing on at least 70% of the raid within 2 s (hits under 10 s apart are one;
+              constant raid damage isn't one). For each: what you do in the 15 s before it, the HoTs/shields you have out when it lands,
+              and cooldowns used from 15 s before to 5 s after — vs top healers of your spec at the same hits in their kills
+              (first {{ rot.horizon_s }} s, as long as your pulls last).
+            </p>
+            <div class="rr-improve-split">
+              @for (hit of ramp; track $index) {
+                <app-improve-metric-table
+                  [title]="'Before ' + hit.label + ' — ' + hit.mine_hits + ' of your hits vs ' + hit.refs + ' top healers'"
+                  [rows]="hit.rows"
+                  [limit]="12"
+                />
+              }
+            </div>
+          </div>
+        }
+        @if (rot.windows; as cw) {
+          <div class="rr-card rr-improve-card" data-ui="improve-cd-windows">
+            <h4 class="rr-improve-title">Cooldown windows — what you press while your cooldowns are up</h4>
+            <p class="rr-hint">
+              A window = while a major cooldown's aura is up (its debuff on the boss or buff on you; no aura: the 10 s after the cast),
+              over your whole pull vs the same first {{ rot.horizon_s }} s of the top players' kills.
+            </p>
+            <div class="rr-improve-split">
+              <div>
+                <app-improve-metric-table title="Windows" [rows]="overall(cw)" />
+                <app-improve-metric-table title="Energy when you press the cooldown (pooling)" [rows]="cw.pool ?? []" hint="No right amount on its own — compare with how much the top players pool before it." />
+              </div>
+              <div>
+                <app-improve-metric-table title="Cooldowns you stack" [rows]="cw.stacked ?? []" hint="Share of that cooldown's presses made while the other was already up. Only pairs most top players stack." />
+              </div>
+              @if (cw.abilities?.length) {
+                <div class="rr-improve-wide">
+                  <h5 class="rr-improve-subtitle">Casts per minute — inside vs outside the windows</h5>
+                  <div class="rr-table-wrap" data-ui="improve-cdw-casts">
+                    <table class="rr-table">
+                      <thead><tr><th></th><th class="text-right">You inside</th><th class="text-right">Top inside</th>
+                        <th class="text-right">You outside</th><th class="text-right">Top outside</th><th class="text-center rr-improve-verdict"></th></tr></thead>
+                      <tbody>
+                        @for (a of cw.abilities.slice(0, 14); track $index) {
+                          <tr>
+                            <td><a [href]="'https://www.wowhead.com/spell=' + a.ability" target="_blank" rel="noopener">{{ a.label }}</a></td>
+                            <td class="text-right">{{ fixed(a.inside.mine, '{:.1f}') }}</td>
+                            <td class="text-right rr-muted">{{ fixed(a.inside.low, '{:.1f}') }}–{{ fixed(a.inside.high, '{:.1f}') }}</td>
+                            <td class="text-right">{{ fixed(a.outside.mine, '{:.1f}') }}</td>
+                            <td class="text-right rr-muted">{{ fixed(a.outside.low, '{:.1f}') }}–{{ fixed(a.outside.high, '{:.1f}') }}</td>
+                            <td class="text-center">
+                              <app-improve-verdict [verdict]="a.verdict" />
+                              @if (a.where) {
+                                <div class="rr-muted rr-small">{{ a.where === 'in' ? 'inside' : 'outside' }}</div>
+                              }
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                  <p class="rr-hint">"different": your rate inside or outside the windows is outside the top players' middle half (which side is shown).</p>
+                </div>
+              }
+            </div>
+          </div>
+        }
+        @for (p of rot.phases; track p.phase) {
+          <div class="rr-card rr-improve-card" [attr.data-ui]="'improve-rotation-' + p.phase">
+            <h4 class="rr-improve-title">{{ p.name }}</h4>
+            <p class="rr-hint">
+              Your median of {{ p.pulls }} pull{{ p.pulls === 1 ? '' : 's' }} that reached this phase (each up to where the pull was lost)
+              vs {{ p.refs }} top players over the first {{ p.horizon_s }} s of this phase in their kills — how long your pulls typically last in it,
+              so both face the same part of the phase.
+            </p>
+            @if (p.findings.length) {
+              <ul class="rr-improve-findings">
+                @for (f of p.findings.slice(0, 6); track $index) {
+                  <li>
+                    <app-improve-verdict [verdict]="f.verdict" />
+                    &ngsp;<strong>{{ f.label }}</strong>: {{ fixed(f.mine, f.fmt) }}{{ f.unit }}@if (f.kind === 'cd') { &ngsp;of possible uses} @else if (f.kind === 'dots' || f.kind === 'buffs') { &ngsp;uptime}
+                    — top players {{ fixed(f.low, f.fmt) }}–{{ fixed(f.high, f.fmt) }}{{ f.unit }}
+                  </li>
+                }
+              </ul>
+            }
+            <div class="rr-improve-split">
+              <div>
+                <app-improve-metric-table title="Overall" [rows]="p.rows.overall" />
+                <app-improve-metric-table title="DoTs on the boss — uptime" [rows]="p.rows.dots" />
+                <app-improve-metric-table title="Buffs — uptime" [rows]="p.rows.buffs" />
+              </div>
+              <div>
+                @if (p.rows.abilities.length) {
+                  <app-improve-metric-table
+                    title="Casts per minute"
+                    [rows]="p.rows.abilities"
+                    [limit]="12"
+                    [expandable]="true"
+                    [hint]="castsHint"
+                    data-ui="improve-casts"
+                  />
+                }
+              </div>
+            </div>
+          </div>
+        }
+      } @else {
+        <div class="rr-empty rr-improve-far">Press Update to compare how they play (rotation, uptime, cooldowns, energy).</div>
+      }
+
+      <h3 class="rr-section-title rr-section-title--far">Clean-play check on the top players</h3>
+      <p class="rr-hint" data-ui="improve-clean">
+        @if (r.pool !== undefined) {
+          {{ r.pool }} top parses were checked for signs of playing for the log — deaths, avoidable hits, damage off the boss,
+          external buffs, their raid's deaths, interrupts/dispels — each against the other top players.
+          @if (dropped.length) {
+            <strong>{{ dropped.length }} left out</strong> (clearly worse on 2 or more):
+          } @else {
+            None were clearly worse on 2 or more, so none were left out.
+          }
+        } @else {
+          This reference group was built before the clean-play check: press Update.
+        }
+      </p>
+      @if (dropped.length) {
+        <ul class="rr-small rr-improve-dropped">
+          @for (x of dropped; track $index) {
+            <li>{{ x.name }} <span class="rr-muted">({{ x.server }})</span> — {{ x.flags?.join('; ') }} <a class="rr-link" [href]="reportLink(x)" target="_blank" rel="noopener">↗</a></li>
+          }
+        </ul>
+      }
+      <details class="rr-small rr-improve-refs" data-ui="improve-references">
+        <summary class="rr-muted">The {{ b.n_refs }} top players compared with</summary>
+        <div class="rr-table-wrap">
+          <table class="rr-table">
+            <thead><tr><th>Player</th><th>Server</th><th class="text-center">Item level</th><th class="text-right">{{ r.metric === 'hps' ? 'HPS' : 'DPS' }}</th><th>One signal (kept)</th><th>Log</th></tr></thead>
+            <tbody>
+              @for (x of r.references; track $index) {
+                <tr>
+                  <td>{{ x.name }}</td>
+                  <td class="rr-muted">{{ place(x) }}</td>
+                  <td class="text-center">{{ x.item_level }}</td>
+                  <td class="text-right">{{ shortNum(x.amount) }}</td>
+                  <td class="rr-muted">{{ x.flags?.join('; ') ?? '' }}</td>
+                  <td><a class="rr-link" [href]="reportLink(x)" target="_blank" rel="noopener">↗</a></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </details>
+    } @else if (olderFormat()) {
+      <div class="rr-empty">This result was saved by an older version of the analysis, and can't be shown. Press Update to analyse this boss again.</div>
+    } @else {
+      <div class="rr-empty">This result can't be shown. Press Update to analyse this boss again.</div>
+    }
+  }
+}

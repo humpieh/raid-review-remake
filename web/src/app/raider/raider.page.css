@@ -2,7 +2,7 @@
   display: block;
 }
 
-/* The raider's header, as the upstream page's (theme.css: .rr-hero): roomy, a 14px corner, and a bar of
+/* The raider's header, as the upstream page's: roomy, a 14px corner, and a bar of
  * the class colour down its left edge. */
 .rr-hero {
   position: relative;
@@ -93,7 +93,7 @@
   margin-bottom: 1rem;
 }
 
-/* Tabs, as the upstream pages' (theme.css: .nav-tabs): quiet until hovered, an accent line under the open one. */
+/* Tabs, as the upstream pages': quiet until hovered, an accent line under the open one. */
 .rr-tabs {
   display: flex;
   gap: 6px;
@@ -140,10 +140,6 @@
   margin-bottom: 1rem;
 }
 
-.rr-improve {
-  margin-top: 0.75rem;
-}
-
 .rr-subtitle {
   margin: 6px 0 8px;
   color: var(--rr-ink-soft);
@@ -153,30 +149,6 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-
-.rr-parse {
-  display: inline-block;
-  min-width: 2.3em;
-  margin: 1px 3px 1px 0;
-  padding: 0 5px;
-  border: 1px solid currentColor;
-  border-radius: 5px;
-  background: var(--rr-card-bg);
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-align: center;
-  text-decoration: none;
-}
-
-/* Warcraft Logs' own colour bands, exactly, in both themes (theme.css: .pc-*; the --rr-parse-* variables in
- * styles.css, which also keep the darkened sets for reference). */
-.rr-parse--gold { color: var(--rr-parse-gold); }
-.rr-parse--pink { color: var(--rr-parse-pink); }
-.rr-parse--orange { color: var(--rr-parse-orange); }
-.rr-parse--purple { color: var(--rr-parse-purple); }
-.rr-parse--blue { color: var(--rr-parse-blue); }
-.rr-parse--green { color: var(--rr-parse-green); }
-.rr-parse--grey { color: var(--rr-parse-grey); }
 
 .rr-mech-row {
   cursor: pointer;

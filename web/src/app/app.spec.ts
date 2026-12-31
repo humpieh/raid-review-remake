@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockState, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
@@ -274,12 +274,23 @@ const RAIDER = {
   selected_tier_id: 1,
 };
 
+/** The Improve tab's state for a boss whose analysis is done: the server renders nothing, the document comes
+ *  from IMPROVE_RESULT (the tab's own spec, improve-tab.spec.ts, has a full one). */
 const IMPROVE = {
   status: 'done',
   message: null,
   updated_at: '2026-12-23T23:00:00+00:00',
   new_pulls: 0,
-  html: '<div class="rr-card">Improve result</div>',
+};
+const IMPROVE_RESULT = {
+  ...IMPROVE,
+  result: {
+    boss: "Ula'tek", class: 'Warrior', spec: 'Protection', metric: 'dps', tank: true, item_level: 333,
+    bracket: [332, 334], ref_days: 14, refs_fetched: '2026-12-22T19:05',
+    from_pull: { night: '2026-10-22', pull: 3 },
+    references: [],
+    build: { n_refs: 10, talents_same: 7, hero: { mine: 'Colossus', counts: [] }, talents: [], effects: [], stats: [] },
+  },
 };
 
 const INGEST = {
@@ -358,6 +369,8 @@ describe('App', () => {
             const shown = shownOfficer ? { ...context, officer: shownOfficer } : context;
             const body = url.includes('/guilds/select')
               ? { ok: true }
+              : url.includes('/raiders/1/improve/result')
+              ? IMPROVE_RESULT
               : url.includes('/raiders/1/improve')
               ? IMPROVE
               : url.includes('/wcl/import/status') || url.includes('/wcl/import/run')
@@ -530,7 +543,11 @@ describe('App', () => {
     fixture.detectChanges();
     await new Promise((resolve) => setTimeout(resolve, 20));
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Improve result');
+    for (const block of await fixture.getDeferBlocks()) {
+      await block.render(DeferBlockState.Complete);
+    }
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Compared with 10 top Protection Warrior parses');
   });
 
   it('renders the Ingest page with its reports and switches', async () => {
