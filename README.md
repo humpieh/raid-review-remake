@@ -1,14 +1,43 @@
 # Raid Review
 
-A Windows desktop app for raid leaders and officers who want to review their guild's **Mythic raid** performance
-from [Warcraft Logs](https://www.warcraftlogs.com). It imports your guild's logs into a local database and shows,
-per raider and per boss, who died, how and when, what mechanics they were hit by, which pulls they wiped,
-whether they used their defensives and health pots, and how the guild progressed night by night.
+A review app for a guild's raid leaders and officers. It imports the guild's logs from
+[Warcraft Logs](https://www.warcraftlogs.com) and shows, per raider and per boss, who died, how and when, what
+mechanics they were hit by, which pulls they wiped, whether they used their defensives and health pots, and how
+the guild progressed night by night.
 
-Everything stays on your computer: there is no server, no account, and no cloud. The app only talks to the
-Warcraft Logs API (to read logs) and Raidbots (to look up talent and item names).
+This repository is a **fork** of [roberthlombardi/raid-review-app](https://github.com/roberthlombardi/raid-review-app),
+a Windows desktop app. The fork keeps the desktop app and turns Raid Review into a **hosted website**: the same
+engine runs on [Vercel](https://vercel.com), officers sign in from their browser, and everything is stored in one
+PostgreSQL database.
 
 > Not affiliated with Blizzard Entertainment, Warcraft Logs or Raidbots.
+
+---
+
+## What this fork changes
+
+| | Upstream: the desktop app | This fork: the hosted site |
+|---|---|---|
+| Where it runs | A window on one computer | A website with its own address |
+| Who uses it | One person, no account | Officers who sign in with a username and password; admins manage the accounts |
+| Where the data lives | One SQLite file per guild, on that computer | One PostgreSQL database, with a schema per guild |
+| The pages | Server-rendered pages | An Angular app at `/live/` as the default interface, beside the server-rendered pages |
+| Imports | Background threads | A queue worked on inside web requests, and by a minute trigger on raid nights |
+| Difficulties | Mythic pulls | Heroic and Mythic pulls alike, with a switch that picks what the pages show |
+
+What that means day to day:
+
+- **Ingest** lists the guild's logs with what each one holds, and imports them with one button per difficulty
+  (*Import Mythic logs*, *Import Heroic logs*) after a window that says how many logs and roughly how long. A log
+  can be cancelled while it waits. A pull is imported once however many logs hold it, so two members can log the
+  same raid without every pull counting twice.
+- **The rule tester** (admins) reads a pull straight from Warcraft Logs and lists every ability with its id, and
+  what the boss's rules say of each record. Boss mechanics are written in the site this way; a read stays until
+  it is removed.
+- **Guilds** are added with a link to one of the guild's logs or to its Warcraft Logs page. Adding a guild imports
+  nothing: the logs are picked on Ingest.
+- **Officers** (admins) manages the accounts: add an officer, set a password, make an admin, disable, sign out.
+- **Dark mode** is the default; a switch gives a light theme.
 
 ---
 
@@ -18,156 +47,166 @@ Warcraft Logs API (to read logs) and Raidbots (to look up talent and item names)
 |---|---|
 | **Dashboard** | Per raider: pulls, deaths, deaths per wipe pull (ranked against the raid), defensives and health pots per pull, avoidable damage, wipes caused |
 | **Bosses** | Progression chart per boss (boss % per pull, best so far, phases), per-night summaries, what ended each wipe, who dies first |
-| **Defensives** | Defensive cooldowns and health pots per raider, plus interrupts and dispels |
 | **Mechanics** | Hits per boss mechanic and per pull, avoidable damage, wipes caused by a mechanic |
+| **Defensives** | Defensive cooldowns and health pots per raider, plus interrupts and dispels |
 | **Raider** | One player: overview per boss, parses, death timeline, mechanic hits, defensives, and an *Improve* tab that compares their play with top logs |
+| **Ingest** | The guild's Warcraft Logs logs, what each holds and which are imported; the import queue; live mode and auto-import |
+| **Guilds** | The tracked guilds: add, rename, delete |
+| **Tiers** | The raid tiers, one per Warcraft Logs zone, and which one the pages show |
+| **Rule tester** *(admins)* | A pull read from Warcraft Logs: every ability with its id, and what the rules say of each record |
+| **Officers** *(admins)* | The accounts |
+| **Watcher** *(admins)* | Live mode's combat-log watcher: it runs on an officer's computer and tells the site when a pull ends there |
 
-You can track several guilds; each has its own database, and the guild menu in the sidebar switches between
-them. **Auto-import** picks up new logs by itself, and **live mode** imports new pulls while you're raiding.
+Several guilds can be tracked at once; the guild menu in the sidebar switches between them, and each keeps its own
+data. **Auto-import** picks up new logs by itself, and **live mode** imports new pulls while you're raiding.
 
-Boss mechanics and wipe rules are written for the current raid tier (`app/mechanics.py`); deaths, defensives,
-pots, parses and progression work on any boss.
-
----
-
-## Installation
-
-You need **Windows 10 or 11** and a free **Warcraft Logs account**.
-
-Raid Review is portable: there's nothing to install.
-
-1. Download **`RaidReview-<version>.zip`** from the
-   [latest release](https://github.com/roberthlombardi/raid-review-app/releases/latest).
-2. Right-click it → **Extract All…** and put the **Raid Review** folder anywhere you like (e.g. your Documents).
-3. Open the folder and run **Raid Review.exe**. Windows may show *"Windows protected your PC"* because the app
-   isn't code-signed: click **More info → Run anyway**. To start it from the Start menu or taskbar, right-click
-   the exe → **Pin to Start** / **Pin to taskbar**.
-4. Raid Review opens on its welcome page and walks you through the rest (below).
-
-Raid Review uses Microsoft's **WebView2** runtime to show its window. It's built into Windows 11 and comes with
-Microsoft Edge on Windows 10; if it's missing, the app says so and opens the download page.
+Boss mechanics and wipe rules are written per raid (`app/mechanics.py`); deaths, defensives, pots, parses and
+progression work on any boss.
 
 ---
 
-## First run
+## How the hosted site works
 
-1. **Connect to Warcraft Logs.** The app reads logs through your own (free) Warcraft Logs API client:
-   - Open [warcraftlogs.com/api/clients](https://www.warcraftlogs.com/api/clients) and press **Create Client**.
-   - Name: anything (e.g. *Raid Review*). Redirect URL, exactly: `http://127.0.0.1:47820/auth/wcl/callback`
-     (the welcome page has a **Copy** button for it).
-   - Paste the **client ID** and **client secret** into the welcome page and press **Connect**. The app checks
-     them with Warcraft Logs and saves them on your computer.
-2. **Add your guild.** Paste a link to one of your guild's Warcraft Logs reports and press **Add guild**. The guild
-   (name, realm, region) is read from the log, and all of the guild's logs in that raid are imported in the
-   background (progress shows on **Ingest** in the sidebar).
-3. Optional: **Ingest → Sign in with Warcraft Logs** shows your guild's newest logs (private and unlisted ones too).
-   Turn on **Auto-import new logs** there to have them imported by themselves.
+- **One deployment, one database.** A Vercel function runs the FastAPI app (`vercel.json`); all state is in a
+  PostgreSQL database. The app runs as the hosted site when `DATABASE_URL` is set, and as the desktop app without
+  it (`app/store.py`).
+- **A schema per guild.** Each guild's tables are created and migrated when the app starts (`app/db_setup.py`). The
+  site's own tables (guilds, officers, import jobs, …) are shared.
+- **Accounts.** Once the first officer exists, the site is open to signed-in officers only. Until then it is kept
+  private with an access key: whoever opens it once with `?key=<ACCESS_KEY>` gets a cookie and can create the
+  first admin on the setup page. An officer who is given a temporary password changes it at the first sign-in.
+- **Warcraft Logs.** The site has its own API client for reading logs. Each officer signs in with their Warcraft
+  Logs account to list and import the guild's logs, private ones included; the API client's redirect URL is
+  `https://<the site>/auth/wcl/callback`.
+- **Imports wait their turn.** Logs are queued and imported inside web requests: whenever a page asks, and by a
+  minute trigger on raid nights (`/api/system/tick`, behind `CRON_SECRET`). Warcraft Logs allows a number of
+  points an hour; when they run out, the site waits for the next hour instead of holding a request open.
 
-Add more guilds any time from the guild menu at the top of the sidebar. Only **Mythic** pulls are imported.
-
-### Live mode (optional)
-
-Live mode (in the Ingest menu) imports new pulls every minute while you raid. If you log combat yourself, it
-also watches WoW's combat log folder and fetches a pull from Warcraft Logs as soon as it ends. When WoW isn't
-installed in the default place, add this line to `%LOCALAPPDATA%\RaidReview\.env` (Notepad is fine) and restart
-the app:
-
-```
-WOW_LOGS_DIR=D:\Games\World of Warcraft\_retail_\Logs
-```
+The settings a hosted deployment reads are `DATABASE_URL`, `SESSION_SECRET`, `ACCESS_KEY`, `CRON_SECRET`,
+`WCL_CLIENT_ID` and `WCL_CLIENT_SECRET`. Their values belong in the host's settings, never in the repository.
 
 ---
 
-## Updating
+## Run it yourself
 
-When a new version is out, **Update available** shows at the bottom of the sidebar (the app checks once a day).
-Click it and download the new zip. Close Raid Review, delete the old **Raid Review** folder and extract the new
-one in its place (re-pin it if you had pinned the old exe). Your guilds, data and Warcraft Logs client are kept,
-because they live outside the app folder (below), and database changes are applied by themselves at the next start.
-
-**Coming from the setup version (0.1.0 or 0.1.1)?** Extract the zip as above, then uninstall the old version in
-*Settings → Apps → Installed apps → Raid Review*. The portable app uses the same data folder, so your guilds and
-Warcraft Logs client carry over. (0.1.0 has no update notice, so it won't tell you about new versions.)
-
----
-
-## Where your data lives
-
-Not in the app folder: everything is in `%LOCALAPPDATA%\RaidReview`, so replacing or moving the app folder keeps it.
-
-| What | Where |
-|---|---|
-| A guild's database | `guilds\<guild>\raidreview.db` |
-| Tracked guilds | `guilds.json` |
-| Your Warcraft Logs API client | `.env` |
-| Log file | `app.log` |
-| Warcraft Logs cache (safe to delete) | `wcl_cache.db` |
-| Warcraft Logs sign-in | `wcl_user_token.json` (**Sign out** in the Ingest menu deletes it) |
-| Talent / item names from Raidbots | `game_data\` |
-
-**Remove:** delete the **Raid Review** folder. To remove your data too, delete `%LOCALAPPDATA%\RaidReview`.
-
----
-
-## Troubleshooting
-
-| Problem | Fix |
-|---|---|
-| It won't start, or closes right away | Extract the zip first (**Extract All…**): running the exe from inside the zip doesn't work |
-| The window opens blank, or not at all | Install the WebView2 runtime; check `%LOCALAPPDATA%\RaidReview\app.log` |
-| *Warcraft Logs didn't accept that client ID and secret* | Copy both again from warcraftlogs.com/api/clients (the secret is shown only when the client is created; make a new client if it's lost) |
-| *redirect_uri mismatch* when signing in | The API client's redirect URL must be exactly `http://127.0.0.1:47820/auth/wcl/callback` |
-| *Raid Review is already running* | Another copy is open (look for *Raid Review* in Task Manager) |
-| *That's a personal log* when adding a guild | Paste a log uploaded to the guild, not a personal one |
-| Warcraft Logs says you're out of points | The API allows a set number of points per hour; imports resume later. Re-imports mostly come from the cache |
-
----
-
-## Development
-
-- **[docs/development.md](docs/development.md)** — stack, import pipeline, pages, WCL quirks, data model, commands, architecture
-- **[docs/data-rules.md](docs/data-rules.md)** — how deaths, wipes, mechanic hits and blame are counted
-- **[docs/adding-a-mechanic.md](docs/adding-a-mechanic.md)** — tracking a new boss mechanic
-
-### Run from source
-
-Needs [uv](https://docs.astral.sh/uv/) (`winget install --id astral-sh.uv -e`), which installs Python 3.13 by itself.
+You need **Python 3.13** with [uv](https://docs.astral.sh/uv/) (`winget install --id astral-sh.uv -e`, which
+installs Python by itself) and a free **Warcraft Logs account**.
 
 ```powershell
-git clone https://github.com/roberthlombardi/raid-review-app.git
-cd raid-review-app
+git clone https://github.com/humpieh/raid-review-remake.git
+cd raid-review-remake
 uv sync
+```
+
+### As the desktop app
+
+```powershell
 uv run python -m app.desktop
 ```
 
-The welcome page asks for the Warcraft Logs client as in the portable app (or put `WCL_CLIENT_ID` and
-`WCL_CLIENT_SECRET` in a `.env` in the repo, see `.env.example`). Run from source, the app keeps its data in
-`%LOCALAPPDATA%\RaidReviewLocal`, apart from the portable app's. `scripts\install-shortcut.ps1` adds a
-Start-menu shortcut to the source copy.
+The welcome page walks you through the rest:
 
-Run the tests (no Warcraft Logs credentials needed):
+1. **Connect to Warcraft Logs.** The app reads logs through your own Warcraft Logs API client: create one at
+   [warcraftlogs.com/api/clients](https://www.warcraftlogs.com/api/clients) with the redirect URL
+   `http://127.0.0.1:47820/auth/wcl/callback` (the welcome page has a **Copy** button for it), then paste its
+   client ID and secret into the welcome page. They can also go in a `.env` in the repository (see `.env.example`).
+2. **Add your guild.** Paste a link to one of your guild's logs, or to its Warcraft Logs page.
+3. **Ingest** picks the logs to import. *Sign in with Warcraft Logs* there shows the guild's newest logs, private
+   and unlisted ones too; **Auto-import** and **live mode** are switched on there as well.
 
-```powershell
-uv run pytest -q
-```
+The desktop app has no accounts; once a guild is tracked, it opens on its server-rendered Dashboard. Everything
+stays on your computer, in `%LOCALAPPDATA%\RaidReviewLocal` (`RAIDREVIEW_DATA_DIR` points it elsewhere): a SQLite
+database per guild, the Warcraft Logs client, the log file and caches.
 
-Run the server with auto-reload in a normal browser while working on pages:
+**Live mode** can also read WoW's combat log folder on your computer, so that a pull is fetched as soon as it ends
+there. If WoW isn't installed in the default place, set `WOW_LOGS_DIR` in a `.env` in the repository or in the data
+folder.
+
+To work on the pages in a normal browser instead of the window:
 
 ```powershell
 uv run uvicorn app.main:app --reload --port 8000
 ```
 
-### Build the portable app
+### The Angular app
+
+The hosted site's pages are an Angular app in `web/`. It needs Node.js and npm:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-portable.ps1
+cd web
+npm install
+npm run build
 ```
 
-This makes `dist\RaidReview-<version>.zip`: PyInstaller bundles the app (`packaging\raid-review.spec`), and the
-zip holds one **Raid Review** folder with the exe.
+The build lands in `web\dist\raid-review-web\browser`. The built files are not kept in git; the site serves them
+at `/live/` whenever they are there.
 
-**Releasing a version:** raise the version in `pyproject.toml` and `app/__init__.py` (a test checks they match),
-build, then make a GitHub release tagged `v<version>` with the zip attached. Running copies see it within a day.
+### As the hosted site, against a database
+
+With `DATABASE_URL` set, the same app runs as the hosted site against that PostgreSQL database, with the access
+key, the accounts and the rest as described above. Build the Angular app first: the hosted site's front page is
+`/live/`. The access key's cookie is HTTPS-only, so open the site on `localhost` or behind HTTPS.
+
+```powershell
+$env:DATABASE_URL = "postgresql://user:password@localhost:5432/raidreview"
+$env:ACCESS_KEY = "a key of your own"
+uv run uvicorn app.main:app --port 8000
+```
+
+### Tests
+
+```powershell
+uv run pytest -q -p no:warnings
+cd web; npm test -- --watch=false
+```
+
+The Python tests use an in-memory SQLite and a mocked Warcraft Logs API, so they need no credentials. The tests of
+the hosted side's PostgreSQL parts are skipped unless `RAIDREVIEW_TEST_DATABASE_URL` names a database with *test*
+in its name; they refuse any other.
+
+### Deploying the hosted site
+
+```powershell
+cd web; npm run build; cd ..
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy-hosted.ps1
+```
+
+The script deploys to production with the Vercel CLI, and does it carefully: it stops if an import or an *Improve*
+analysis is running on the site (a deploy cuts the request doing it), checks that the upload holds nothing but the
+application, the migrations, the build files and the built Angular app (`.vercelignore` is an allowlist), deploys,
+and checks the site's health. The settings listed above are set in the Vercel project.
+
+---
+
+## Documentation
+
+- **[docs/development.md](docs/development.md)**: how the code works: stack, import pipeline, pages, route
+  inventory, data model, commands
+- **[docs/data-rules.md](docs/data-rules.md)**: how deaths, wipes, mechanic hits and blame are counted
+- **[docs/adding-a-mechanic.md](docs/adding-a-mechanic.md)**: tracking a new boss mechanic
+- **[docs/api/](docs/api/)**: what each page's API answers
+- **[docs/the-worldcore.md](docs/the-worldcore.md)**: the prep for a new raid, with the game's Dungeon Journal
+  list of every ability
+- **[AGENTS.md](AGENTS.md)**: the rules and commands for coding agents working in this repository
+
+## Project layout
+
+| Path | What |
+|---|---|
+| `app/` | The engine: FastAPI, the server-rendered pages (Jinja), the Warcraft Logs client, the desktop window |
+| `web/` | The Angular app served at `/live/` |
+| `migrations/` | Alembic migrations, applied to each guild's schema at start |
+| `tests/` | The Python tests |
+| `scripts/` | The deploy script, the portable build, and developer probes |
+| `packaging/` | The PyInstaller spec of the desktop app |
+| `docs/` | The notes above |
+
+## The desktop app's packaged build
+
+Upstream ships the desktop app as a portable zip. The build is still here (`scripts\build-portable.ps1` makes
+`dist\RaidReview-<version>.zip`), but this fork has no releases of its own, and the desktop app's *Update
+available* notice still looks at the upstream project's releases. For installing the packaged app, see the
+upstream README.
 
 ## License
 
