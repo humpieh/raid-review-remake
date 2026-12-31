@@ -1,59 +1,38 @@
 /* Raid Review's palette, and the style of the pages the server renders itself: the welcome page, sign-in, setup
    and the password change, built on Bootstrap 5.3 (data-bs-theme="light" or "dark" on <html>), and the cookie
-   dialog's script. Every other page is the Angular app, which carries the same palette under its own names
-   (web/src/styles.css). The dark mode is Discord's "Desert Khaki" colour theme (warm dark surfaces, olive-brown
-   text); the light mode is "Mist" (owner, 24 December 2026): a cool blue-grey page, light cards and ink tables,
-   with slate ink for text. Surfaces are translucent layers over the gradient, like Discord's colour themes. */
+   dialog's script, which reads a few of the variables by name (app/static/cookie-consent.js). Every other page is
+   the Angular app, which carries the same palette under its own names (web/src/styles.css) and needs nothing from
+   this file. The dark mode is Discord's "Desert Khaki" colour theme (warm dark surfaces, olive-brown text); the
+   light mode is "Mist" (owner, 24 December 2026): a cool blue-grey page with light cards and slate ink for text.
+   Surfaces are translucent layers over the gradient, like Discord's colour themes. The body text is 16px, the
+   app's size (owner, 2026-12-31). */
 
 :root,
 [data-bs-theme="light"] {
-  --rr-tint: 16, 24, 33;                        /* the ink, for quiet tints: shadows and lines */
+  --rr-tint: 16, 24, 33;                        /* the ink, for shadows */
   --rr-gradient: linear-gradient(38.99deg, #a3b5c9 12.92%, #92a6bd 32.92%, #99adc3 52.11%);
   --rr-html-bg: #8fa3ba;
-  --rr-bg: #bcc8d6;          /* inputs, dropdowns */
-  --rr-bg-strong: #d5dde6;   /* focused inputs, dropdown menus, modals */
-  --rr-sidebar: rgba(248, 251, 255, 0.36);
-  --rr-mobilebar: rgba(248, 251, 255, 0.92);
+  --rr-bg: #bcc8d6;          /* inputs */
+  --rr-bg-strong: #d5dde6;   /* focused inputs */
   --rr-surface: #c6d1de;     /* cards */
-  --rr-surface-2: rgba(16, 24, 33, 0.07);     /* header bands on light tables, .table-dark */
-  --rr-hover: rgba(16, 24, 33, 0.06);
-  --rr-active: rgba(16, 24, 33, 0.11);
-  --rr-border: rgba(16, 24, 33, 0.16);
+  --rr-surface-2: rgba(16, 24, 33, 0.07);      /* Bootstrap's secondary and tertiary backgrounds */
   --rr-text: #101821;
   --rr-text-strong: #070b0f;
   --rr-muted: #2a3542;       /* 5:1 on the darkest stop of the gradient, 8:1 on cards */
-  --rr-accent: #4752c4;      /* indicators on light surfaces: the focus ring, the active tab, the switch (3.6:1 and more) */
+  --rr-accent: #4752c4;      /* the focus ring of a field (3.6:1 and more) */
   --rr-accent-hover: #3a44c4;
   --rr-accent-fill: #5865f2; /* filled buttons: white reads on it (4.6:1) */
   --rr-accent-fill-hover: #4752c4;
-  --rr-link: #232a85;        /* links, outline buttons: 4.8:1 on the page background */
+  --rr-link: #232a85;        /* links: 4.8:1 on the page background */
   --rr-link-hover: #1b2275;
-  --rr-success: #1f8a4c;
-  --rr-warning: #a86f00;
-  --rr-danger: #d1383d;
-  --rr-success-ink: #0e4d26; /* success, warning and danger written as text: 5:1 and more on cards and alerts */
-  --rr-warning-ink: #6a4700;
+  --rr-success-ink: #0e4d26; /* success and danger written as text: 5:1 and more on cards and alerts */
   --rr-danger-ink: #8a171d;
-  --rr-quiet-bg: rgba(16, 24, 33, 0.08);       /* chips and bars */
   --rr-btn-bg: rgba(16, 24, 33, 0.08);         /* a quiet button's tint */
   --rr-btn-bg-hover: rgba(16, 24, 33, 0.14);
   --rr-btn-bg-active: rgba(16, 24, 33, 0.18);
-  --rr-switch-off: #c9d3de;     /* the theme switch while off (light mode) */
-  --rr-switch-edge: #43556b;    /* its outline: 3:1 on the sidebar, so the control can be seen */
-  --rr-edge: #43556b;           /* cards, tables, menus and modals: 3:1 against the page and against the card (owner, 2026-12-24) */
+  --rr-edge: #43556b;           /* the outline of cards and alerts: 3:1 against the page (owner, 2026-12-24) */
   --rr-input-edge: #43556b;     /* the outlines of fields: 3:1 against the field and the card (WCAG 1.4.11) */
-  /* The ink: every table and the raider's header in the light theme (the app's tables in the light theme). The owner's choice of
-   * 24 December 2026, from scripts/dev/prototypes/ink-tables.html: Mist, the darkest of the four pages shown and
-   * the second-lightest of its five inks, so a table stands out less than on a bright page while all thirteen
-   * class colours still show on it (the weakest, the Death Knight's red, 2.4:1). */
-  --rr-ink-table: #232b37;
-  --rr-ink-table-head: rgba(255, 255, 255, 0.07);
-  --rr-ink-table-line: rgba(255, 255, 255, 0.12);
-  --rr-chart-pull: #2c3a4a;     /* the Bosses page's chart, on the light card: a pull's dot is slate, a kill's dark green, an intermission a grey band */
-  --rr-chart-kill: #14663a;
-  --rr-chart-intermission: rgba(16, 24, 33, 0.13);
   --rr-radius: 10px;
-  --rr-sidebar-width: 236px;
 
   --bs-body-bg: transparent;
   --bs-body-color: var(--rr-text);
@@ -62,14 +41,12 @@
   --bs-border-color: var(--rr-input-edge);
   --bs-tertiary-bg: var(--rr-surface-2);
   --bs-secondary-bg: var(--rr-surface-2);
-  --bs-primary: var(--rr-accent);
-  --bs-primary-rgb: 88, 101, 242;
   --bs-link-color: var(--rr-link);
   --bs-link-color-rgb: 35, 42, 133;
   --bs-link-hover-color: var(--rr-link-hover);
   --bs-link-hover-color-rgb: 27, 34, 117;
   --bs-font-sans-serif: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --bs-body-font-size: 0.9rem;
+  --bs-body-font-size: 1rem;    /* the app's text size, 16px (owner, 2026-12-31); the old pages had 0.9rem */
   color-scheme: light;
 }
 
@@ -80,13 +57,8 @@
   --rr-html-bg: #15130f;
   --rr-bg: #2b2721;
   --rr-bg-strong: #322e27;
-  --rr-sidebar: rgba(26, 23, 19, 0.88);
-  --rr-mobilebar: rgba(26, 23, 19, 0.94);
   --rr-surface: rgba(43, 39, 32, 0.82);
   --rr-surface-2: rgba(255, 255, 255, 0.06);
-  --rr-hover: rgba(255, 255, 255, 0.07);
-  --rr-active: rgba(255, 255, 255, 0.11);
-  --rr-border: rgba(255, 255, 255, 0.13);
   --rr-text: #e8e2d4;
   --rr-text-strong: #fffaf0;
   --rr-muted: #b3aa95;
@@ -96,23 +68,13 @@
   --rr-accent-fill-hover: #4752c4;
   --rr-link: #9aa4ff;
   --rr-link-hover: #b9c0ff;
-  --rr-success: #4cc27b;
-  --rr-warning: #e0b04a;
-  --rr-danger: #f06b6f;
   --rr-success-ink: #8fe0ae;
-  --rr-warning-ink: #f0c66a;
   --rr-danger-ink: #ffb3b5;
-  --rr-switch-off: rgba(255, 255, 255, 0.14);   /* the theme switch while off (light mode) */
-  --rr-switch-edge: #8a8477;                    /* its outline: 3:1 on the sidebar, so the control can be seen */
-  --rr-edge: #757066;                           /* cards, tables, menus and modals: 3:1 against the page */
-  --rr-input-edge: #7c7568;                     /* the outlines of fields: 3:1 against the field and the card */
-  --rr-quiet-bg: rgba(255, 255, 255, 0.09);
   --rr-btn-bg: rgba(255, 255, 255, 0.08);       /* a quiet button's tint */
   --rr-btn-bg-hover: rgba(255, 255, 255, 0.14);
   --rr-btn-bg-active: rgba(255, 255, 255, 0.18);
-  --rr-chart-pull: #c9a66b;     /* the same chart on the dark card: a pull's dot is khaki, a kill's the success green, an intermission a light band */
-  --rr-chart-kill: #4cc27b;
-  --rr-chart-intermission: rgba(255, 255, 255, 0.12);
+  --rr-edge: #757066;                           /* the outline of cards and alerts: 3:1 against the page */
+  --rr-input-edge: #7c7568;                     /* the outlines of fields: 3:1 against the field and the card */
   --rr-tint: 0, 0, 0;                           /* the ink, for shadows */
 
   --bs-body-color: var(--rr-text);
@@ -121,7 +83,6 @@
   --bs-border-color: var(--rr-input-edge);
   --bs-tertiary-bg: var(--rr-surface-2);
   --bs-secondary-bg: var(--rr-surface-2);
-  --bs-primary-rgb: 124, 134, 255;
   --bs-link-color: var(--rr-link);
   --bs-link-color-rgb: 154, 164, 255;
   --bs-link-hover-color: var(--rr-link-hover);
@@ -139,14 +100,14 @@ body {
 
 /* Fields: the theme's surface and the 3:1 outline (WCAG 1.4.11, owner 2026-12-24), a ring of the accent when
    focused. */
-.form-select, .form-control {
+.form-control {
   background-color: var(--rr-bg);
   border: 1px solid var(--rr-input-edge);
   color: var(--rr-text);
   border-radius: 6px;
 }
 
-.form-select:focus, .form-control:focus {
+.form-control:focus {
   border-color: var(--rr-accent);
   box-shadow: 0 0 0 2px var(--rr-bg), 0 0 0 4px var(--rr-accent);
   background-color: var(--rr-bg-strong);
@@ -161,13 +122,13 @@ body {
   --bs-btn-hover-bg: var(--rr-accent-fill-hover); --bs-btn-hover-border-color: var(--rr-accent-fill-hover);
   --bs-btn-active-bg: var(--rr-accent-hover); --bs-btn-disabled-bg: var(--rr-accent); --bs-btn-disabled-border-color: var(--rr-accent); }
 
-.btn-outline-secondary, .btn-secondary {
+.btn-outline-secondary {
   --bs-btn-color: var(--rr-text); --bs-btn-bg: var(--rr-btn-bg); --bs-btn-border-color: transparent;
   --bs-btn-hover-color: var(--rr-text-strong); --bs-btn-hover-bg: var(--rr-btn-bg-hover); --bs-btn-hover-border-color: transparent;
   --bs-btn-active-bg: var(--rr-btn-bg-active); --bs-btn-active-border-color: transparent;
 }
 
-.card, .rr-card {
+.rr-card {
   background: var(--rr-surface);
   border: 1px solid var(--rr-edge);
   border-radius: var(--rr-radius);
