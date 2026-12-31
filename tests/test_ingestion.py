@@ -5,8 +5,11 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-from app.models import CastEvent, Death, Fight, KillParse, Raider, Report, Tier, TrackedAbility
+from app.models import Base, CastEvent, Death, Fight, KillParse, Raider, Report, Tier, TrackedAbility
 from app.services.ingestion import run_ingestion
 
 FIXTURES = json.loads((Path(__file__).parent / "fixtures" / "sample_report.json").read_text())
@@ -28,6 +31,13 @@ def _seed_tracked_abilities(db):
         TrackedAbility(ability_id=5512,  ability_name="Healthstone",      category="hp_pot"),
     ])
     db.flush()
+
+
+def _another_guild_db():
+    """A second guild: its own, empty database (hosted, each guild has its own schema)."""
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine)()
 
 
 @patch("app.services.ingestion.WCLClient")
@@ -251,6 +261,31 @@ def test_a_pull_the_guild_holds_from_another_log_of_the_raid_is_not_imported_twi
     again = run_ingestion("ZZZZZZZZZZZZZZZZ", db, update=True)
     assert (again.new_pulls, again.twin_pulls) == (0, len(kept))   # an Update leaves them out again, and says so
     assert db.query(Fight).count() == len(kept) + 1
+
+
+@patch("app.services.ingestion.WCLClient")
+def test_the_doubled_pull_rule_holds_for_every_guild_alike(MockWCL, db):
+    """Owner (2026-12-31): the rule is baseline. It is part of the import itself, so it holds for whichever
+    guild imports the logs and whichever Warcraft Logs page the logs sit on (the import never looks at
+    either), and each guild's database judges it alone: what one guild holds doesn't reach another's."""
+    second = copy.deepcopy(FIXTURES["report_metadata"])
+    for f in second["reportData"]["report"]["fights"]:   # the same raid, as another member's log holds it
+        f["startTime"] += 6_000
+        f["endTime"] += 7_000
+    other = _another_guild_db()
+    _seed_tracked_abilities(other)
+    MockWCL.return_value = _make_wcl_mock()
+    MockWCL.return_value.fetch_report.return_value = second
+
+    first = run_ingestion("ZZZZZZZZZZZZZZZZ", other)      # that guild imports the other member's log first
+    held = other.query(Fight).order_by(Fight.wcl_fight_id).all()
+    assert len(held) == 3 and (first.new_pulls, first.twin_pulls) == (3, 0)   # it holds nothing yet: all new
+
+    MockWCL.return_value.fetch_report.return_value = FIXTURES["report_metadata"]
+    report = run_ingestion("ABCDEFGH12345678", other)     # then the first member's log of the same raid
+    assert (report.new_pulls, report.twin_pulls) == (0, len(held))
+    assert other.query(Fight).count() == len(held)        # left out there in the same way
+    assert db.query(Report).count() == 0                  # and the first guild's database never came into it
 
 
 @patch("app.services.ingestion.WCLClient")
