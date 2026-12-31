@@ -143,8 +143,8 @@ player's or the raid's miss that hurts everyone: the candidates for a wipe trigg
 
 ## The list below
 
-`scripts/dev/journal_abilities.py` generates it from the game's tables of client build 12.2.0.71509, the first
-build that holds the raid (the tables are read from wago.tools). Regenerate it when the release build is known:
+`scripts/dev/journal_abilities.py` generates it from the game's tables of client build 12.2.0.71509, a build
+whose tables hold the raid (they are read from wago.tools). Regenerate it when the release build is known:
 
 ```powershell
 uv run python scripts/dev/journal_abilities.py docs/the-worldcore.md --instance 1327 --build <build>
