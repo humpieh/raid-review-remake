@@ -24,8 +24,8 @@ function pickedDeathLimit(): number {
 }
 
 /**
- * The tier / raid night / boss / wipe-at filters the analysis pages share (the server pages' filter_bar,
- * app/templates/_ui.html). It sits at the right of the page header, as there. A page that judges one pull
+ * The tier / raid night / boss / wipe-at filters the analysis pages share (the upstream pages' filter_bar,
+ * their shared template). It sits at the right of the page header, as there. A page that judges one pull
  * (`wipeOnly`, the rule tester) shows the wipe limit alone.
  */
 @Component({
@@ -90,7 +90,7 @@ function pickedDeathLimit(): number {
     </div>
   `,
   styles: `
-    /* The label and the select come from rr-common.css, shaped like the server-rendered pages' filter bar. */
+    /* The label and the select come from rr-common.css, shaped like the upstream pages' filter bar. */
     :host { display: block; }
     .rr-filters { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
     .rr-filter-narrow .rr-select { width: 110px; }
@@ -118,7 +118,7 @@ export class FilterBarComponent {
   readonly tierChange = output<string>();
   readonly nightChange = output<string>();
   readonly bossChange = output<string>();
-  /** The wipe limit picked: the page loads its data again, as the server-rendered pages reload. */
+  /** The wipe limit picked: the page loads its data again, as the upstream pages did. */
   readonly deathLimitChange = output<number>();
   /** The Mechanics page's minimum of pulls (owner, 2026-12-25: any number, 0 for everyone); null: the page has none. */
   readonly minPulls = input<number | null>(null);
@@ -163,12 +163,12 @@ export class FilterBarComponent {
     this.minPullsChange.emit(pulls);
   }
 
-  /** The current tier is marked with a star, as in the server-rendered select. */
+  /** The current tier is marked with a star, as in the upstream select. */
   protected tierLabel(tier: FilterTier): string {
     return tier.name + (tier.is_current ? ' ★' : '');
   }
 
-  /** Keeps the pick in the session cookie the server reads (rr_deaths), as filters-nav.js does on those pages. */
+  /** Keeps the pick in the session cookie the server reads (rr_deaths), as the upstream pages' script did. */
   protected setDeathLimit(picked: string): void {
     const limit = Number(picked);
     if (!DEATH_LIMITS.includes(limit)) return;

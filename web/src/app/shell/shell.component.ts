@@ -11,7 +11,7 @@ import { CopyPageComponent } from './copy-page.component';
 
 /**
  * The frame every page sits in: the sidebar with the guild dropdown, the difficulty switch and the page links
- * (the same pieces as the server-rendered pages' base.html), then the page itself. On narrow screens the
+ * (the same pieces as the upstream pages' base template), then the page itself. On narrow screens the
  * sidebar becomes a drawer behind the mobile top bar; the theme switch sits at the bottom of the sidebar.
  * The import queue shows live under the Ingest link, and this shell is what starts the work on it.
  */
@@ -48,7 +48,7 @@ export class ShellComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
 
-  /** The Dashboard link is lit on a raider's page too, as it is on the server-rendered pages. */
+  /** The Dashboard link is lit on a raider's page too, as it was on the upstream pages. */
   protected readonly onDashboard = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
@@ -62,7 +62,7 @@ export class ShellComponent implements OnInit {
 
   ngOnInit(): void {
     void this.context.load();
-    // Works on the import queue from every page, as the server-rendered pages' polls did, and shows it under
+    // Works on the import queue from every page, as the upstream pages' polls did, and shows it under
     // the Ingest link.
     this.imports.start();
   }
@@ -84,7 +84,7 @@ export class ShellComponent implements OnInit {
   /**
    * The page is loaded again with the guild or difficulty just picked. Every page loads its data once, so
    * without this the old choice's numbers would stay on screen until another page was opened; the
-   * server-rendered pages load again after a switch too (app/static/guilds.js). The address keeps the page
+   * upstream pages loaded again after a switch too. The address keeps the page
    * and its filters. A raider's page shows a raider of the guild shown before, so the Dashboard opens there.
    */
   protected reloadPage(): void {

@@ -2,7 +2,7 @@
   display: block;
 }
 
-/* Above the theme switch in the sidebar, where the server-rendered pages keep their page-reference buttons. */
+/* Above the theme switch in the sidebar, where the upstream pages kept their page-reference buttons. */
 .rr-copypage {
   display: flex;
   flex-wrap: wrap;

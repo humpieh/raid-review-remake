@@ -2,7 +2,7 @@
   display: block;
 }
 
-/* Three joined outline buttons, as the server-rendered page's btn-group of btn-outline-primary (theme.css): the
+/* Three joined outline buttons, as the upstream page's btn-group of btn-outline-primary (theme.css): the
  * link blue on nothing, an outline of the accent (3:1 and more against the card), filled with the accent on hover
  * and while on. */
 .rr-filter-buttons {

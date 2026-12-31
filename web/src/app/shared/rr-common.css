@@ -9,7 +9,7 @@
   margin-bottom: 22px;
 }
 
-/* Titles in the old pages' title font (theme.css), as on every server-rendered page. */
+/* Titles in the old pages' title font (theme.css), as on every upstream page. */
 .rr-page-title {
   margin: 0;
   color: var(--rr-ink-strong);
@@ -25,7 +25,7 @@
   color: var(--rr-ink-soft);
 }
 
-/* Stat tiles, as the server-rendered pages' (theme.css: .rr-stats, .rr-stat): a coloured bar on the left says
+/* Stat tiles, as the upstream pages' (theme.css: .rr-stats, .rr-stat): a coloured bar on the left says
  * good, warn or bad, and the value is in the strong text colour, in the title font. */
 .rr-stats {
   display: grid;
@@ -89,7 +89,7 @@
   background: var(--rr-danger);
 }
 
-/* The filter bar, as the server-rendered pages' (theme.css: .rr-filter, .form-select): a label over a 200px
+/* The filter bar, as the upstream pages' (theme.css: .rr-filter, .form-select): a label over a 200px
  * select shaped like Bootstrap's form-select, caret included. Its text is 0.9rem, a touch over their 14px. */
 .rr-filter {
   display: flex;
@@ -190,7 +190,7 @@
   font-size: 0.85rem;
 }
 
-/* Messages, as the server-rendered pages' alerts: a tint of the hue, a border of the same, and the ink shade. */
+/* Messages, as the upstream pages' alerts: a tint of the hue, a border of the same, and the ink shade. */
 .rr-alert {
   margin: 0.75rem 0;
   padding: 0.75rem 1rem;
@@ -210,7 +210,7 @@
   border-color: var(--rr-danger-border);
 }
 
-/* Buttons, as the server-rendered pages' small ones (theme.css: .btn-sm): 31px tall, 14px medium-weight text. */
+/* Buttons, as the upstream pages' small ones (theme.css: .btn-sm): 31px tall, 14px medium-weight text. */
 .rr-btn {
   display: inline-block;
   padding: 0.25rem 0.5rem;
@@ -298,7 +298,7 @@
   text-align: center;
 }
 
-/* Soft badges: a tint of the hue with its ink shade as the label, as on the server-rendered pages. */
+/* Soft badges: a tint of the hue with its ink shade as the label, as on the upstream pages. */
 .rr-badge--danger {
   color: var(--rr-danger-ink);
   background: rgba(209, 56, 61, 0.14);
@@ -459,7 +459,7 @@
   .rr-improve .col-lg-6 { width: 100%; }
 }
 
-/* Tables sit in a card, as the server-rendered pages' do (theme.css: .table-responsive): the same surface, border
+/* Tables sit in a card, as the upstream pages' do (theme.css: .table-responsive): the same surface, border
  * and corner, a band behind the header, cells padded 0.55rem by 0.85rem and centred on their row. Their small
  * tables differ only by name (the class stays as a handle for the pages), so .rr-table--small sets nothing. The
  * Improve result's tables (.rr-improve .table-responsive) have the same box: without it the ink rule below only
@@ -512,7 +512,7 @@
   border-bottom: 0;
 }
 
-/* A plain link in a table (a boss, a night) reads as text and lights up on hover, as on the server-rendered pages
+/* A plain link in a table (a boss, a night) reads as text and lights up on hover, as on the upstream pages
  * (theme.css: .table a:not(.rr-player)). Its colour has to be said: left to the browser it is the default link
  * blue, which vanishes on an ink table. Links with a class of their own (a class colour, a parse chip) keep it. */
 .rr-table a:not([class]) {
@@ -546,7 +546,7 @@
 }
 
 /* ---------- Ink tables and the ink header (light theme) ----------
- * As the server-rendered pages' (theme.css, "Ink tables and the ink header"): in the light theme every table and the
+ * As the upstream pages' (theme.css, "Ink tables and the ink header"): in the light theme every table and the
  * raider's header are the ink, a dark blue-grey, and the cards around them stay light (owner, 24 December 2026,
  * scripts/dev/prototypes/ink-tables.html). On that ground all thirteen class colours show exactly as the game has
  * them, the Priest's white included. Inside an ink surface the palette's variables take the dark theme's values, so
@@ -614,7 +614,7 @@
 
 /* A field that sits in a table reads as a field of the ink, not a light box in it. Its outline is white at 46%:
  * that is 3:1 and more against the ink, against the darker panel of a detail row and against the field itself
- * (WCAG 1.4.11); at 32% it was 2.8:1 at most. The server-rendered pages' fields in a table are the same. */
+ * (WCAG 1.4.11); at 32% it was 2.8:1 at most. The upstream pages' fields in a table are the same. */
 [data-bs-theme='light'] .rr-table-wrap .rr-input,
 [data-bs-theme='light'] .rr-table-wrap .rr-select {
   color: var(--rr-ink);
@@ -626,7 +626,7 @@
   color: var(--rr-link);
 }
 
-/* An action that reads as a link, as the server-rendered pages' link buttons do: "Update", "Show", "Remove". */
+/* An action that reads as a link, as the upstream pages' link buttons do: "Update", "Show", "Remove". */
 .rr-link-button {
   padding: 0 0.15rem;
   font: inherit;

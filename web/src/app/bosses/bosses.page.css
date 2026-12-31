@@ -2,7 +2,7 @@
   display: block;
 }
 
-/* A boss's card, as the server-rendered pages' (theme.css: .mech-boss, .mech-boss-head, .mech-boss-body). */
+/* A boss's card, as the upstream pages' (theme.css: .mech-boss, .mech-boss-head, .mech-boss-body). */
 .rr-boss {
   margin-bottom: 1rem;
   overflow: hidden;
@@ -73,7 +73,7 @@
 }
 
 /* The dots and the grey band of an intermission are each theme's own (styles.css: --rr-chart-*), as on the
- * server-rendered pages: slate and dark green on the light card, khaki and green on the dark one. A component's
+ * upstream pages: slate and dark green on the light card, khaki and green on the dark one. A component's
  * own styles cannot look at the theme attribute on <html>. */
 .rr-chart-band--int {
   fill: var(--rr-chart-intermission);

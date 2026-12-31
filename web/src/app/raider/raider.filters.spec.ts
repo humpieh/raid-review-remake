@@ -210,7 +210,7 @@ describe('RaiderPage raid night and boss filters', () => {
       [ULATEK, '9', '5', '0.50 avg 0.60', '1'],
       [BELEDAR, '5', '0', '—', '2'],
     ]);
-    // The rate is coloured against the raid's: at or below it is green, as on the server-rendered page.
+    // The rate is coloured against the raid's: at or below it is green, as on the upstream page.
     expect(root.querySelector('table.rr-table .rr-badge')?.classList).toContain('rr-badge--success');
     expect(options(pick(root, 'Raid night'))).toEqual(['', NEW, OLD]);
     expect(options(pick(root, 'Boss'))).toEqual(['', ULATEK, BELEDAR]);
@@ -361,7 +361,7 @@ describe('RaiderPage raid night and boss filters', () => {
     expect(pick(root, 'Boss').value).toBe('');
     expect(cells(root)).toHaveLength(2);
 
-    // Another tier is another tier's nights and bosses: both go, as on the server-rendered page.
+    // Another tier is another tier's nights and bosses: both go, as on the upstream page.
     await go(fixture, `/raiders/1?tab=parses&night=${NEW}&boss=${BELEDAR}`);
     choose(pick(root, 'Tier'), '2');
     await settle(fixture);

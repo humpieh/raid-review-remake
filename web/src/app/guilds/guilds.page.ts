@@ -86,8 +86,8 @@ export class GuildsPage implements OnInit {
       return;
     }
     try {
-      await this.api.deleteGuild(guild.id);
-      this.notice.set(`Deleted ${guild.label}.`);
+      const answer = await this.api.deleteGuild(guild.id);
+      this.notice.set(answer.warning ?? `Deleted ${guild.label}.`);
       await this.context.load();
       await this.loadRenames();
       if (this.context.context()?.guild?.id === guild.id) {

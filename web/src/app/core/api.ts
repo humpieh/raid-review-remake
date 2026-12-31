@@ -336,8 +336,8 @@ export class ApiService {
     return this.post('/guilds/label', { label });
   }
 
-  /** Delete a guild and its data. */
-  deleteGuild(guildId: string): Promise<{ ok: boolean }> {
+  /** Delete a guild and its data. The answer's warning says when something of it had to be left behind. */
+  deleteGuild(guildId: string): Promise<{ ok: boolean; warning?: string | null }> {
     return this.post(`/guilds/${encodeURIComponent(guildId)}/delete`, {});
   }
 
@@ -421,7 +421,7 @@ export class ApiService {
     return this.get<{ reads: TesterKeptRead[] }>('/api/rule-tester/reads');
   }
 
-  /** Send one of the server page's forms (it answers with a redirect, which the browser follows). */
+  /** Send one of the forms the app kept from the server pages. Each answers with a small JSON body. */
   async submitForm(path: string, data: Record<string, string> = {}): Promise<void> {
     this.pending.update((count) => count + 1);
     try {

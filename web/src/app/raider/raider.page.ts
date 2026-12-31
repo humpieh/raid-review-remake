@@ -212,7 +212,7 @@ export class RaiderPage implements OnInit {
 
   /**
    * Every change of the address. The night and the boss only narrow what the page already shows, as on the
-   * server-rendered page; when anything else in the address changed, the page asks for its data again.
+   * upstream page; when anything else in the address changed, the page asks for its data again.
    */
   private onRoute(params: ParamMap, query: Params): void {
     const tab = param(query, 'tab');

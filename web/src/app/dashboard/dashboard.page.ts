@@ -19,7 +19,7 @@ type SortKey =
   | 'wipesCaused';
 
 /**
- * The dashboard: the same table as the server-rendered page (app/templates/dashboard.html), built from
+ * The dashboard: the same table as the upstream page, built from
  * GET /api/dashboard. Its filters live in the URL, so a filtered view can be shared and reloaded.
  */
 @Component({

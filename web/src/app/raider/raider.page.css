@@ -2,7 +2,7 @@
   display: block;
 }
 
-/* The raider's header, as the server-rendered page's (theme.css: .rr-hero): roomy, a 14px corner, and a bar of
+/* The raider's header, as the upstream page's (theme.css: .rr-hero): roomy, a 14px corner, and a bar of
  * the class colour down its left edge. */
 .rr-hero {
   position: relative;
@@ -86,14 +86,14 @@
   font-size: 1.4rem;
 }
 
-/* The filter bar, at the right under the header and 16px above the tabs, as the server-rendered page's. */
+/* The filter bar, at the right under the header and 16px above the tabs, as the upstream page's. */
 .rr-filter-row {
   display: flex;
   justify-content: flex-end;
   margin-bottom: 1rem;
 }
 
-/* Tabs, as the server-rendered pages' (theme.css: .nav-tabs): quiet until hovered, an accent line under the open one. */
+/* Tabs, as the upstream pages' (theme.css: .nav-tabs): quiet until hovered, an accent line under the open one. */
 .rr-tabs {
   display: flex;
   gap: 6px;

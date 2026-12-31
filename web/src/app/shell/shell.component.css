@@ -1,5 +1,5 @@
 /*
- * The sidebar mirrors the server-rendered pages' (app/templates/base.html and theme.css), rule for rule, so
+ * The sidebar mirrors the upstream pages' (their base template and theme.css), rule for rule, so
  * that the app opens looking the way those pages do. Bootstrap's small buttons are reproduced here by hand:
  * the app loads no Bootstrap. Class names follow theme.css.
  */
@@ -259,8 +259,8 @@
 }
 
 /* The import queue, live under the Ingest link: how many logs are still to come on the link itself, and while
- * they are imported a small panel with the log of the moment (the server-rendered pages' Ingest menu showed as
- * much on its button, app/static/wcl-logs.js). ImportQueueService, started by this shell, works on the queue
+ * they are imported a small panel with the log of the moment (the upstream pages' Ingest menu showed as
+ * much on its button). ImportQueueService, started by this shell, works on the queue
  * from every page and keeps these numbers. */
 .rr-nav-count {
   margin-left: auto;
@@ -476,7 +476,7 @@
   }
 
   /* The drawer's button on the top bar and the drawer's own close button have a field's outline (3:1), as on the
-   * server-rendered pages (theme.css: .rr-menu-btn, .rr-sidebar-close): with the quiet line of the bar behind
+   * upstream pages (theme.css: .rr-menu-btn, .rr-sidebar-close): with the quiet line of the bar behind
    * them, neither could be told from the bar in either theme. */
   .rr-menu-btn {
     display: inline-flex;

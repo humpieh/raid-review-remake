@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 /**
- * The role icons the server pages use (_ui.html's role_icon): shield = tank, plus = healer, swords = DPS.
+ * The role icons the upstream pages used (their role_icon helper): shield = tank, plus = healer, swords = DPS.
  * size="lg" is the 56px one that stands in a raider's header.
  */
 @Component({

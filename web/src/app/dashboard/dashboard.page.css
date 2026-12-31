@@ -3,7 +3,7 @@
 }
 
 /* The stat tiles, the table and the sort buttons (.rr-sort) come from rr-common.css, shaped like the
- * server-rendered dashboard's. */
+ * upstream dashboard's. */
 
 .rr-hidden {
   margin-top: 1rem;

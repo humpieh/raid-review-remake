@@ -413,7 +413,7 @@ describe('App', () => {
     expect(compiled.querySelector('select')?.value).toBe('skitsamma');
     expect(compiled.textContent).toContain('Heroic');
     expect(compiled.textContent).toContain('Mythic');
-    // Laid out like the server-rendered sidebar: headings, and an icon on every link.
+    // Laid out like the upstream sidebar: headings, and an icon on every link.
     expect(compiled.querySelector('.rr-nav-label')?.textContent).toContain('Analyse');
     expect(compiled.querySelectorAll('nav .rr-nav-link svg').length).toBeGreaterThanOrEqual(4);
     expect(compiled.querySelector('a[href*="bosses"]')).toBeTruthy();

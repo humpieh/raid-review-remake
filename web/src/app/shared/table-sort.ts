@@ -1,4 +1,4 @@
-/** Sorting a table by its header, as the server-rendered pages' `js-sortable` tables do (app/static/page-common.js). */
+/** Sorting a table by its header, as the upstream pages' `js-sortable` tables did. */
 
 export type SortValue = string | number | null | undefined;
 
