@@ -10,6 +10,9 @@ root = Path(SPECPATH).parent
 datas = [
     (str(root / "app" / "templates"), "app/templates"),
     (str(root / "app" / "static"), "app/static"),
+    # The Angular app, built: the desktop app is this app (served from /live/ as on the hosted site, app/main.py),
+    # looked for where a source checkout has it. scripts\build-portable.ps1 builds it first.
+    (str(root / "web" / "dist" / "raid-review-web" / "browser"), "web/dist/raid-review-web/browser"),
     (str(root / "alembic.ini"), "."),
     (str(root / "migrations" / "env.py"), "migrations"),
     (str(root / "migrations" / "script.py.mako"), "migrations"),
