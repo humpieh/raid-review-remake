@@ -47,8 +47,8 @@
                     [value]="renameValue()"
                     (input)="renameValue.set(inputValue($event))"
                   />
-                  <button type="button" class="rr-link-button" (click)="saveRename()">Save</button>
-                  <button type="button" class="rr-link-button" (click)="renaming.set(null)">Cancel</button>
+                  <button type="button" class="rr-btn" (click)="saveRename()">Save</button>
+                  <button type="button" class="rr-btn rr-btn--ghost" (click)="renaming.set(null)">Cancel</button>
                 } @else {
                   @if (guild.wcl_id) {
                     <!-- The guild's own page on Warcraft Logs, in a new tab. -->
@@ -63,10 +63,12 @@
                 @if (guild.live) { <span class="rr-badge rr-badge--danger">LIVE</span> }
                 @if (guild.auto) { <span class="rr-badge rr-badge--muted">Auto</span> }
               </td>
-              <td class="text-right rr-actions">
-                <button type="button" class="rr-link-button" (click)="selectGuild(guild)">Show</button>
-                <button type="button" class="rr-link-button" (click)="startRename(guild)">Rename</button>
-                <button type="button" class="rr-link-button rr-danger" (click)="deleteGuild(guild)">Delete</button>
+              <td class="text-right">
+                <div class="rr-actions">
+                  <button type="button" class="rr-btn rr-btn--ghost" (click)="selectGuild(guild)">Show</button>
+                  <button type="button" class="rr-btn rr-btn--ghost" (click)="startRename(guild)">Rename</button>
+                  <button type="button" class="rr-btn rr-btn--danger" (click)="deleteGuild(guild)">Delete</button>
+                </div>
               </td>
             </tr>
           }
@@ -86,7 +88,7 @@
             <tr>
               <td>{{ rename.old_name }}</td>
               <td>{{ rename.new_name }}</td>
-              <td class="text-right"><button type="button" class="rr-link-button" (click)="removeRename(rename.old_name)">Remove</button></td>
+              <td class="text-right"><button type="button" class="rr-btn rr-btn--ghost" (click)="removeRename(rename.old_name)">Remove</button></td>
             </tr>
           }
           @if (!renames().length) {

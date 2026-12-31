@@ -366,7 +366,7 @@ def test_tools_json_utility(client, data):
     got = client.get("/api/tools", params={"filter": "utility"}).json()
     assert got["rows"] == [
         {"raider": {"id": data.me.id, "name": "Fenwick", "class_name": "Rogue", "role": "dps"}, "pulls": 6,
-         "interrupts": 3, "dispels": 1, "interrupts_pp": 0.5, "dispels_pp": 1 / 6,
+         "interrupts": 3, "dispels": 1, "interrupts_pp": 0.5, "dispels_pp": 0.167,   # three decimals at most
          "top_interrupts": ["Vilebolt ×2", "Rot Spray ×1"], "top_dispels": ["Venom ×1"]},
         {"raider": {"id": data.other.id, "name": "Other", "class_name": "Mage", "role": "dps"}, "pulls": 4,
          "interrupts": 0, "dispels": 2, "interrupts_pp": 0.0, "dispels_pp": 0.5,

@@ -43,7 +43,9 @@ def _utility_rows(db: Session, tier_id: int, night: Optional[str], boss: Optiona
         rows.append({
             "raider": raiders[rid], "pulls": n,
             "interrupts": c["interrupt"], "dispels": c["dispel"],
-            "interrupts_pp": c["interrupt"] / n if n else None, "dispels_pp": c["dispel"] / n if n else None,
+            # Per pull, with three decimals at most (owner, 2026-12-31: a raw division showed sixteen).
+            "interrupts_pp": round(c["interrupt"] / n, 3) if n else None,
+            "dispels_pp": round(c["dispel"] / n, 3) if n else None,
             "top_interrupts": top("interrupt"), "top_dispels": top("dispel"),
         })
     rows.sort(key=lambda r: -(r["interrupts"] + r["dispels"]))

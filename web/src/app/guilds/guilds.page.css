@@ -21,27 +21,15 @@
 .rr-input--name {
   flex: 0 1 14rem;
   min-width: 10rem;
+  margin-right: 0.25rem;
 }
 
+/* A guild's actions: small buttons side by side, as on the Officers page. */
 .rr-actions {
-  white-space: nowrap;
-}
-
-.rr-link-button {
-  padding: 0 0.15rem;
-  font: inherit;
-  color: var(--rr-link);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.rr-link-button:hover {
-  text-decoration: underline;
-}
-
-.rr-danger {
-  color: var(--rr-danger-ink);
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
 }
 
 /* The guild's name links to its page on Warcraft Logs and reads as text, as a link in a table does (rr-common.css:
