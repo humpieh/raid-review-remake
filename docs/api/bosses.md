@@ -1,7 +1,7 @@
 # GET /api/bosses and blame-by-hand routes
 
-The Bosses page's data. Query parameters: `tier_id`, `night`, `boss` (`docs/api/context.md`).
-Tested in `tests/test_api_bosses.py`.
+The app's Bosses page's data (`/live/#/bosses`). Query parameters: `tier_id`, `night`, `boss`
+(`docs/api/context.md`). Tested in `tests/test_api_bosses.py`.
 
 Keys: `all_tiers`, `selected_tier_id`, `raid_nights`, `selected_night`, `boss_names`, `selected_boss`,
 `sections`. With no tier all lists are empty and `selected_tier_id` is `null`.
@@ -25,7 +25,8 @@ Keys: `all_tiers`, `selected_tier_id`, `raid_nights`, `selected_night`, `boss_na
 
 ## Blame by hand
 
-Only a pull lost to a wipe trigger, on the difficulty the visitor looks at, can be blamed.
+Only a pull lost to a wipe trigger, on the difficulty the visitor looks at, can be blamed. The app's Bosses
+page asks for these; each answers JSON.
 
 - `GET /bosses/blame/candidates?fight_id=<id>` → `{"players": [{id, name, class_name, carrier, blamed}]}`.
   `404` when the fight isn't such a lost pull of the shown difficulty.

@@ -4,8 +4,9 @@ Tested in `tests/test_api_raiders.py`.
 
 ## GET /api/raiders/{raider_id}
 
-One raider's page. Query parameters: `tier_id` (default current tier); `night` and `boss` are not taken
-here. Unknown id: `404`.
+What the app's raider page (`/live/#/raiders/<id>`) is built from; there is no HTML page at `/raiders/{id}`
+any more (it went with the server-rendered pages on 2026-12-31). Query parameters: `tier_id` (default current
+tier); `night` and `boss` are not taken here. Unknown id: `404`.
 
 Keys: `raider`, `tier`, `boss_summary`, `parse_rows`, `death_timeline`, `mechanic_groups`, `night_trend`,
 `header`, `cast_timeline`, `chart_labels`, `chart_data`, `raid_nights`, `boss_names`, `boss_nights`,
@@ -34,10 +35,24 @@ Keys: `raider`, `tier`, `boss_summary`, `parse_rows`, `death_timeline`, `mechani
 - `raid_nights`: all raid nights of the tier (every difficulty); `boss_names`: the tier's bosses in raid
   order (shown difficulty); `boss_nights`: `{boss: [nights]}`.
 
+## The raider's form routes
+
+The app's raider page and Dashboard ask for these; each answers small JSON, never a redirect:
+
+- `POST /raiders/{raider_id}/hide` → `{"ok": true}`: leaves the raider out of the pages (`is_active`
+  false; they move to `hidden_raiders` on `/api/dashboard`). `404` unknown id.
+- `POST /raiders/{raider_id}/reactivate` → `{"ok": true}`: brings them back. `404` unknown id.
+- `POST /raiders/{raider_id}/update`, form fields `role` and `spec_name` → `{"ok": true}`: sets them by
+  hand; an empty field is left as it is. `404` unknown id.
+
+Gone with the server-rendered pages (2026-12-31): the HTML page `GET /raiders/{id}` and
+`POST /raiders/{id}/delete`; both answer `404`.
+
 ## GET /api/tools
 
-The Defensives page's data. Query parameters: `filter` (default `defensives`; also `hp_pots`, `utility`;
-an unknown filter gives empty rows), `tier_id`, `night`, `boss`, plus the `rr_deaths` cookie rule.
+The app's Defensives page's data (`/live/#/defensives`). Query parameters: `filter` (default `defensives`;
+also `hp_pots`, `utility`; an unknown filter gives empty rows), `tier_id`, `night`, `boss`, plus the
+`rr_deaths` cookie rule.
 
 Keys: `tier`, `all_tiers`, `selected_tier_id`, `filter`, `rows`, `boss_names`, `raid_nights`,
 `selected_night`, `selected_boss`. `tier` / `all_tiers` entries are `{id, name, is_current}`; `tier` is
@@ -49,7 +64,10 @@ Row shapes by filter (sorted as the page sorts them):
   — `raider` name only (not the player object); `top_abilities` e.g. `["Feint ×3", "Evasion ×2"]`;
   `per_fight` is a string (`"0.8"`) or `null`; heal fields only on `hp_pots`.
 - `hp_pots`: same row, `total_heal` / `avg_heal` filled.
-- `utility`: `{raider, pulls, interrupts, dispels}` — `raider` is the player object here.
+- `utility`: `{raider, pulls, interrupts, dispels, interrupts_pp, dispels_pp, top_interrupts, top_dispels}` —
+  `raider` is the player object here (`{id, name, class_name, role}`); `interrupts_pp` / `dispels_pp` are per
+  pull, rounded to three decimals at most (`null` when the raider has no pulls; owner, 2026-12-31);
+  `top_interrupts` / `top_dispels` are the three most common targets (`["<name> ×<n>", ...]`).
 
 ## GET /api/raiders/{raider_id}/improve/result
 
@@ -60,5 +78,7 @@ Other states carry `{status, message, updated_at, new_pulls}` (`new_pulls` is `n
 and counts pulls since the analysis for the shown difficulty when done or failed); `status` is one of
 `queued`, `running`, `failed`, `done`. `done` adds `result`: the stored analysis JSON document, or `null`
 when the stored text isn't JSON. Hosted, an analysis cut off past its lease is marked `failed` before it is
-read. The base `GET /raiders/{raider_id}/improve` state route still adds the rendered `html` for the
-server-rendered page; the API answer never includes `html`.
+read. The state route `GET /raiders/{raider_id}/improve?boss=<name>` answers the same with the rendered
+`html` of the Improve fragment (`app/templates/_improve.html`), which the app's Improve tab inserts; the
+API answer never includes `html`. `POST /raiders/{raider_id}/improve` with JSON `{"boss": "<name>"}` starts
+or updates the analysis (`docs/api/improve.md`).

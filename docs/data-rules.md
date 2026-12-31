@@ -112,7 +112,9 @@ judged **per pull** (`fight_players.role` from WCL playerDetails) — players sw
   `difficulties`. Difficulties are said by name, never by number.
 - Raw events are stored; counting happens at query time — so counting-rule changes need
   no re-import, but new/changed IDs do.
-- The Mechanics page and each raider's Mechanics tab must agree (`check_mechanics.py`).
+- The Mechanics page and each raider's Mechanics tab must agree (`check_mechanics.py`, which read the old
+  server-rendered pages, went with them on 2026-12-31; both are the app's pages now, built from the same
+  `counted_events` through `GET /api/mechanics` and `GET /api/raiders/{id}`, which is where to compare them).
 - Bosses without mechanics are hidden on the Mechanics page.
 
 **Bosses page** — progress % = WCL `fightPercentage` (0 on kills); chart has 100% at the top,

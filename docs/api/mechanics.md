@@ -1,7 +1,7 @@
 # GET /api/mechanics
 
-The Mechanics page's data. Query parameters: `tier_id`, `night`, `boss` (`docs/api/context.md`).
-Tested in `tests/test_api_bosses.py`.
+The app's Mechanics page's data (`/live/#/mechanics`). Query parameters: `tier_id`, `night`, `boss`
+(`docs/api/context.md`). Tested in `tests/test_api_bosses.py`.
 
 Same filter keys as `/api/bosses`: `all_tiers`, `selected_tier_id`, `raid_nights`, `selected_night`,
 `boss_names`, `selected_boss`, `sections`. With no tier: empty lists, `selected_tier_id: null`.

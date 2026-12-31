@@ -18,5 +18,7 @@ that list from the game's tables.
    If position matters, player x/y come from **Casts** events with `includeResources: true`
    (only approximate: last cast can be 1–2 s old).
 4. Add/adjust the `Mechanic(...)` in `BOSS_MECHANICS` with a comment on how it was verified.
-5. Back up → `reimport_all.py` → `check_mechanics.py` → screenshot → update docs/development.md → commit.
+5. Back up → `reimport_all.py` → check the counts (the app's Mechanics page, `/live/#/mechanics`, against a
+   raider's Mechanics tab; `check_mechanics.py`, which read the old pages, went with them on 2026-12-31 —
+   `GET /api/mechanics` and `GET /api/raiders/{id}` hold both) → screenshot → update docs/development.md → commit.
 6. Report per-player numbers and how the rule counts; ask if anything is a judgement call.

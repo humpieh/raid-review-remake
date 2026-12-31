@@ -21,7 +21,7 @@ PostgreSQL database.
 | Where it runs | A window on one computer | A website with its own address |
 | Who uses it | One person, no account | Officers who sign in with a username and password; admins manage the accounts |
 | Where the data lives | One SQLite file per guild, on that computer | One PostgreSQL database, with a schema per guild |
-| The pages | Server-rendered pages | An Angular app at `/live/` as the default interface, beside the server-rendered pages |
+| The pages | Server-rendered pages | The Angular app at `/live/` (the desktop app too); the server renders only sign-in, setup and welcome |
 | Imports | Background threads | A queue worked on inside web requests, and by a minute trigger on raid nights |
 | Difficulties | Mythic pulls | Heroic and Mythic pulls alike, with a switch that picks what the pages show |
 
@@ -90,7 +90,8 @@ The settings a hosted deployment reads are `DATABASE_URL`, `SESSION_SECRET`, `AC
 ## Run it yourself
 
 You need **Python 3.13** with [uv](https://docs.astral.sh/uv/) (`winget install --id astral-sh.uv -e`, which
-installs Python by itself) and a free **Warcraft Logs account**.
+installs Python by itself), **Node.js** with npm for the pages (the Angular app in `web/`), and a free
+**Warcraft Logs account**.
 
 ```powershell
 git clone https://github.com/humpieh/raid-review-remake.git
@@ -100,11 +101,15 @@ uv sync
 
 ### As the desktop app
 
+The pages are the Angular app, so build it once first (Node.js):
+
 ```powershell
+cd web; npm install; npm run build; cd ..
 uv run python -m app.desktop
 ```
 
-The welcome page walks you through the rest:
+The window shows the app at `/live/` (it says how to build it when the build is missing); the welcome page walks
+you through the rest:
 
 1. **Connect to Warcraft Logs.** The app reads logs through your own Warcraft Logs API client: create one at
    [warcraftlogs.com/api/clients](https://www.warcraftlogs.com/api/clients) with the redirect URL
@@ -114,7 +119,7 @@ The welcome page walks you through the rest:
 3. **Ingest** picks the logs to import. *Sign in with Warcraft Logs* there shows the guild's newest logs, private
    and unlisted ones too; **Auto-import** and **live mode** are switched on there as well.
 
-The desktop app has no accounts; once a guild is tracked, it opens on its server-rendered Dashboard. Everything
+The desktop app has no accounts; once a guild is tracked, the window opens on the app's Dashboard. Everything
 stays on your computer, in `%LOCALAPPDATA%\RaidReviewLocal` (`RAIDREVIEW_DATA_DIR` points it elsewhere): a SQLite
 database per guild, the Warcraft Logs client, the log file and caches.
 
@@ -122,15 +127,17 @@ database per guild, the Warcraft Logs client, the log file and caches.
 there. If WoW isn't installed in the default place, set `WOW_LOGS_DIR` in a `.env` in the repository or in the data
 folder.
 
-To work on the pages in a normal browser instead of the window:
+To work on the pages in a normal browser instead of the window (with the app built as above):
 
 ```powershell
 uv run uvicorn app.main:app --reload --port 8000
 ```
 
+and open `http://127.0.0.1:8000/live/`. Without the build, `/live/` shows a page saying how to make it.
+
 ### The Angular app
 
-The hosted site's pages are an Angular app in `web/`. It needs Node.js and npm:
+The pages are an Angular app in `web/`, on the hosted site and in the desktop window alike. It needs Node.js and npm:
 
 ```powershell
 cd web
@@ -138,14 +145,15 @@ npm install
 npm run build
 ```
 
-The build lands in `web\dist\raid-review-web\browser`. The built files are not kept in git; the site serves them
-at `/live/` whenever they are there.
+The build lands in `web\dist\raid-review-web\browser`. The built files are not kept in git; the server serves them
+at `/live/` whenever they are there, and `/live/` says how to build them when they are not.
 
 ### As the hosted site, against a database
 
 With `DATABASE_URL` set, the same app runs as the hosted site against that PostgreSQL database, with the access
-key, the accounts and the rest as described above. Build the Angular app first: the hosted site's front page is
-`/live/`. The access key's cookie is HTTPS-only, so open the site on `localhost` or behind HTTPS.
+key, the accounts and the rest as described above. Build the Angular app first (Node.js): the front page is
+`/live/`. The access key's cookie is HTTPS-only, so open the site on `localhost` (`http://localhost:8000/live/`)
+or behind HTTPS.
 
 ```powershell
 $env:DATABASE_URL = "postgresql://user:password@localhost:5432/raidreview"
@@ -184,7 +192,7 @@ and checks the site's health. The settings listed above are set in the Vercel pr
   inventory, data model, commands
 - **[docs/data-rules.md](docs/data-rules.md)**: how deaths, wipes, mechanic hits and blame are counted
 - **[docs/adding-a-mechanic.md](docs/adding-a-mechanic.md)**: tracking a new boss mechanic
-- **[docs/api/](docs/api/)**: what each page's API answers
+- **[docs/api/](docs/api/)**: the JSON the app's pages are built from, endpoint by endpoint
 - **[docs/the-worldcore.md](docs/the-worldcore.md)**: the prep for a new raid, with the game's Dungeon Journal
   list of every ability
 - **[AGENTS.md](AGENTS.md)**: the rules and commands for coding agents working in this repository
@@ -193,7 +201,7 @@ and checks the site's health. The settings listed above are set in the Vercel pr
 
 | Path | What |
 |---|---|
-| `app/` | The engine: FastAPI, the server-rendered pages (Jinja), the Warcraft Logs client, the desktop window |
+| `app/` | The engine: FastAPI, the sign-in, setup and welcome pages (Jinja), the Warcraft Logs client, the desktop window |
 | `web/` | The Angular app served at `/live/` |
 | `migrations/` | Alembic migrations, applied to each guild's schema at start |
 | `tests/` | The Python tests |
@@ -204,9 +212,9 @@ and checks the site's health. The settings listed above are set in the Vercel pr
 ## The desktop app's packaged build
 
 Upstream ships the desktop app as a portable zip. The build is still here (`scripts\build-portable.ps1` makes
-`dist\RaidReview-<version>.zip`), but this fork has no releases of its own, and the desktop app's *Update
-available* notice still looks at the upstream project's releases. For installing the packaged app, see the
-upstream README.
+`dist\RaidReview-<version>.zip`; it needs Node.js and builds the Angular app first every time, and `-SkipWebBuild`
+uses the build already in `web\dist`), but this fork has no releases of its own, and the desktop app no longer
+looks for updates. For installing the packaged app, see the upstream README.
 
 ## License
 
