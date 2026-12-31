@@ -253,8 +253,8 @@ def test_signing_in_and_out(hosted):
     unknown = _sign_in(client, "nobody", "whatever-long")
     assert unknown.status_code == 401 and "Wrong username or password." in unknown.text
 
-    good = _sign_in(client, "alice", "Raidleader1", next="/bosses")
-    assert good.status_code == 303 and good.headers["location"] == "/bosses"
+    good = _sign_in(client, "alice", "Raidleader1", next="/live/#/bosses")
+    assert good.status_code == 303 and good.headers["location"] == "/live/#/bosses"
     assert good.headers["set-cookie"].startswith("rr_officer=")
     assert hosted.officer_by_name("alice")["failed_attempts"] == 0
     assert hosted.officer_by_name("alice")["signed_in_at"] is not None
@@ -558,8 +558,8 @@ def test_an_admin_resets_a_password_ends_sign_ins_enables_disables_and_shares_or
     last = admin.post(f"/api/officers/{alice['id']}/admin")
     assert last.status_code == 400 and last.json()["detail"] == "Not changed: someone has to be the admin."
     assert hosted.officer_by_name("alice")["is_admin"] is True
-    for path in (f"/api/officers/999/password", f"/api/officers/999/admin", f"/api/officers/999/disabled",
-                 f"/api/officers/999/sessions"):
+    for path in ("/api/officers/999/password", "/api/officers/999/admin", "/api/officers/999/disabled",
+                 "/api/officers/999/sessions"):
         assert admin.post(path).status_code == 404
 
 

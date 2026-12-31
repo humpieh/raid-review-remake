@@ -42,7 +42,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
   `,
   styles: `
     :host { display: inline-flex; }
-    /* theme.css's role badges: a 24px rounded square in a tint, the icon in the darker shade of the same hue
+    /* The upstream pages' role badges: a 24px rounded square in a tint, the icon in the darker shade of the same hue
      * (the shades of each theme are the --rr-role-* variables in styles.css). */
     .rr-role {
       display: inline-flex;

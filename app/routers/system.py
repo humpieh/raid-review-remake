@@ -1,4 +1,4 @@
-"""Phase 0 spike: the addresses the outside world calls.
+"""The addresses the outside world calls.
 
 - /api/system/tick: the every-minute trigger (cron-job.org). A hosted deployment has no threads of its own,
   so the trigger does their work: live mode looks for tonight's new pulls, queued imports advance for a

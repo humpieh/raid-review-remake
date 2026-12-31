@@ -1,4 +1,4 @@
-"""Step 3 test: verify tables are created and basic CRUD works."""
+"""The models: tables are created and basic CRUD works."""
 from datetime import datetime
 
 from app.models import (
@@ -7,7 +7,6 @@ from app.models import (
     Fight,
     Raider,
     RaiderNote,
-    RaiderStatus,
     Report,
     Tier,
     TrackedAbility,

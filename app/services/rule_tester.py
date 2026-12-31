@@ -488,7 +488,7 @@ def _actor_kind(actor: dict) -> str:
     return "npc" if actor.get("type") == "NPC" else "unknown"
 
 
-def _ability_name(data: dict, kind: str, ability_id) -> str:
+def _ability_name(data: dict, ability_id) -> str:
     return (data["abilities"].get(ability_id) or {}).get("name") or f"Ability {ability_id}"
 
 
@@ -515,7 +515,7 @@ def live_abilities(data: dict) -> list[dict]:
                            "game_id": actors.get(sid, {}).get("gameID")} for sid, n in g["sources"].items()),
                          key=lambda c: (-c["events"], c["name"]))
         kinds = {c["kind"] for c in cast_by}
-        out.append({"kind": kind, "ability_id": aid, "name": _ability_name(data, kind, aid),
+        out.append({"kind": kind, "ability_id": aid, "name": _ability_name(data, aid),
                     "events": g["events"], "amount": g["amount"], "ticks": g["ticks"], "players": len(g["players"]),
                     "cast_by": cast_by[:4], "cast_by_more": max(0, len(cast_by) - 4),
                     "cast_kind": kinds.pop() if len(kinds) == 1 else "mixed",
@@ -587,7 +587,7 @@ def live_records(data: dict, kind: str, ability_id: int, limit: int = DEFAULT_DE
     own = bool(m and (m.unless_marked or m.after_marked or m.wave or m.not_with))
     not_judged = (["the roles played", "the wipe triggers"] + (["soaks"] if soaks else [])
                   + (["the rule's own conditions (marks, the wave, hits beside it)"] if own else []))
-    return {"ability": {"kind": kind, "ability_id": ability_id, "name": _ability_name(data, kind, ability_id)},
+    return {"ability": {"kind": kind, "ability_id": ability_id, "name": _ability_name(data, ability_id)},
             "tracked": mechanic_data(m) if m else None,
             "lost": {"time_ms": lost, "text": f"its {ordinal(limit)} death"} if lost is not None else None,
             "records": records, "hits": per_player,

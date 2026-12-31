@@ -1,5 +1,5 @@
-"""Sign in with Warcraft Logs + the Ingest dropdown (the shown guild's logs, one-click import, auto-import and
-live mode for that guild)."""
+"""Sign in with Warcraft Logs + what the app's Ingest page asks for (the shown guild's logs, one-click import,
+auto-import and live mode for that guild)."""
 import logging
 import time
 from datetime import datetime, timezone
@@ -365,7 +365,7 @@ def wcl_import_run():
 
 
 @router.post("/wcl/import/finish")
-def wcl_import_finish(request: Request):
+def wcl_import_finish():
     """Called by the app once the queue stands still (ImportQueueService): clears the finished jobs and says how
     many ended well or badly, and whether pages should load their data again. `reload` is false when only live-mode
     checks finished with nothing new (no pull yet, or no tracked pull in the log yet)."""
@@ -376,5 +376,4 @@ def wcl_import_finish(request: Request):
     finished = [j for j in finished if j not in quiet]
     done = [j for j in finished if j["status"] == "done"]
     failed = [j for j in finished if j["status"] == "failed"]
-    return {"done": len(done), "failed": len(failed), "reload": bool(finished)}
     return {"done": len(done), "failed": len(failed), "reload": bool(finished)}

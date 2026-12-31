@@ -2,7 +2,7 @@
   display: block;
 }
 
-/* A boss's card, as the upstream pages' (theme.css: .mech-boss, .mech-boss-head, .mech-boss-body). */
+/* A boss's card, as the upstream pages' boss cards. */
 .rr-mech-boss {
   margin-bottom: 1rem;
   overflow: hidden;

@@ -75,7 +75,7 @@ def forget_guild(token: Token) -> None:
     _request_guild.reset(token)
 
 
-def _upgrade(data: dict, guilds: list[Guild]) -> None:
+def _upgrade(guilds: list[Guild]) -> None:
     """Version 1 (single-guild installs grown into several): the first guild was the built-in one, and its
     database was raidreview.db in the data folder. It keeps that file."""
     root = DATA_DIR / "raidreview.db"
@@ -106,7 +106,7 @@ def _load() -> dict:
     except (OSError, ValueError, TypeError):
         data, guilds = {}, []
     if data and data.get("version", 1) < VERSION:
-        _upgrade(data, guilds)
+        _upgrade(guilds)
         _save({"selected": data.get("selected"), "guilds": guilds})
     return {"selected": data.get("selected"), "guilds": guilds}
 

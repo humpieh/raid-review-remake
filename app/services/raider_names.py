@@ -1,6 +1,6 @@
 """Name changes: one player under an old and a new character name. The import files the old name's data under
 the new name, and merge_renamed folds raiders already stored under an old name into the new one (at startup
-and when a rename is added). Kept per guild in raider_renames (edited from the guild dropdown)."""
+and when a rename is added). Kept per guild in raider_renames (edited on the app's Guilds page)."""
 from sqlalchemy.orm import Session
 
 from app.models import (CastEvent, Death, FightPlayer, ImproveAnalysis, ImprovePullStats, KillParse, ManualBlame,

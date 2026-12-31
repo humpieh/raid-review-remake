@@ -1,7 +1,7 @@
 # Deploys Raid Review to production (https://raid-review-ten.vercel.app), carefully.
-# Run it from anywhere, after building the watcher with "ng build" in web/. Prints no secret and no
+# Run it from anywhere, after building the Angular app with "ng build" in web/. Prints no secret and no
 # database address. It stops when something is importing or being analysed on the site, or when the upload
-# list holds anything but the application, the migrations, the build files and the built watcher (AGENTS.md).
+# list holds anything but the application, the migrations, the build files and the built app (AGENTS.md).
 $ErrorActionPreference = 'Continue'
 Set-Location (Split-Path $PSScriptRoot -Parent)      # the project root, wherever it is
 $env:PATH = "C:\Program Files\nodejs;" + $env:PATH
@@ -31,7 +31,7 @@ $analysing = ((@($state | Where-Object { $_ -match '^PULLS ' }) | Select-Object 
 "imports waiting or running: $busy | analyses running: $analysing"
 if ($busy -ne '0' -or $analysing -ne '0') { 'something is running on the site: not deploying now'; exit 1 }
 
-# 2. What would be uploaded: only the application, the migrations, the build files and the built watcher.
+# 2. What would be uploaded: only the application, the migrations, the build files and the built app.
 #    Bytecode folders left by test runs and builds go first: they have no place in a deployment or here.
 Get-ChildItem app, migrations, tests -Recurse -Directory -Filter __pycache__ | ForEach-Object { Remove-Item $_.FullName -Recurse -Force }
 & $vercel deploy --prod --yes --dry *> $log
@@ -41,7 +41,7 @@ $obj = ($j.Substring($s) | ConvertFrom-Json)
 $paths = @($obj.files | ForEach-Object { $_.path })
 $outside = @($paths | Where-Object { $_ -notmatch '^(app|migrations)[\\/]' -and $_ -notmatch '^web[\\/]dist[\\/]raid-review-web[\\/]browser([\\/]|$)' -and $_ -notmatch '^(\.python-version|alembic\.ini|pyproject\.toml|uv\.lock|vercel\.json)$' })
 $stray = @($paths | Where-Object { $_ -match '^-c$|^zz-|^rr-|\.env|\.pyc$|__pycache__' })
-"upload: $($paths.Count) entries | watcher built: $(@($paths | Where-Object { $_ -match '^web[\\/]dist' }).Count) files | outside the allowlist: $($outside.Count) | stray: $($stray.Count)"
+"upload: $($paths.Count) entries | app built: $(@($paths | Where-Object { $_ -match '^web[\\/]dist' }).Count) files | outside the allowlist: $($outside.Count) | stray: $($stray.Count)"
 $outside | Select-Object -First 5 | ForEach-Object { "   outside: $_" }
 $stray | Select-Object -First 5 | ForEach-Object { "   stray: $_" }
 if ($outside.Count -or $stray.Count -or @($paths | Where-Object { $_ -match '^web[\\/]dist' }).Count -eq 0) { 'upload list not as it should be: not deploying'; Remove-Item $log -Force; exit 1 }

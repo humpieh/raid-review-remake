@@ -97,7 +97,7 @@ async def login(request: Request):
                        request.client.host if request.client else "?")
         return again("Wrong username or password.")
     if locked:
-        return again(f"Too many wrong passwords. Try again in a few minutes.")
+        return again("Too many wrong passwords. Try again in a few minutes.")
     if not right:
         failed = (officer["failed_attempts"] or 0) + 1
         store.update_officer(officer["id"], failed_attempts=0 if failed >= store._LOCK_AFTER else failed,

@@ -11,7 +11,6 @@ reads and writes that guild's tables alone, unchanged. Each transaction also sta
 import threading
 from typing import Optional
 
-from fastapi import Request
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -69,10 +68,6 @@ def _maker(guild_id: str) -> sessionmaker:
         return _makers[guild_id]
 
 
-def engine_for(guild_id: str) -> Engine:
-    return _maker(guild_id).kw["bind"]
-
-
 def session_for(guild_id: str) -> Session:
     return _maker(guild_id)()
 
@@ -90,11 +85,9 @@ def dispose(guild_id: str) -> None:
         maker.kw["bind"].dispose()   # hosted: the engine is the shared database's, only its pointing goes
 
 
-def get_db(request: Request = None):
+def get_db():
     db = SessionLocal()
     db.info["difficulty_view"] = difficulty.current_id()   # a page's session sees one difficulty (app/difficulty.py)
-    if request is not None:
-        request.state.db = db                              # its template counts the switch's pulls with it
     try:
         yield db
     finally:

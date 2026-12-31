@@ -1,5 +1,5 @@
 import copy
-"""Step 4-5 tests: ingestion logic, death capping, and cast event filtering."""
+"""Ingestion logic, death capping, and cast event filtering."""
 import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch

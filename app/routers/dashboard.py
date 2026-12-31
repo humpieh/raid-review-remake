@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import String, case, cast, func
 from sqlalchemy.orm import Session
@@ -93,7 +93,7 @@ def _roster_stats(db: Session, tier: Tier, night: Optional[str], boss: Optional[
 
 
 @router.get("/", response_class=HTMLResponse)
-def root(request: Request):
+def root():
     return RedirectResponse(url=home_path(), status_code=302)
 
 
@@ -189,7 +189,6 @@ def dashboard_context(db: Session, tier_id: Optional[int], night: Optional[str],
 
 @router.get("/api/dashboard")
 def dashboard_json(
-    request: Request,
     db: Session = Depends(get_db),
     tier_id: Optional[int] = Query(default=None),
     night: Optional[str] = Query(default=None),

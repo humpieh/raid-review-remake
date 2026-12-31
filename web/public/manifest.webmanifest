@@ -1,12 +1,12 @@
 {
   "name": "Raid Review",
   "short_name": "Raid Review",
-  "description": "Mythic raid reviews from Warcraft Logs",
+  "description": "Heroic and Mythic raid reviews from Warcraft Logs",
   "display": "standalone",
   "scope": "./",
-  "start_url": "./#/watcher",
-  "background_color": "#ddd3a0",
-  "theme_color": "#6366f1",
+  "start_url": "./#/dashboard",
+  "background_color": "#15130f",
+  "theme_color": "#5865f2",
   "icons": [
     {
       "src": "icons/icon-72x72.png",

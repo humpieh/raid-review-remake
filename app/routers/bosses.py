@@ -230,10 +230,9 @@ def boss_report(db: Session, tier_id: int, boss: str, night: Optional[str] = Non
 
 def bosses_context(db: Session, tier_id: Optional[int] = None, night: Optional[str] = None,
                    boss: Optional[str] = None, limit: int = DEFAULT_DEATH_LIMIT) -> dict:
-    """What the Bosses page shows: the template's context without `request` and the flash messages, and what
-    GET /api/bosses returns (as plain data): the filter bar's tiers, raid nights and bosses, and one section per
-    boss (boss_report). The session is the page's own (get_db): it sees the visitor's guild and the difficulty
-    they are looking at, nothing else."""
+    """What the Bosses page shows, and what GET /api/bosses returns (as plain data): the filter bar's tiers, raid
+    nights and bosses, and one section per boss (boss_report). The session is the page's own (get_db): it sees
+    the visitor's guild and the difficulty they are looking at, nothing else."""
     all_tiers = db.query(Tier).order_by(Tier.id).all()
     tier = (db.query(Tier).filter(Tier.id == tier_id).first() if tier_id
             else db.query(Tier).filter(Tier.is_current == True).first())

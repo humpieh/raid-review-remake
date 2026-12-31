@@ -259,7 +259,7 @@ def test_bosses_filters_are_the_pages_filters(client, db):
 
 
 def test_a_visitor_looking_at_heroic_sees_heroic_pulls_on_the_bosses_page(client, db):
-    s = _seed_bosses(db)
+    _seed_bosses(db)
     assert client.get("/api/bosses").json()["boss_names"] == ["Boss", "Egg Boss"]   # Mythic until the visitor picks
     assert client.post("/view/difficulty", json={"difficulty": HEROIC}).json() == {
         "ok": True, "difficulty": HEROIC, "name": "Heroic"}
@@ -343,7 +343,7 @@ def _plain_route_answer(db, build, route):
 
 
 def test_bosses_json_is_plain_data(client, db):
-    s = _seed_bosses(db)
+    _seed_bosses(db)
     assert _plain_route_answer(db, bosses.bosses_context, bosses.bosses_json) == client.get("/api/bosses").json()
 
 

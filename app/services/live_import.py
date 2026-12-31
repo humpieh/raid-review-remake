@@ -26,7 +26,7 @@ Warcraft Logs seconds later.
 import logging
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 
 from app.config import settings

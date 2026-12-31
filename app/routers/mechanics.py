@@ -23,7 +23,7 @@ def tier_data(t: Tier) -> dict:
 
 
 def raider_data(r: Raider) -> dict:
-    """A player as the pages name and link them (ui.player; "not counted for <role>s")."""
+    """A player as the pages name and link them ("not counted for <role>s")."""
     return {"id": r.id, "name": r.name, "role": r.role, "class_name": r.class_name}
 
 
@@ -112,9 +112,8 @@ def _mechanic_rows(db: Session, tier_id: int, boss: str, night: Optional[str] = 
 
 def mechanics_context(db: Session, tier_id: Optional[int] = None, night: Optional[str] = None,
                       boss: Optional[str] = None, limit: int = DEFAULT_DEATH_LIMIT) -> dict:
-    """What the Mechanics page shows: the template's context without `request` and the flash messages, and
-    what GET /api/mechanics returns (as plain data). The session is the page's own (get_db): it sees the
-    visitor's guild and the difficulty they are looking at, nothing else."""
+    """What the Mechanics page shows, and what GET /api/mechanics returns (as plain data). The session is the
+    page's own (get_db): it sees the visitor's guild and the difficulty they are looking at, nothing else."""
     all_tiers = db.query(Tier).order_by(Tier.id).all()
     tier = (
         db.query(Tier).filter(Tier.id == tier_id).first()

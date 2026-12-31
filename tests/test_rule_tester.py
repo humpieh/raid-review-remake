@@ -3,7 +3,7 @@ with the rule's verdict on every record the site holds of it, a pull read straig
 the page's answers."""
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime
 from unittest.mock import patch
 
 import httpx

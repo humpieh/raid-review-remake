@@ -263,7 +263,7 @@ class ScrubbedMechanic(Base):
 
 class RaiderRename(Base):
     """One player under an old and a new character name (app/services/raider_names.py): the import files
-    the old name under the new one. Per guild database; edited from the guild dropdown."""
+    the old name under the new one. Per guild database; edited on the app's Guilds page."""
     __tablename__ = "raider_renames"
 
     id = Column(Integer, primary_key=True)
