@@ -25,7 +25,8 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
 - **Wipe triggers** (`WIPE_TRIGGERS` in `app/mechanics.py`, owner 2026-10-24): a pull is also lost when a trigger
   NPC appears — Ula'tek: a viper in Stage One/Two (not intermission/Stage Three) — or an NPC finishes its nth cast
   (`cast_id`, `nth_cast`) — Ula'tek: a Doomscale Warden's **2nd** Writhing Gestation in Stage Two (owner 2026-10-25;
-  the 1st comes on every kill; nobody blamed). Two triggers in one pull: the earlier counts. Found by the viper's first hit
+  the 1st comes on every kill; nobody blamed) — or Malacrass: **Eternal Nightfall** finishing (owner
+  2026-12-31; the shield must be broken and the cast kicked; nobody blamed; trigger `nightfall`). Two triggers in one pull: the earlier counts. Found by the viper's first hit
   (`fetch_first_hits`); moment = `fights.lost_at_ms` (the egg's end when one is found, else the first hit / the cast),
   compared with the limit-th death for every pull (`lost_from_deaths` = 1 + the deaths up to that moment; owner
   2026-10-30, was the first hit: a carrier killed by their own hatch ~0.1 s after the egg's end counted as a death
@@ -80,7 +81,9 @@ Agreed with the owner. Don't change them silently: a change to a counting rule i
   Use `pull_cutoffs` (not just `death_order == 2`) for any new per-pull cutoff. **Blamed players' own hit counts**
   (owner, 2026-10-25): WCL logs the splash / Caustic Waves hit 1-98 ms after the egg's end (= `lost_at_ms`), so a
   blamed player's mechanic events up to 0.5 s after it still count (`mechanic_cutoff`); nobody else's.
-- Deaths/pull = deaths ÷ *wipe* pulls the raider was in. Colours compare to the raid average.
+- Deaths/pull = deaths ÷ *wipe* pulls the raider was in. The Dashboard's colours rank the raid by that
+  rate: the worst fifth red, the next third yellow, the rest green (green at zero; grey under 10 wipe
+  pulls); the raider page's badge compares with the raid's rate.
 - Same-millisecond deaths keep WCL's event order.
 
 **Pulls & roles** — pulls = pulls the raider was actually in (`fight_players`). A pull the guild holds from two members' logs of one raid is imported once (owner, 2026-12-30; `ingestion.py` `_twin_ids`). Roles are
@@ -88,7 +91,8 @@ judged **per pull** (`fight_players.role` from WCL playerDetails) — players sw
 
 **Mechanics** (`app/mechanics.py`; details and IDs in docs/development.md)
 - Kinds: `damage`, `debuff`, `death` (killing blow), `collision` (debuff on 2+ players at
-  once), `carrier-hit` (damage while carrying a debuff). Options: `ticks_only`, `skip_ticks`,
+  once), `carrier-hit` (damage while carrying a debuff) and `blame` (no event of its own: on a pull lost to
+  a wipe trigger, the players blamed — `orb-wipe`). Options: `ticks_only`, `skip_ticks`,
   `exclude_roles` (default **tanks not counted**), `carrier_debuff`, `unless_marked` and `after_marked` ((debuff, ms): a record counts only if the player did not, or only if the player did, get that debuff so long before — Gloombomb, owner 2026-12-31), `wave` ((debuff, earliest ms, latest ms): a record counts only that long after the debuff landed on anyone in the pull — Gloombomb's blast comes 4.9 to 5.2 s after the marks) and `not_with` ((ability, ms before, ms after), …: a record beside the player's own record of that ability never counts, whatever the role and whether that record counts — Soul Sever's hit lands Gloombomb's Gravebound, and Soul Sever is its own column; owner 2026-12-31), `first_players` (per pull only the
   first n players hit by an ability count — Ula'tek: first 2 Noxious Splash, first Caustic Waves hatch),
   `soak` (enemy cast id + ability ids: events from 2.5 s before to 0.5 s after that cast are the
@@ -112,9 +116,8 @@ judged **per pull** (`fight_players.role` from WCL playerDetails) — players sw
   `difficulties`. Difficulties are said by name, never by number.
 - Raw events are stored; counting happens at query time — so counting-rule changes need
   no re-import, but new/changed IDs do.
-- The Mechanics page and each raider's Mechanics tab must agree (`check_mechanics.py`, which read the old
-  server-rendered pages, went with them on 2026-12-31; both are the app's pages now, built from the same
-  `counted_events` through `GET /api/mechanics` and `GET /api/raiders/{id}`, which is where to compare them).
+- The Mechanics page and each raider's Mechanics tab must agree: both are built from the same
+  `counted_events` through `GET /api/mechanics` and `GET /api/raiders/{id}`, which is where to compare them.
 - Bosses without mechanics are hidden on the Mechanics page.
 
 **Bosses page** — progress % = WCL `fightPercentage` (0 on kills); chart has 100% at the top,

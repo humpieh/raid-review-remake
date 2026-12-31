@@ -36,9 +36,9 @@ Raid Review, a Warcraft Logs analysis app for a guild's officers, in one Python 
 
 - **The Angular app at `/live/` is the only interface**, hosted and desktop alike (owner, 2026-12-31: the old
   server-rendered analysis pages are gone and answer 404; there is no redirect table). The only pages the server
-  renders are sign-in, setup, welcome, the Warcraft Logs sign-in and the Improve fragment (`_improve.html`,
-  which the app's raider page inserts as HTML): `app/templates/` holds `welcome.html`, `auth_*.html`,
-  `_improve.html` and the `_theme_head.html` partial. The old form routes answer small JSON now
+  renders are sign-in, setup, welcome, the password change and the Warcraft Logs sign-in: `app/templates/` holds
+  `welcome.html`, `auth_*.html` and the `_theme_head.html` partial; the Improve tab is an Angular component
+  fed by the analysis as JSON (`web/src/app/raider/improve/`). The old form routes answer small JSON now
   (`POST /tiers/{id}/set-current`, `POST /raiders/{id}/hide|reactivate|update`, `POST /guilds/{id}/delete`);
   flash messages are gone.
 - **Desktop** (upstream design): a pywebview window over the same Angular app (served by FastAPI at `/live/`),
@@ -52,7 +52,7 @@ Production: `https://raid-review-ten.vercel.app`. Never use the `raid-review-ski
 ## How the hosted side is wired
 
 - **One schema per guild** (`guild_<id>`), created and migrated at instance start (`app/main.py`,
-  `app/db_setup.py`) under an advisory lock. Shared state lives in six `public.app_*` tables.
+  `app/db_setup.py`) under an advisory lock. Shared state lives in eight `public.app_*` tables.
 - **The database is behind a transaction pooler** (Neon): session-level state does not stick to a
   connection. Schema-qualify names, use `SET LOCAL`, and only transaction-level advisory locks.
 - **Alembic batch `ALTER TABLE` is not schema-translated**: `migrations/env.py` stands the migration
@@ -63,7 +63,7 @@ Production: `https://raid-review-ten.vercel.app`. Never use the `raid-review-ski
 - **There are no long-lived threads when hosted.** Imports run inside requests: `HostedImportQueue`
   (`app/services/import_queue.py`) keeps jobs in `app_jobs`, and `run_for()` works on them for whoever
   asks: a page's poll (`POST /wcl/import/run`) or the minute trigger. Live mode and auto-import are moved
-  on the same way (`check_due`). An Improve analysis runs inside the request that asks for it
+  on the same way (`check_due` on `LiveImports` and `AutoImporter`). An Improve analysis runs inside the request that asks for it
   (`ImproveQueue.run_if_free`), one at a time on all servers; its progress is its heartbeat.
 - **The minute trigger** (`/api/system/tick`, cron-job.org, Thu and Sun 18:00–23:59 Stockholm time) needs
   `Authorization: Bearer <CRON_SECRET>`. `/api/system/db-check` reports storage and migrations.
@@ -242,9 +242,8 @@ and delete the pulled file at once. Mask the address and password of the databas
   each page and tab of the app, and of the pages the server still renders, in both themes, cards and menus opened (owner, 2026-12-25). Two rules it
   caught the lack of: a colour that differs per theme is a variable in `web/src/styles.css` and `theme.css`, never
   a literal in a component's own styles or a script (the app's chart lost its dots in the dark theme, and its
-  cookie dialog fell back to fixed cream reading a name only the other interface defines); and HTML inserted into
-  the app (the Improve result) carries no styles of its own, so every surface in it needs a rule that paints it —
-  the ink rule changes variables, it paints nothing.
+  cookie dialog fell back to fixed cream reading a name only the other interface defines). The app inserts no
+  HTML: since 31 December 2026 the Improve tab is a component too.
 - Dark mode is the default everywhere; light mode is the alternative behind the sidebar's switch.
 - Commit messages list what was done.
 - Two test accounts exist on the hosted site for checks that need admin rights or a plain officer: an admin

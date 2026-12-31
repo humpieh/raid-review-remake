@@ -173,8 +173,9 @@ the `rr_deaths` cookie.
 - `verdict` and `reason` as on `/pull`. Judged here: a rule's `ticks_only` and `skip_ticks`, its first players,
   the limit-th death (from Warcraft Logs' own death events), and records of the same instant joined (a rule's
   `application_gap_ms` joins for longer). An ability no rule tracks gets the same instant rule alone.
-- Not judged here (an imported pull's rows hold them): the roles played, the wipe triggers, soaks. `note` says
-  so, and names soaks when the rule has one.
+- Not judged here (an imported pull's rows hold them): the roles played, the wipe triggers, soaks when the rule
+  has one, and for a rule with `unless_marked`, `after_marked`, `wave` or `not_with` the rule's own conditions
+  (marks, the wave, hits beside it). `note` lists them.
 - `hits[]`: the hits by the site's counting, per player. `400` for a `kind` that isn't damage or a debuff.
 
 ## Refusals from Warcraft Logs

@@ -30,8 +30,10 @@ was not on the public test realm, so her entry may change in the release.
 
 ## What the app does for a new raid, and what waits for logs
 
-- **Nothing to set up.** The tier is created from the log's zone at the first import and becomes the current one
-  (`app/services/ingestion.py`); Heroic and Mythic pulls are taken alike.
+- **One step on day one: show the new tier.** The tier is created from the log's zone at the first import
+  (`app/services/ingestion.py`), but it does not become the one the pages show while another tier does: pick The
+  Worldcore on the Tiers page (`POST /tiers/{id}/set-current`) once its first log is imported. Heroic and Mythic
+  pulls are taken alike.
 - **The order.** `RAID_ORDER` in `app/mechanics.py` holds the raid's line, so every page lists its bosses in order
   from the first log. If the game's names differ from those written there (a rename, a comma), the fix is that line.
 - **Rules wait for logs.** The Mechanics page counts a boss only once a rule exists, and a rule counts from the day
@@ -58,7 +60,7 @@ was not on the public test realm, so her entry may change in the release.
    with blame, or a raid-wipe ability)? Does a failure make the next ones not count (`first_players`)? Does the
    journal say Mythic only (`difficulties`)?
 4. Write the rule under the boss's name in `app/mechanics.py`. `docs/adding-a-mechanic.md` has the steps and the
-   tests.
+   checks.
 5. Import again every log that holds pulls from before the rule.
 
 ## First look, boss by boss

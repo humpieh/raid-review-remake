@@ -13,7 +13,7 @@ Each section: `{boss, mechanics, rows, totals}`:
 
 - `mechanics`: `[{key, label, note}]` — the tracked mechanics of that boss, as defined in `app/mechanics.py`.
 - `rows`: `[{raider, pulls, counts, total, per_pull, damage, damage_by, damage_per_pull}]`, sorted by
-  `total` descending then name. `raider` is `{id, name, role, class_name, spec_name, is_active}`;
+  `total` descending then name. `raider` is `{id, name, role, class_name}`;
   `counts` maps mechanic key to hits (or `null` when the raider's role is excluded from that mechanic in
   every pull they played; `null` is left out of the total); `damage_by` maps mechanic key to avoidable
   damage; `per_pull` / `damage_per_pull` are `null` when the raider has no pulls.

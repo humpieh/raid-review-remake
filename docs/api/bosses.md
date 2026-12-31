@@ -13,10 +13,10 @@ Keys: `all_tiers`, `selected_tier_id`, `raid_nights`, `selected_night`, `boss_na
 - `furthest`: furthest phase name reached; `first_kill`: `"<night> (pull <n>)"` or `null`.
 - `chart`: `{w, h, points, best, nights, grid, bands, by_phase, top, left, right, bottom}` — SVG geometry
   for progression; each point has `{night, pull, kill, pct, phase, end_phase, duration, lost, x, y}`.
-- `nights`: `[{night, pulls, best}]`.
+- `nights`: `[{night, pulls, kills, best, avg, furthest}]`; `best` is the lowest and `avg` the mean of the night's `pct`.
 - `end_phase` / `deaths_by_phase`: `[[phase name, count], ...]` in phase order.
 - `first_deaths`: `[{ability, ability_id, count, share}]`; `first_dyers`: `[{raider, count, wipe_pulls, rate}]`
-  where `raider` is `{id, name, role, class_name, spec_name, is_active}`.
+  where `raider` is `{id, name, role, class_name}` (`raider_data`, as everywhere in the API).
 - `lost_pulls`: pulls lost to a wipe trigger:
   `{fight_id, night, pull, at, trigger, raiders, by_hand, cause}` (`at` is `"m:ss"` from pull start;
   `cause` is the trigger's cause text or `null`; `raiders` are player objects; `by_hand` maps raider id

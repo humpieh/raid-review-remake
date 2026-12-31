@@ -145,8 +145,10 @@ npm install
 npm run build
 ```
 
-The build lands in `web\dist\raid-review-web\browser`. The built files are not kept in git; the server serves them
-at `/live/` whenever they are there, and `/live/` says how to build them when they are not.
+The build lands in `web\dist\raid-review-web\browser`, made for `/live/`, the address the server serves it at
+(`baseHref` in `web/angular.json`); its routes sit after a `#`, so the host needs no rewrite rule. The built files
+are not kept in git; the server serves them at `/live/` whenever they are there, and `/live/` says how to build
+them when they are not.
 
 ### As the hosted site, against a database
 
