@@ -89,7 +89,7 @@ judged **per pull** (`fight_players.role` from WCL playerDetails) — players sw
 **Mechanics** (`app/mechanics.py`; details and IDs in docs/development.md)
 - Kinds: `damage`, `debuff`, `death` (killing blow), `collision` (debuff on 2+ players at
   once), `carrier-hit` (damage while carrying a debuff). Options: `ticks_only`, `skip_ticks`,
-  `exclude_roles` (default **tanks not counted**), `carrier_debuff`, `unless_marked` and `after_marked` ((debuff, ms): a record counts only if the player did not, or only if the player did, get that debuff so long before — Gloombomb, owner 2026-12-31), `first_players` (per pull only the
+  `exclude_roles` (default **tanks not counted**), `carrier_debuff`, `unless_marked` and `after_marked` ((debuff, ms): a record counts only if the player did not, or only if the player did, get that debuff so long before — Gloombomb, owner 2026-12-31), `wave` ((debuff, earliest ms, latest ms): a record counts only that long after the debuff landed on anyone in the pull — Gloombomb's blast comes 4.9 to 5.2 s after the marks) and `not_with` ((ability, ms before, ms after), …: a record beside the player's own record of that ability never counts, whatever the role and whether that record counts — Soul Sever's hit lands Gloombomb's Gravebound, and Soul Sever is its own column; owner 2026-12-31), `first_players` (per pull only the
   first n players hit by an ability count — Ula'tek: first 2 Noxious Splash, first Caustic Waves hatch),
   `soak` (enemy cast id + ability ids: events from 2.5 s before to 0.5 s after that cast are the
   planned soak; cast times stored in `fights.soak_times` — Ula'tek's slam). **Except a collision** (owner,

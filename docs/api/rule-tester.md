@@ -47,7 +47,7 @@ An imported pull, judged at the wipe limit of the `rr_deaths` cookie (2 unless p
   "mechanics": [
     {"key": "sever-p1", "label": "Sever (P1)", "note": "P1 — hit by the frontal Sever",
      "sources": [["damage", 1299684]], "excludes": ["tank"], "application_gap_ms": 0, "ticks_only": false,
-     "skip_ticks": false, "carrier_debuff": 0, "first_players": [], "soak": null, "same_as": [], "unless_marked": [], "after_marked": [],
+     "skip_ticks": false, "carrier_debuff": 0, "first_players": [], "soak": null, "same_as": [], "unless_marked": [], "after_marked": [], "wave": null, "not_with": [],
      "difficulties": []}
   ],
   "players": [{"id": 1, "name": "Anna", "class": "Druid", "role": "dps"}],

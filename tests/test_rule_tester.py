@@ -77,6 +77,7 @@ class FakeWarcraftLogs:
 
     def __init__(self):
         self.reads = []
+        self.windows = []   # (read, fight, start, end): what the two big reads were asked for
         s = 60_000      # fight 1 starts a minute into the report
         self.report = {"reportData": {"report": {
             "title": "Mythic night", "startTime": 1_700_000_000_000, "zone": {"name": "Zone"},
@@ -121,12 +122,14 @@ class FakeWarcraftLogs:
         self.reads.append("report")
         return self.report
 
-    def fetch_all_damage_taken(self, code, fight_ids):
+    def fetch_all_damage_taken(self, code, fight_id, start, end):
         self.reads.append("damage")
+        self.windows.append(("damage", fight_id, start, end))
         return self.damage
 
-    def fetch_all_debuff_applications(self, code, fight_ids):
+    def fetch_all_debuff_applications(self, code, fight_id, start, end):
         self.reads.append("debuffs")
+        self.windows.append(("debuffs", fight_id, start, end))
         return self.debuffs
 
     def fetch_all_deaths(self, code, fight_ids):
@@ -242,7 +245,7 @@ def test_stored_pull_gives_every_record_its_verdict(db):
         "key": "burst", "label": "Burst", "note": "one per application", "sources": [["damage", 333]],
         "excludes": ["tank"], "application_gap_ms": 2000, "ticks_only": False, "skip_ticks": False,
         "carrier_debuff": 0, "first_players": [], "soak": None, "same_as": [], "difficulties": [],
-        "unless_marked": [], "after_marked": []}
+        "unless_marked": [], "after_marked": [], "wave": None, "not_with": []}
 
     assert [(d["raider"], d["time_ms"], d["counts"], d["counted_as"], d["mechanic"]) for d in answer["deaths"]] == [
         ("Dan", 30_000, True, True, "Died to Slam"), ("Carol", 60_000, True, False, None)]
@@ -289,11 +292,17 @@ def test_stored_pull_says_why_on_a_pull_lost_to_a_wipe_trigger(db):
         "Dan": 1, "Carol": 1, "Alice": 0, "Bob": None}
 
 
-def test_gloombomb_counts_the_bystanders_and_the_marked_who_died(db):
-    """Owner (2026-12-31): a player not marked who got Gravebound stood in the blast; a marked player who
-    died from it is blamed too, in a column of its own. The marked player's own Gravebound, the mark itself
-    and the tank's Gravebound (Soul Sever) never count."""
-    gloom = [m for m in M.BOSS_MECHANICS["The Coiled Altar"] if m.key.startswith("gloombomb")]
+def test_gloombomb_counts_the_blast_alone_and_every_gravebound_death(db):
+    """Owner (2026-12-31), three columns. Gloombomb (AoE): Gravebound on a player not marked for a bomb, 4.5 to
+    5.5 s after a mark on anyone, whatever their role (tanks count), and never beside the player's own Soul Sever
+    hit: Soul Sever is its own column, and stage three's Blighted Sever lands Gravebound at other times.
+    Gloombomb (death): a marked player who died from the explosion. Gravebound (deaths): died to the damage
+    Gravebound does, whichever put it on the player, any role."""
+    altar = M.BOSS_MECHANICS["The Coiled Altar"]
+    gloom = [m for m in altar if m.key.startswith("gloombomb")]
+    grave = next(m for m in altar if m.key == "gravebound-deaths")
+    sever = next(m for m in altar if m.key == "soul-sever")
+    rules = gloom + [grave, sever]
     rep, pull, who = _night(db)
     db.query(Death).delete()
     db.add_all([
@@ -302,29 +311,49 @@ def test_gloombomb_counts_the_bystanders_and_the_marked_who_died(db):
         _ev(pull, who["Alice"], "gloombomb-aoe", 1286837, 15),     # ...and Gravebound 5 s later: their own
         _ev(pull, who["Carol"], "gloombomb-aoe", 1286837, 15),
         _ev(pull, who["Dan"], "gloombomb-aoe", 1286837, 15),       # not marked: stood in the blast
-        _ev(pull, who["Bob"], "gloombomb-aoe", 1286837, 15),       # the tank's (Soul Sever)
+        _ev(pull, who["Bob"], "gloombomb-aoe", 1286837, 15),       # so did the tank: counted too (owner)
+        _ev(pull, who["Dan"], "gloombomb-aoe", 1286837, 30),       # no mark 4.5 to 5.5 s before: another frontal's
+        _ev(pull, who["Bob"], "gloombomb-aoe", 1286837, 40),       # Soul Sever's Gravebound on the tank...
+        _ev(pull, who["Bob"], "soul-sever", 1286620, 40.05),       # ...its hit lands up to 100 ms after it
+        _ev(pull, who["Dan"], "soul-sever", 1286620, 50),          # a damage dealer in the frontal...
+        _ev(pull, who["Dan"], "gloombomb-aoe", 1286837, 50),       # ...the same instant: Soul Sever's column
         Death(fight_id=pull.id, raider_id=who["Carol"].id, report_code=CODE, death_order=1, time_ms=at(17),
-              ability_id=1310883, ability_name="Gloombomb"),       # marked, then died from it (a healer)
-        Death(fight_id=pull.id, raider_id=who["Dan"].id, report_code=CODE, death_order=2, time_ms=at(40),
-              ability_id=1310883, ability_name="Gloombomb"),       # died from it unmarked: not that rule's
+              ability_id=1310883, ability_name="Gloombomb"),       # marked, then died from the explosion
+        Death(fight_id=pull.id, raider_id=who["Bob"].id, report_code=CODE, death_order=2, time_ms=at(51),
+              ability_id=1297906, ability_name="Gravebound"),      # the tank, to Gravebound after Soul Sever
+        Death(fight_id=pull.id, raider_id=who["Dan"].id, report_code=CODE, death_order=3, time_ms=at(80),
+              ability_id=1310883, ability_name="Gloombomb"),       # unmarked, after the pull was lost
     ])
     db.commit()
 
-    with patch("app.mechanics.BOSS_MECHANICS", {"Gnarlroot": gloom}):
-        counted = M.hits_in_pulls(db, [pull.id], "Gnarlroot", 2, gloom)
+    with patch("app.mechanics.BOSS_MECHANICS", {"Gnarlroot": rules}):
+        counted = M.hits_in_pulls(db, [pull.id], "Gnarlroot", 2, rules)
         answer = T.stored_pull(db, pull.id, 2)
 
-    assert counted["hits"] == {(who["Dan"].id, "gloombomb-aoe"): 1, (who["Carol"].id, "gloombomb-death"): 1}
-    seen = {(r["raider"], r["ability_id"]): r for r in answer["records"]}
-    assert (seen["Alice", 1310881]["verdict"], seen["Alice", 1310881]["reason"]) == (
+    assert counted["hits"] == {
+        (who["Dan"].id, "gloombomb-aoe"): 1, (who["Bob"].id, "gloombomb-aoe"): 1,     # the two bystanders
+        (who["Carol"].id, "gloombomb-death"): 1, (who["Bob"].id, "gravebound-deaths"): 1,
+        (who["Dan"].id, "soul-sever"): 1}                                             # the frontal is its own column
+    seen = {(r["raider"], r["ability_id"], r["time_ms"]): r for r in answer["records"]}
+    beside = "It came with the player's own hit by ability 1286620: that hit has its own column"
+    assert [(seen[name, 1286837, round(t * 1000)]["verdict"], seen[name, 1286837, round(t * 1000)]["reason"])
+            for name, t in (("Alice", 15), ("Dan", 15), ("Bob", 15), ("Dan", 30), ("Bob", 40), ("Dan", 50))] == [
+        ("left out", "Marked for the bomb themself: their own blast"), ("counted", None), ("counted", None),
+        ("left out", "Not 4.5 to 5.5 s after ability 1310881 landed on anyone"), ("left out", beside),
+        ("left out", beside)]
+    mark = seen["Alice", 1310881, round(10 * 1000)]
+    assert (mark["verdict"], mark["reason"]) == (
         "left out", "Being marked isn't a mistake: a blast hitting someone unmarked counts")
-    assert (seen["Alice", 1286837]["verdict"], seen["Alice", 1286837]["reason"]) == (
-        "left out", "Marked for the bomb themself: their own blast")
-    assert (seen["Dan", 1286837]["verdict"], seen["Dan", 1286837]["reason"]) == ("counted", None)
-    assert seen["Bob", 1286837]["note"] == "Not counted for tanks in this pull"
+    hit = seen["Bob", 1286620, 40_050]
+    assert (hit["verdict"], hit["note"]) == ("counted", "Not counted for tanks in this pull")   # Soul Sever's own column
+    assert not any(r["note"] for r in answer["records"] if r["raider"] == "Bob" and r["ability_id"] == 1286837)
     deaths = {d["raider"]: d for d in answer["deaths"]}
     assert (deaths["Carol"]["mechanic"], deaths["Carol"]["counted_as"]) == ("Gloombomb (death)", True)
+    assert (deaths["Bob"]["mechanic"], deaths["Bob"]["counted_as"]) == ("Gravebound (deaths)", True)
     assert (deaths["Dan"]["mechanic"], deaths["Dan"]["counted_as"]) == (None, False)
+    assert (T.mechanic_data(gloom[0])["wave"], T.mechanic_data(gloom[0])["not_with"]) == (
+        [1310881, 4500, 5500], [[1286620, 500, 500]])
+    assert (gloom[0].exclude_roles, gloom[0].same_as, grave.exclude_roles) == ((), (), ())
 
 
 def test_stored_report_lists_its_pulls(db):
@@ -377,6 +406,7 @@ def test_live_report_and_pull_read_what_an_import_would_take():
                     "amount": 100, "tick": False, "type": "damage"}
     assert all(e["target_id"] in (1, 2) for e in data["events"])
     assert len(wcl.reads) == 5
+    assert wcl.windows == [("damage", 1, 60_000, 150_000), ("debuffs", 1, 60_000, 150_000)]   # the pull's own times
     assert T.read_pull(wcl, CODE, 99) is None      # no such pull: Warcraft Logs is asked, and nothing is cut
 
     # What hit the players: tracked rules first, then what the boss casts alone, mixed sources, the rest.
@@ -472,17 +502,55 @@ def test_a_kept_read_is_the_read_it_kept(db):
     assert [r["wcl_fight_id"] for r in T.kept_reads(db)] == [2]
 
 
-def test_the_client_reads_a_whole_pull_per_fight():
-    from app.services.wcl import GET_ALL_DAMAGE_TAKEN_QUERY, GET_DEBUFFS_QUERY, WCLClient
+def test_the_testers_two_questions_are_bounded_by_the_pull_and_read_whole():
+    """The rule tester's reads have no ability filter (they list everything that hit the players), so each is
+    bounded by the pull's own times and goes through the whole-read."""
+    from app.services.wcl import GET_ALL_DEBUFFS_QUERY, GET_ALL_DAMAGE_TAKEN_QUERY, WCLClient
     client = WCLClient("id", "secret")
-    with patch.object(client, "_paged_events_per_fight", return_value=[]) as paged:
-        assert client.fetch_all_damage_taken(CODE, [1, 2]) == []
-        assert client.fetch_all_debuff_applications(CODE, [1]) == []
-    assert paged.call_args_list[0].args == (GET_ALL_DAMAGE_TAKEN_QUERY, {
-        1: {"code": CODE, "fightIds": [1]}, 2: {"code": CODE, "fightIds": [2]}})
-    assert paged.call_args_list[1].args == (GET_DEBUFFS_QUERY, {
-        1: {"code": CODE, "fightIds": [1], "filter": "type = 'applydebuff'"}})
-    assert "filterExpression" not in GET_ALL_DAMAGE_TAKEN_QUERY and "hostilityType" not in GET_ALL_DAMAGE_TAKEN_QUERY
+    with patch.object(client, "_whole_events", return_value=[]) as whole:
+        assert client.fetch_all_damage_taken(CODE, 7, 60_000, 150_000) == []
+        assert client.fetch_all_debuff_applications(CODE, 7, 60_000, 150_000) == []
+    assert [c.args for c in whole.call_args_list] == [
+        (GET_ALL_DAMAGE_TAKEN_QUERY, CODE, 7, 60_000, 150_000), (GET_ALL_DEBUFFS_QUERY, CODE, 7, 60_000, 150_000)]
+    damage, debuffs = GET_ALL_DAMAGE_TAKEN_QUERY, GET_ALL_DEBUFFS_QUERY
+    assert "filterExpression" not in damage and "hostilityType" not in damage
+    assert all(part in q for q in (damage, debuffs) for part in ("startTime: $startTime", "endTime: $endTime"))
+    assert "type = 'applydebuff'" in debuffs and "hostilityType: Friendlies" in debuffs
+
+
+@pytest.mark.parametrize("end_counts", [False, True])
+def test_a_pull_whose_read_fills_a_page_is_read_in_windows(end_counts):
+    """Warcraft Logs cuts an unfiltered read of a long pull after a page of 10,000: the next page comes back all
+    but empty (seen live on 2026-12-31: 10,003 events of a pull, none of the second boss's damage). A window
+    whose page came back full is read again as two halves until every part fits a page, and nothing is lost or
+    doubled at a seam, whether the end of a window counts or not."""
+    from app.services.wcl import WCLClient
+    client = WCLClient("id", "secret")
+    start, end = 1_000_000, 1_060_000
+    stamps = list(range(start, end, 10))            # 6,000 events, one every 10 ms
+    asked, cursors = [], set()
+
+    def answer(times, cursor):
+        return {"reportData": {"report": {"events": {
+            "data": [{"timestamp": t, "type": "damage"} for t in times], "nextPageTimestamp": cursor}}}}
+
+    def warcraft_logs(gql, variables):
+        a, b = variables["startTime"], variables["endTime"]
+        asked.append((a, b))
+        times = [t for t in stamps if a <= t < b or (end_counts and t == b)]
+        if a in cursors:                            # the page after a full one: all but dropped
+            return answer(times[:3], None)
+        if len(times) > client.PAGE_EVENTS:
+            times = times[:client.PAGE_EVENTS]
+            cursors.add(times[-1] + 10)
+            return answer(times, times[-1] + 10)
+        return answer(times, None)
+
+    with patch.object(WCLClient, "PAGE_EVENTS", 1_000), patch.object(client, "query", side_effect=warcraft_logs):
+        events = client.fetch_all_damage_taken(CODE, 1, start, end)
+
+    assert [e["timestamp"] for e in events] == stamps
+    assert all(b - a >= client.LEAST_WINDOW_MS for a, b in asked)
 
 
 # --- The page's answers ---

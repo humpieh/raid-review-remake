@@ -72,6 +72,10 @@ export interface TesterRule {
   unless_marked?: [number, number] | [];
   /** (debuff, ms): counts only for a player who did get that debuff in that time before. */
   after_marked?: [number, number] | [];
+  /** (debuff, earliest ms, latest ms): counts only that long after the debuff landed on anyone in the pull. */
+  wave?: [number, number, number] | null;
+  /** (ability, ms before, ms after): an event beside the player's own record of that ability doesn't count. */
+  not_with?: [number, number, number][];
 }
 
 /** A record the site holds of a pull, with the rule's verdict on it. */

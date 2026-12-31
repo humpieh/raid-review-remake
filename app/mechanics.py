@@ -62,6 +62,15 @@ class Mechanic:
     # (debuff ability id, ms): counts only if the player DID get that debuff in that time before it
     # (Gloombomb: a death from the bomb they were marked for).
     after_marked: tuple = ()
+    # (debuff ability id, earliest ms, latest ms): counts only from earliest to latest ms after that debuff landed
+    # on anyone in the pull (Gloombomb: the blast opens about 5 s after the marks, 4.9 to 5.2 s in every stored
+    # wave, while Gravebound from a frontal lands at any other time).
+    wave: tuple = ()
+    # ((stored ability id, ms before, ms after), ...): an event doesn't count when the same player has a record of
+    # that ability in the pull from that long before to that long after it, whatever their role and whether that
+    # record counts (Gloombomb: Soul Sever's hit lands Gravebound in the same instant or up to 100 ms later, and
+    # Soul Sever is its own column).
+    not_with: tuple = ()
 
 
 BOSS_MECHANICS: dict[str, list[Mechanic]] = {
@@ -70,8 +79,14 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
                  (("damage", 1285017),)),
         Mechanic("sever-p1", "Sever (P1)", "P1 — hit by the frontal Sever",
                  (("damage", 1299684),)),
-        Mechanic("gravebound-deaths", "Gravebound (deaths)", "P2 onwards — died to Gravebound (killing blow)",
-                 (("death", 1297906), ("death", 1308330))),
+        # Owner (2026-12-31): any role, and the note says what the death is: Gravebound spawns ghosts that must be
+        # walked into; left alone it kills about 11 s after it landed (1297906), or 3 to 6 s after (1308330: both
+        # are named Gravebound in the logs). Whichever put it on the player counts: a Gloombomb's mark or blast,
+        # Soul Sever, Blighted Sever.
+        Mechanic("gravebound-deaths", "Gravebound (deaths)",
+                 "P2 onwards — died to Gravebound: didn't walk into the ghosts it spawned, whichever put it on "
+                 "you (a Gloombomb's mark or blast, Soul Sever, Blighted Sever). Any role",
+                 (("death", 1297906), ("death", 1308330)), exclude_roles=()),
         Mechanic("malevolent-resonance", "Malevolent Resonance",
                  "P2 onwards — got the debuff from your ghost touching another player's ghost",
                  (("debuff", 1310744),)),
@@ -91,14 +106,20 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
                  "A pull lost to orbs blowing up: the players blamed for it (same as Wipes caused, by hand too). "
                  "A purple the Sever missed (its carrier was hit by the Sever), or walking into a purple carrying a green",
                  (("blame", 1299838),)),
-        # Owner (2026-12-31), two columns. Gloombomb 1310881 marks 3-4 players; 5 s later each marked player
-        # gets Gravebound 1286837, and so does anyone within 15 yd (1 Dec kill: five waves of 4 marks and 4
-        # Gravebound, one of 4 and 6; 19 Nov #15: 14 for 4 marks). The marks are stored under the first
-        # column so both rules can see them; a mark never counts (it is its own "marked" record).
+        # Owner (2026-12-31), two columns. Gloombomb 1310881 marks 3-4 players; 5 s later (4.9 to 5.2 s in every
+        # stored wave) each marked player gets Gravebound 1286837, and so does anyone within 15 yd (1 Dec kill:
+        # five waves of 4 marks and 4 Gravebound, one of 4 and 6; 19 Nov #15: 14 for 4 marks). The marks are
+        # stored under the first column so both rules can see them; a mark never counts (it is its own "marked"
+        # record). Gravebound also comes from the two frontals, at any other time: Soul Sever's hit 1286620 lands
+        # it in the same instant or up to 100 ms later (462 stored pairs), and stage three's Blighted Sever lands
+        # it with a debuff of its own that the site doesn't store (239 stored, 192 on tanks). So the blast column
+        # counts Gravebound only 4.5 to 5.5 s after a mark on anyone (`wave`) and never beside the player's own
+        # Soul Sever hit (`not_with`): Soul Sever is its own column (owner). Tanks count here too (owner): 20 of
+        # the blasts before the pulls were lost hit a tank.
         Mechanic("gloombomb-aoe", "Gloombomb (AoE)",
-                 "Stood in a Gloombomb's blast: got Gravebound without being marked for one",
+                 "Stood in a Gloombomb's blast: got Gravebound without being marked for one (any role)",
                  (("debuff", 1286837), ("debuff", 1310881)), unless_marked=(1310881, 8_000),
-                 same_as=("soul-sever", 1286620)),
+                 wave=(1310881, 4_500, 5_500), not_with=((1286620, 500, 500),), exclude_roles=()),
         Mechanic("gloombomb-death", "Gloombomb (death)",
                  "Marked for a Gloombomb and died from its explosion (any role)",
                  (("death", 1310883),), after_marked=(1310881, 15_000), exclude_roles=()),
@@ -321,8 +342,8 @@ def pull_rules(db, fight_ids, counts):
     n players per pull hit by that ability count (anyone's events before the 2nd death, soaks
     left out, decide who was first), each for their first hit alone.
     `counts` is mechanic_cutoff's (fight_id, raider_id, time_ms) -> bool.
-    Also answers why(same arguments) -> None | "soak" | "first": which of the two left an event out (the rule
-    tester says it, app/services/rule_tester.py)."""
+    Also answers why(same arguments) -> None | "soak" | "first" | "marked" | "unmarked" | "beside" | "nowave"
+    (the most telling reason first: the rule tester says it, app/services/rule_tester.py)."""
     import json
     from app.models import Fight, MechanicEvent
     soak_ids = {(m.key, aid) for ms in BOSS_MECHANICS.values() for m in ms if m.soak for aid in m.soak[1]}
@@ -362,24 +383,42 @@ def pull_rules(db, fight_ids, counts):
             for raider_id, t in list(by_raider.items())[:limits[(key, aid)]]:
                 allowed[(fight_id, key, aid, raider_id)] = t + SAME_INSTANT_MS
 
-    marked_rules = {m.key: m for ms in BOSS_MECHANICS.values() for m in ms if m.unless_marked or m.after_marked}
-    marks: dict[tuple, list[int]] = {}   # (fight, raider, mark ability) -> when the player got it
+    # The rules that look at the pull's other records: marks on the player (`unless_marked`, `after_marked`), a
+    # debuff on anyone (`wave`) and the player's own hits (`not_with`).
+    marked_rules = {m.key: m for ms in BOSS_MECHANICS.values() for m in ms
+                    if m.unless_marked or m.after_marked or m.wave or m.not_with}
+    marks: dict[tuple, list[int]] = {}   # (fight, raider, ability) -> when the player got or was hit by it
+    anyones: dict[int, list[int]] = {}   # fight -> when anyone got a `wave` debuff
     if marked_rules and fight_ids:
-        mark_ids = {mk[0] for m in marked_rules.values() for mk in (m.unless_marked, m.after_marked) if mk}
+        wave_ids = {m.wave[0] for m in marked_rules.values() if m.wave}
+        look_ids = {mk[0] for m in marked_rules.values() for mk in (m.unless_marked, m.after_marked) if mk} | wave_ids
+        look_ids |= {hit[0] for m in marked_rules.values() for hit in m.not_with}
         for fight_id, raider_id, aid, t in (
                 db.query(MechanicEvent.fight_id, MechanicEvent.raider_id, MechanicEvent.ability_id, MechanicEvent.time_ms)
-                .filter(MechanicEvent.fight_id.in_(fight_ids), MechanicEvent.ability_id.in_(mark_ids))):
+                .filter(MechanicEvent.fight_id.in_(fight_ids), MechanicEvent.ability_id.in_(look_ids))):
             marks.setdefault((fight_id, raider_id, aid), []).append(t)
+            if aid in wave_ids:
+                anyones.setdefault(fight_id, []).append(t)
 
     def was_marked(fight_id, raider_id, t, mark) -> bool:
         return any(t - mark[1] <= at <= t for at in marks.get((fight_id, raider_id, mark[0]), ()))
+
+    def in_wave(fight_id, t, wave) -> bool:
+        """One of that debuff landed on anyone in the pull from that long to that long before (`wave`)."""
+        return any(wave[1] <= t - at <= wave[2] for at in anyones.get(fight_id, ()))
+
+    def came_with(fight_id, raider_id, t, hit) -> bool:
+        """The player has a record of that ability from that long before to that long after (`not_with`)."""
+        return any(t - hit[1] <= at <= t + hit[2] for at in marks.get((fight_id, raider_id, hit[0]), ()))
 
     def keep(fight_id, key, aid, raider_id, t) -> bool:
         if in_soak(fight_id, key, aid, t, raider_id):
             return False
         m = marked_rules.get(key)
         if m and ((m.unless_marked and was_marked(fight_id, raider_id, t, m.unless_marked))
-                  or (m.after_marked and not was_marked(fight_id, raider_id, t, m.after_marked))):
+                  or (m.after_marked and not was_marked(fight_id, raider_id, t, m.after_marked))
+                  or (m.wave and not in_wave(fight_id, t, m.wave))
+                  or any(came_with(fight_id, raider_id, t, hit) for hit in m.not_with)):
             return False
         if (key, aid) not in limits:
             return True
@@ -394,6 +433,10 @@ def pull_rules(db, fight_ids, counts):
             return "marked"
         if m and m.after_marked and not was_marked(fight_id, raider_id, t, m.after_marked):
             return "unmarked"
+        if m and any(came_with(fight_id, raider_id, t, hit) for hit in m.not_with):
+            return "beside"
+        if m and m.wave and not in_wave(fight_id, t, m.wave):
+            return "nowave"
         if (key, aid) in limits and not keep(fight_id, key, aid, raider_id, t):
             return "first"
         return None

@@ -47,6 +47,8 @@ const SLAM = {
   same_as: [],
   difficulties: [],
   after_marked: [222, 15_000],
+  wave: null,
+  not_with: [],
 };
 const FIRST = {
   ...SLAM,
@@ -58,6 +60,8 @@ const FIRST = {
   difficulties: ['Mythic'],
   unless_marked: [222, 8_000],
   after_marked: [],
+  wave: [222, 4_500, 5_500],
+  not_with: [[333, 500, 500]],
 };
 
 const RECORD = {
@@ -331,7 +335,8 @@ describe('RuleTesterPage', () => {
       {
         rule: 'First Hit first-hit',
         counts: 'damage 555',
-        notes: ['not counted for tank', 'the first 1 player hit by 555, their first hit alone', 'Mythic only', 'only for a player not marked by 222 in the 8 s before'],
+        notes: ['not counted for tank', 'the first 1 player hit by 555, their first hit alone', 'Mythic only', 'only for a player not marked by 222 in the 8 s before',
+          'only 4.5 to 5.5 s after 222 landed on anyone', "not beside the player's own hit by 333 (0.5 s before to 0.5 s after)"],
         where: '—',
       },
     ]);

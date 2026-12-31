@@ -377,6 +377,13 @@ export class RuleTesterPage implements OnInit {
     if (after && after.length === 2) {
       notes.push(`only for a player marked by ${after[0]} in the ${after[1] / 1000} s before`);
     }
+    const wave = rule.wave;
+    if (wave) {
+      notes.push(`only ${wave[1] / 1000} to ${wave[2] / 1000} s after ${wave[0]} landed on anyone`);
+    }
+    for (const [abilityId, before, after] of rule.not_with ?? []) {
+      notes.push(`not beside the player's own hit by ${abilityId} (${before / 1000} s before to ${after / 1000} s after)`);
+    }
     return notes;
   }
 

@@ -65,7 +65,9 @@ def mechanic_data(m) -> dict:
             "first_players": [[aid, n] for aid, n in m.first_players],
             "soak": [m.soak[0], list(m.soak[1])] if m.soak else None,
             "same_as": list(m.same_as), "difficulties": [difficulty_name(d) for d in m.difficulties],
-            "unless_marked": list(m.unless_marked), "after_marked": list(m.after_marked)}
+            "unless_marked": list(m.unless_marked), "after_marked": list(m.after_marked),
+            "wave": list(m.wave) if m.wave else None,
+            "not_with": [[aid, before, after] for aid, before, after in m.not_with]}
 
 
 def _iso_ms(ms: Optional[int]) -> Optional[str]:
@@ -254,6 +256,13 @@ def _records(db, fight: Fight, players: dict, lost: Optional[dict], limit: int) 
                 if m and m.unless_marked and r.ability_id == m.unless_marked[0]:
                     return "Being marked isn't a mistake: a blast hitting someone unmarked counts"
                 return "Marked for the bomb themself: their own blast"
+            if w == "nowave":
+                return f"Not {m.wave[1] / 1000:g} to {m.wave[2] / 1000:g} s after ability {m.wave[0]} landed on anyone"
+            if w == "beside":
+                aid = next(a for a, before, after in m.not_with if any(
+                    o.raider_id == r.raider_id and o.ability_id == a and t - before <= o.time_ms <= t + after
+                    for o in rows))
+                return f"It came with the player's own hit by ability {aid}: that hit has its own column"
             if w == "first":
                 n = next((n for aid, n in m.first_players if aid == r.ability_id), 0) if m else 0
                 firsts: dict[int, int] = {}   # player -> their first hit that could count, as pull_rules sees them
@@ -375,7 +384,8 @@ def live_report(client, code: str) -> Optional[dict]:
 def read_pull(client, code: str, fight_id: int) -> Optional[dict]:
     """A pull's events straight from Warcraft Logs: the damage the players took, the debuffs that landed on
     them and their deaths, with the report's actors and abilities. The abilities and one ability's records are
-    cut from this. None: no such pull."""
+    cut from this. The two big reads are bounded by the pull's own times and read whole (WCLClient._whole_events).
+    None: no such pull."""
     report = client.fetch_report(code)["reportData"]["report"] or {}
     fight = next((f for f in report.get("fights") or [] if f["id"] == fight_id), None)
     if fight is None:
@@ -397,8 +407,9 @@ def read_pull(client, code: str, fight_id: int) -> Optional[dict]:
 
     summary = _live_pull_summary(fight)
     summary.update(code=code, title=report.get("title"), when=_iso_ms(report.get("startTime")))
-    events = (on_players(client.fetch_all_damage_taken(code, [fight_id]), "damage")
-              + on_players(client.fetch_all_debuff_applications(code, [fight_id]), "debuff"))
+    end = fight.get("endTime") or start
+    events = (on_players(client.fetch_all_damage_taken(code, fight_id, start, end), "damage")
+              + on_players(client.fetch_all_debuff_applications(code, fight_id, start, end), "debuff"))
     events.sort(key=lambda e: (e["t"], e["kind"]))
     data = {"pull": summary, "actors": actors, "abilities": abilities, "events": events,
             "deaths": sorted(on_players(client.fetch_all_deaths(code, [fight_id]), "death"), key=lambda e: e["t"])}
@@ -573,7 +584,9 @@ def live_records(data: dict, kind: str, ability_id: int, limit: int = DEFAULT_DE
             hits[rec["player_id"]] = hits.get(rec["player_id"], 0) + 1
     per_player = sorted(({"player_id": pid, "player": actors[pid].get("name"), "hits": n} for pid, n in hits.items()),
                         key=lambda row: (-row["hits"], row["player"]))
-    not_judged = ["the roles played", "the wipe triggers"] + (["soaks"] if soaks else [])
+    own = bool(m and (m.unless_marked or m.after_marked or m.wave or m.not_with))
+    not_judged = (["the roles played", "the wipe triggers"] + (["soaks"] if soaks else [])
+                  + (["the rule's own conditions (marks, the wave, hits beside it)"] if own else []))
     return {"ability": {"kind": kind, "ability_id": ability_id, "name": _ability_name(data, kind, ability_id)},
             "tracked": mechanic_data(m) if m else None,
             "lost": {"time_ms": lost, "text": f"its {ordinal(limit)} death"} if lost is not None else None,

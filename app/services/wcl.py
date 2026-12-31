@@ -339,7 +339,7 @@ query GetDamageTaken($code: String!, $fightIds: [Int]!, $filter: String!, $start
 """
 
 GET_ALL_DAMAGE_TAKEN_QUERY = """
-query GetAllDamageTaken($code: String!, $fightIds: [Int]!, $startTime: Float) {
+query GetAllDamageTaken($code: String!, $fightIds: [Int]!, $startTime: Float, $endTime: Float) {
   reportData {
     report(code: $code) {
       events(
@@ -347,6 +347,30 @@ query GetAllDamageTaken($code: String!, $fightIds: [Int]!, $startTime: Float) {
         dataType: DamageTaken
         limit: 10000
         startTime: $startTime
+        endTime: $endTime
+      ) {
+        data
+        nextPageTimestamp
+      }
+    }
+  }
+}
+"""
+
+# The rule tester's two reads of one pull (app/services/rule_tester.py). Neither has an ability filter, so each
+# is bounded in time as well and read whole by WCLClient._whole_events.
+GET_ALL_DEBUFFS_QUERY = """
+query GetAllDebuffs($code: String!, $fightIds: [Int]!, $startTime: Float, $endTime: Float) {
+  reportData {
+    report(code: $code) {
+      events(
+        fightIDs: $fightIds
+        dataType: Debuffs
+        hostilityType: Friendlies
+        filterExpression: "type = 'applydebuff'"
+        limit: 10000
+        startTime: $startTime
+        endTime: $endTime
       ) {
         data
         nextPageTimestamp
@@ -715,6 +739,35 @@ class WCLClient:
                     next_page[i] = page["nextPageTimestamp"]
         return [ev for fight_events in events for ev in fight_events]
 
+    PAGE_EVENTS = 10_000       # the `limit` of every events question here: a page that comes back this full may be cut
+    LEAST_WINDOW_MS = 2_000    # a fight is read in windows of time no finer than this
+
+    def _whole_events(self, gql: str, code: str, fight_id: int, start: int, end: int) -> List[dict]:
+        """Every event of one fight for one events question without an ability filter (the rule tester's read of a
+        pull). Warcraft Logs hands out one full page of such a read and an almost empty next page, long before the
+        fight ends (see fetch_damage_taken_for_fights), so the fight is read as one window of time, and a window
+        whose page came back full is read again as its two halves, until no page is full. A full page isn't
+        trusted even when a next page answered: that is what a cut read looks like."""
+        def key(event):
+            return tuple(sorted((k, str(v)) for k, v in event.items()))
+
+        events, full = [], False
+        variables = {"code": code, "fightIds": [fight_id], "startTime": start, "endTime": end}
+        while True:
+            page = self.query(gql, variables)["reportData"]["report"]["events"]
+            events.extend(page["data"])
+            full = full or len(page["data"]) >= self.PAGE_EVENTS
+            if not page.get("nextPageTimestamp"):
+                break
+            variables = {**variables, "startTime": page["nextPageTimestamp"]}
+        if not full or end - start <= self.LEAST_WINDOW_MS:
+            return events
+        middle = (start + end) // 2
+        first = self._whole_events(gql, code, fight_id, start, middle)
+        second = self._whole_events(gql, code, fight_id, middle, end)
+        at_middle = {key(e) for e in first if e.get("timestamp") == middle}   # a bound may count on both sides
+        return first + [e for e in second if e.get("timestamp") != middle or key(e) not in at_middle]
+
     def fetch_report(self, code: str) -> dict:
         # Never cached: it's how we notice a report changed (see WCLCache.sync_report).
         return self.query(GET_REPORT_QUERY, {"code": code})
@@ -931,18 +984,14 @@ class WCLClient:
             fid: {"code": code, "fightIds": [fid], "filter": filter_expr} for fid in fight_ids
         })
 
-    def fetch_all_damage_taken(self, code: str, fight_ids: List[int]) -> List[dict]:
-        """Every DamageTaken event of the given fights, whichever the ability (the rule tester lists what
-        hit the players: app/services/rule_tester.py), one query per fight in parallel."""
-        return self._paged_events_per_fight(GET_ALL_DAMAGE_TAKEN_QUERY, {
-            fid: {"code": code, "fightIds": [fid]} for fid in fight_ids
-        })
+    def fetch_all_damage_taken(self, code: str, fight_id: int, start: int, end: int) -> List[dict]:
+        """Every DamageTaken event of one fight, whichever the ability and with no filter (the rule tester lists
+        what hit the players: app/services/rule_tester.py), read whole (`_whole_events`)."""
+        return self._whole_events(GET_ALL_DAMAGE_TAKEN_QUERY, code, fight_id, start, end)
 
-    def fetch_all_debuff_applications(self, code: str, fight_ids: List[int]) -> List[dict]:
-        """Every applydebuff event on players in the given fights, whichever the ability (the rule tester)."""
-        return self._paged_events_per_fight(GET_DEBUFFS_QUERY, {
-            fid: {"code": code, "fightIds": [fid], "filter": "type = 'applydebuff'"} for fid in fight_ids
-        })
+    def fetch_all_debuff_applications(self, code: str, fight_id: int, start: int, end: int) -> List[dict]:
+        """Every applydebuff event on players in one fight, whichever the ability (the rule tester), read whole."""
+        return self._whole_events(GET_ALL_DEBUFFS_QUERY, code, fight_id, start, end)
 
     def fetch_all_heals(self, code: str, fight_ids: List[int], ability_ids: List[int]) -> List[dict]:
         """Healing events for the given ability IDs (HP pots / healthstones and self-healing
