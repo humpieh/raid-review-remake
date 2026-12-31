@@ -145,7 +145,7 @@ boss (best one), own buffs only; DoT drops = down ≥ 3 s on a boss unit DoTed i
 WCL points are the owner's budget (1,000 an hour by Warcraft Logs' own counter, `rateLimitData`, read on 2026-12-24; it had been noted as 3,600): player ids from the log's player list (not playerDetails per pull), whole-raid
 tables (shared via the cache), latest 30 pulls only. Measure a new fetch's cost (rateLimitData before/after) before shipping it.
 
-**Boss order** — every page lists bosses in raid order: `BOSS_ORDER` / `boss_order_key` in `app/mechanics.py`
-(owner, 2026-10-23); bosses not in it go last. Use `boss_order_key` for any new boss list.
+**Boss order** — every page lists bosses in raid order: `RAID_ORDER` (one line per raid, in the game's own names of its encounters) with the `BOSS_ORDER` / `boss_order_key` built from it, in `app/mechanics.py`
+(owner, 2026-10-23; The Worldcore added 2026-12-31, `docs/the-worldcore.md`); bosses not in it go last. Use `boss_order_key` for any new boss list.
 **Ignored bosses** — `IGNORED_BOSSES` (Nymrissa, Kith'ix: not prog bosses) are **not imported at all**
 (skipped in `ingest_report`), so they're in no page or total. Existing pulls were deleted 2026-10-23.

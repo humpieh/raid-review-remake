@@ -7,6 +7,10 @@ players with its id, what cast it and the rule that tracks it; pick an ability f
 with what the counting does with each. An imported pull shows every record the site holds of it with the
 rule's verdict and why, so a rule can be checked against what it counts. The scripts below still work.
 
+Before any log of a raid exists, `docs/the-worldcore.md` holds what the game's Dungeon Journal says of the next
+raid's every ability, with its id and the owner's first look per boss; `scripts/dev/journal_abilities.py` writes
+that list from the game's tables.
+
 1. `boss_abilities.py "<boss>"` → candidate IDs (damage and debuff lists).
 2. Check guides (Wowhead / Warcraft Wiki / Method / Icy Veins) for what the mechanic does.
 3. `ability_patterns.py` to confirm behaviour: players per instant (2 at once = collision),

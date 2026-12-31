@@ -226,10 +226,16 @@ BOSS_MECHANICS: dict[str, list[Mechanic]] = {
 }
 
 
-# Raid order of the current tier (owner, 2026-10-23): every page lists bosses in this order.
-# Bosses not listed go last, by name.
-BOSS_ORDER = ("Nek'zali the Soulcoiler", "Entombed Sentinels", "The Lost Explorers", "Vashnik the Malignant",
-              "Sszorak", "The Twin Fangs", "The Coiled Altar", "Ula'tek")
+# Raid order of each raid, the newest first (owner, 2026-10-23 for The Venomous Abyss; 2026-12-31 for The
+# Worldcore): every page lists a raid's bosses in this order. The names are the game's own names of the encounters,
+# as Warcraft Logs writes them (docs/the-worldcore.md for the next raid). Bosses not listed go last, by name.
+RAID_ORDER = {
+    "The Worldcore": ("Azhemoth", "Keth'rezar, Oblivion's Grasp", "Forgewatcher Eccutus", "Vixilath",
+                      "Gemellus Prime", "The Oracle", "Echo of Archaedas", "Xal'atath"),
+    "The Venomous Abyss": ("Nek'zali the Soulcoiler", "Entombed Sentinels", "The Lost Explorers",
+                           "Vashnik the Malignant", "Sszorak", "The Twin Fangs", "The Coiled Altar", "Ula'tek"),
+}
+BOSS_ORDER = tuple(boss for raid in RAID_ORDER.values() for boss in raid)
 
 
 # Not imported at all (owner, 2026-10-23: not proper prog bosses) — no pulls, deaths or parses stored.
