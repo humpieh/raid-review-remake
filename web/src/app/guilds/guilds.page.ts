@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { ApiError, ApiService, toApiError } from '../core/api';
+import { ApiService, toApiError } from '../core/api';
 import { ContextService } from '../core/context.service';
 import type { GuildOption } from '../core/context';
 

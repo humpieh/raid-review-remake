@@ -62,6 +62,7 @@
               <td>
                 @if (guild.live) { <span class="rr-badge rr-badge--danger">LIVE</span> }
                 @if (guild.auto) { <span class="rr-badge rr-badge--muted">Auto</span> }
+                @if (!guild.live && !guild.auto) { <span class="rr-muted" title="Neither live mode nor auto-import is on">—</span> }
               </td>
               <td class="text-right">
                 <div class="rr-actions">
