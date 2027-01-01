@@ -149,6 +149,14 @@ describe('ImproveTabComponent', () => {
     expect(scope).not.toContain('new pull');
   });
 
+  it('rounds a tie as the Parses tab\'s Median does: away from zero, the old template\'s way', () => {
+    // Two kills of parses 2 and 3: their median is 2.5. The Parses tab writes it 3 (formatParse), and the
+    // server template's round filter did too. Python's own round, which the analysis's numbers follow, says 2.
+    build(RESULT, [3, 2]);
+    const scope = text(root.querySelector('[data-ui="improve-scope"]'));
+    expect(scope).toContain('Their parse here: 3 (median of 2 kills).');
+  });
+
   it('shows nothing of a parse when they have no kill on the boss', () => {
     build(RESULT, []);
     expect(text(root.querySelector('[data-ui="improve-scope"]'))).not.toContain('Their parse here');

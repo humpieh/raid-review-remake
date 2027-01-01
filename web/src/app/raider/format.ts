@@ -56,6 +56,15 @@ export function median(values: number[]): number | null {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+/**
+ * A parse as a whole number, the way the Parses tab's Best and Median write it and the Improve tab's "Their
+ * parse here" with them: a tie goes away from zero (2.5 is 3), as the server-rendered pages' round filter did.
+ * Not Python's round, which the analysis's own numbers follow (pythonRound): it would say 2.
+ */
+export function wholeParse(value: number): number {
+  return Number(value.toFixed(0));
+}
+
 /** Python's round(): a tie goes to the even neighbour (round(96.5) is 96, round(97.5) is 98). */
 export function pythonRound(value: number): number {
   const floor = Math.floor(value);

@@ -5,7 +5,7 @@ import { combineLatest } from 'rxjs';
 import { ApiError, ApiService, toApiError } from '../core/api';
 import { FilterBarComponent } from '../shared/filter-bar.component';
 import { RoleIconComponent } from '../shared/role-icon.component';
-import { median as medianOf, parseClass as parseBand, shortNum as short } from './format';
+import { median as medianOf, parseClass as parseBand, shortNum as short, wholeParse } from './format';
 import { ImproveTabComponent } from './improve/improve-tab.component';
 import type { ImproveResultState } from './improve/improve.model';
 import type {
@@ -520,7 +520,7 @@ export class RaiderPage implements OnInit {
   }
 
   protected formatParse(value: number | null): string {
-    return value == null ? '—' : value.toFixed(0);
+    return value == null ? '—' : String(wholeParse(value));
   }
 
   protected groupKey(boss: string, key: string): string {

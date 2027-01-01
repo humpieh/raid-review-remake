@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { fixed, median, parseClass, pythonRound, shortNum } from '../format';
+import { fixed, median, parseClass, shortNum, wholeParse } from '../format';
 import { ImproveReference, ImproveResult, ImproveResultState, ImproveRow, ImproveWindows } from './improve.model';
 import { isImproveResult } from './improve.model';
 import { ImproveMetricTableComponent } from './improve-metric-table.component';
@@ -49,10 +49,10 @@ export class ImproveTabComponent {
   /** The server has a result, in the shape of an older version of the analysis. */
   protected readonly olderFormat = computed(() => this.state()?.status === 'done' && !!this.state()?.result && !this.result());
 
-  /** Their median parse on this boss's kills; null without a kill. */
+  /** Their median parse on this boss's kills, rounded as the Parses tab's Median rounds it; null without a kill. */
   protected readonly killParse = computed(() => {
     const value = median(this.kills());
-    return value == null ? null : { value: pythonRound(value), kills: this.kills().length };
+    return value == null ? null : { value: wholeParse(value), kills: this.kills().length };
   });
 
   /** When the analysis ran, as the result route's time says (stored UTC, with its zone). */
