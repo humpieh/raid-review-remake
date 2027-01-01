@@ -218,7 +218,7 @@ uv run pytest -v
 cd web; ng test --watch=false        # the Angular app's own
 ```
 
-Uses in-memory SQLite and mocks the WCL API — no credentials needed. On 31 December 2026 the Python suite stood at 318 passed and 12 skipped, the Angular one at 147 passed; the tests that read a removed server-rendered page were moved to the app's JSON endpoints with the same values, or deleted with the test that covers them named (see **The server-rendered pages are gone** above).
+Uses in-memory SQLite and mocks the WCL API — no credentials needed. On 31 December 2026 the Python suite stood at 318 passed and 12 skipped, the Angular one at 147 passed; on 1 January 2027, 319 passed and 12 skipped, and 150 passed; the tests that read a removed server-rendered page were moved to the app's JSON endpoints with the same values, or deleted with the test that covers them named (see **The server-rendered pages are gone** above).
 
 ---
 
@@ -247,7 +247,7 @@ The pages are the Angular app at `/live/` (hash routes: `#/dashboard`, `#/ingest
 ### Raider page
 - **Header card:** role badge, class/spec, stat tiles (pulls, deaths per wipe pull vs the raid, mechanic hits per pull, defensive CDs per pull).
 - **Overview:** per boss: pulls they were in, deaths, deaths per wipe pull vs the raid average (boss names link to the Bosses page); per-raid-night trend table below.
-- **Parses:** their Warcraft Logs parse % on every kill of a tracked difficulty (report rankings: DPS, healers on HPS, tanks not
+- **Parses:** their Warcraft Logs parse % on every kill of a tracked difficulty (report rankings: DPS, healers on HPS, tanks not The Parses tab's Best and Median and the Improve tab's *Their parse here* (the median of the raider's kills on the boss, `web/src/app/raider/improve/`) share one rounding (`wholeParse`, `web/src/app/raider/format.ts`): a tie goes away from zero, 2.5 is 3, as the server template's round filter did. From 31 December 2026 to 1 January 2027 the Improve tab rounded a tie to the even neighbour, and the two tabs disagreed.
   ranked), per boss: best, median, kills and every kill oldest first (coloured boxes, hover for DPS/HPS, spec and
   item-level parse; click opens the kill). Average row = mean of the bosses' best / median. Follows the night/boss
   filters. Stored in `kill_parses` at import, **Historical** (the percentile at the time of the kill, fixed — what
@@ -268,7 +268,7 @@ The pages are the Angular app at `/live/` (hash routes: `#/dashboard`, `#/ingest
   picked the other way shares one row. Their build = their latest pull on that boss. The talent table puts, per tree, the common picks
   they skip (≥ 60% of the top players) next to what they take instead (≤ 40%); the two sides of one choice node share a row.
   - *Runs only on request:* picking a boss with no saved analysis, or Update. Never on a timer or from imports. One at a time
-    (`ImproveQueue`), ≤ 4 WCL requests in flight, waits while an import runs. The tab polls every 5 s only while one is running.
+    (`ImproveQueue`), ≤ 4 WCL requests in flight, waits while an import runs. The tab polls every 5 s only while one is running. A change of raider starts the tab over (boss, state, result, message), and an answer counts only while its raider and boss are the ones shown (2027-01-01; until then the previous raider's tab stayed under the next raider's name when the address moved from one to the other).
   - *Cost:* a new reference group ~225 WCL points (rankings pages, each candidate's details and clean-play check), reused for
     7 days by every raider of that spec; a run on an existing group is ~2 points. Stored: one row per reference group (~40 KB) and one per
     raider + boss (`improve_references`, `improve_analyses`) — summaries only, no raw events.
