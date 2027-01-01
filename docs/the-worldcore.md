@@ -30,10 +30,10 @@ was not on the public test realm, so her entry may change in the release.
 
 ## What the app does for a new raid, and what waits for logs
 
-- **One step on day one: show the new tier.** The tier is created from the log's zone at the first import
-  (`app/services/ingestion.py`), but it does not become the one the pages show while another tier does: pick The
-  Worldcore on the Tiers page (`POST /tiers/{id}/set-current`) once its first log is imported. Heroic and Mythic
-  pulls are taken alike.
+- **Nothing to set up.** The tier is created from the log's zone at the first import and, that log being newer
+  than every other the guild holds, it becomes the one the pages show at once (`ingest_report` in
+  `app/services/ingestion.py`; owner, 2027-01-01). The Venomous Abyss stays on the Tiers page, one click away,
+  and importing its older logs again never moves the pages. Heroic and Mythic pulls are taken alike.
 - **The order.** `RAID_ORDER` in `app/mechanics.py` holds the raid's line, so every page lists its bosses in order
   from the first log. If the game's names differ from those written there (a rename, a comma), the fix is that line.
 - **Rules wait for logs.** The Mechanics page counts a boss only once a rule exists, and a rule counts from the day

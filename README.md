@@ -52,7 +52,7 @@ What that means day to day:
 | **Raider** | One player: overview per boss, parses, death timeline, mechanic hits, defensives, and an *Improve* tab that compares their play with top logs |
 | **Ingest** | The guild's Warcraft Logs logs, what each holds and which are imported; the import queue; live mode and auto-import |
 | **Guilds** | The tracked guilds: add, rename, delete |
-| **Tiers** | The raid tiers, one per Warcraft Logs zone, and which one the pages show |
+| **Tiers** | The raid tiers, one per Warcraft Logs zone, and which one the pages show: the raid of the newest imported log. A new raid's first log switches the pages to it by itself; this page switches back to a raid before |
 | **Rule tester** *(admins)* | A pull read from Warcraft Logs: every ability with its id, and what the rules say of each record |
 | **Officers** *(admins)* | The accounts |
 | **Watcher** *(admins)* | Live mode's combat-log watcher: it runs on an officer's computer and tells the site when a pull ends there |

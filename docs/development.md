@@ -218,7 +218,7 @@ uv run pytest -v
 cd web; ng test --watch=false        # the Angular app's own
 ```
 
-Uses in-memory SQLite and mocks the WCL API — no credentials needed. On 31 December 2026 the Python suite stood at 318 passed and 12 skipped, the Angular one at 114 passed; the tests that read a removed server-rendered page were moved to the app's JSON endpoints with the same values, or deleted with the test that covers them named (see **The server-rendered pages are gone** above).
+Uses in-memory SQLite and mocks the WCL API — no credentials needed. On 31 December 2026 the Python suite stood at 318 passed and 12 skipped, the Angular one at 147 passed; the tests that read a removed server-rendered page were moved to the app's JSON endpoints with the same values, or deleted with the test that covers them named (see **The server-rendered pages are gone** above).
 
 ---
 
@@ -425,7 +425,7 @@ These are non-obvious and will burn you if ignored.
   - *Effect:* nothing after `fights.lost_at_ms` counts: defensives/pots are cut at import (`cutoff_per_fight`), mechanics at query time (`mechanic_cutoff`: the blamed players' own hit, logged 1–98 ms after their egg's end, still counts up to 0.5 s after; owner 2026-10-25), and later deaths are flagged `is_wipe_wipe` (out of every death count, the Bosses page's first deaths included). Shown as *Wipes caused* on the dashboard and raider overview, and per pull on the Bosses page.
 
 **Tiers**
-- Auto-created from WCL zone ID/name on first ingest. A tier an ingest adds becomes current only while no tier is; otherwise the current tier is set by hand (`POST /tiers/{id}/set-current`, the Tiers page), so a new season needs that one step.
+- Auto-created from WCL zone ID/name on first ingest. **The pages follow the newest log** (owner, 2027-01-01): importing a log newer than every other the guild holds makes its raid the one the pages show (`ingest_report`), so a new season's first log switches by itself, and so does the night's log when the pages were left on a raid before. A re-import, an older log, or a raid of the past imported for its history never moves the pages; the raids before stay on the Tiers page, to be picked there by hand (`POST /tiers/{id}/set-current`).
 
 **Role/spec detection**
 - A raider's *main* role/spec comes from the WCL actor `icon` field (e.g. `"Warrior-Protection"` → tank), editable on the raider page.
@@ -536,7 +536,7 @@ Existing ingested reports only pick up new abilities on re-ingest.
 
 | Table               | Purpose |
 | ------------------- | ------- |
-| `tiers`             | One per WCL zone. `is_current` drives default dashboard queries; set with `POST /tiers/{id}/set-current` (a tier an import adds becomes current only while none is). |
+| `tiers`             | One per WCL zone. `is_current` drives default dashboard queries; set by an import of a log newer than every other (`ingest_report`) and with `POST /tiers/{id}/set-current`. |
 | `raiders`           | One per player. Class/spec/role auto-set from WCL. `is_active=False` hides from dashboard without deleting data. |
 | `reports`           | One per WCL report code. Re-ingest by ticking an *Imported* log on the Ingest page. |
 | `fights`            | One per Heroic or Mythic boss attempt; `difficulty` tells them apart (`app/difficulty.py`, `TRACKED`). |

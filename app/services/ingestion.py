@@ -965,10 +965,17 @@ def run_ingestion(report_url: str, db: Session, force: bool = False, update: boo
 
 
 def ingest_report(report_url: str, db: Session, force: bool = False, update: bool = False) -> Report:
-    """Ingest a report (or, with update, only its new pulls) and make its tier the current one."""
+    """Ingest a report (or, with update, only its new pulls), and let the pages follow the newest log: a log
+    newer than every other the guild holds makes its raid the one the pages show (owner, 2027-01-01). So a new
+    season's first log switches the pages by itself, and so does the night's log when the pages were left on a
+    raid before; the raids before stay on the Tiers page, to be picked there. A re-import, an older log, or a
+    raid of the past imported for its history never moves the pages."""
     report = run_ingestion(report_url, db, force=force, update=update)
     sync_manual_blames(db, report.wcl_code)   # blames added by hand survive a re-import
-    db.query(Tier).update({"is_current": False})
-    db.query(Tier).filter(Tier.id == report.tier_id).update({"is_current": True})
+    newest_other = (db.query(Report.report_date).filter(Report.id != report.id, Report.report_date.isnot(None))
+                    .order_by(Report.report_date.desc()).first())
+    if report.report_date is not None and (newest_other is None or report.report_date >= newest_other[0]):
+        db.query(Tier).update({"is_current": False})
+        db.query(Tier).filter(Tier.id == report.tier_id).update({"is_current": True})
     db.commit()
     return report

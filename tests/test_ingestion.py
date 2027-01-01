@@ -1,6 +1,7 @@
 import copy
 """Ingestion logic, death capping, and cast event filtering."""
 import json
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -10,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.models import Base, CastEvent, Death, Fight, KillParse, Raider, Report, Tier, TrackedAbility
-from app.services.ingestion import run_ingestion
+from app.services.ingestion import ingest_report, run_ingestion
 
 FIXTURES = json.loads((Path(__file__).parent / "fixtures" / "sample_report.json").read_text())
 
@@ -164,6 +165,52 @@ def test_tier_auto_detected_from_zone(MockWCL, db):
     assert tier.wcl_zone_id == 39
     assert tier.name == "Amirdrassil, the Dream's Hope"
     assert tier.is_current is True
+
+
+def test_the_pages_follow_the_newest_log(db):
+    """A log newer than every other the guild holds makes its raid the one the pages show (owner, 2027-01-01): a
+    new season's first log switches by itself, and so does the night's log when the pages were left on a raid
+    before. A re-import, an older log, or a raid of the past imported for its history never moves the pages."""
+    abyss = Tier(name="The Venomous Abyss", wcl_zone_id=53, is_current=True)
+    db.add(abyss)
+    db.flush()
+    db.add(Report(wcl_code="A" * 16, tier_id=abyss.id, report_date=datetime(2026, 12, 20), ingested_at=datetime.utcnow()))
+
+    def imported(code: str, tier: Tier, date: datetime, force: bool = False) -> Report:
+        """ingest_report with the reading of Warcraft Logs left out: the log's row, as the import leaves it."""
+        report = Report(wcl_code=code, tier_id=tier.id, report_date=date, ingested_at=datetime.utcnow())
+        db.add(report)
+        db.flush()
+        with patch("app.services.ingestion.run_ingestion", return_value=report):
+            ingest_report(f"https://www.warcraftlogs.com/reports/{code}", db, force=force)
+        return report
+
+    def shown():
+        return [t.name for t in db.query(Tier).filter(Tier.is_current == True)]   # noqa: E712
+
+    # The new raid's first log: newer than every other, so the tier the import just made is the one shown.
+    core = Tier(name="The Worldcore", wcl_zone_id=54, is_current=False)
+    db.add(core)
+    db.flush()
+    imported("B" * 16, core, datetime(2027, 2, 24))
+    assert shown() == ["The Worldcore"]
+
+    # An admin goes back to the raid before to check facts: a re-import of one of its older logs leaves them there.
+    abyss.is_current, core.is_current = True, False
+    db.commit()
+    imported("C" * 16, abyss, datetime(2026, 10, 14), force=True)
+    assert shown() == ["The Venomous Abyss"]
+
+    # The night's log, newer than every other, brings the pages back to the raid being raided.
+    imported("D" * 16, core, datetime(2027, 2, 26))
+    assert shown() == ["The Worldcore"]
+
+    # A raid of the past imported for its history: its tier is added, and the pages stay.
+    past = Tier(name="Nerub-ar Palace", wcl_zone_id=142, is_current=False)
+    db.add(past)
+    db.flush()
+    imported("E" * 16, past, datetime(2025, 9, 10))
+    assert shown() == ["The Worldcore"]
 
 
 @patch("app.services.ingestion.WCLClient")
