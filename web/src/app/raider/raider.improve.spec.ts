@@ -141,19 +141,26 @@ describe('RaiderPage Improve tab', () => {
             if (url === '/api/raiders/1') {
               return json(ANSWER);
             }
+            if (url === '/api/raiders/2') {
+              return json({ ...ANSWER, raider: { ...ANSWER.raider, id: 2, name: 'Bob' } });
+            }
             if (method === 'POST') {
               posted.push(String(init?.body));
               return json(postedState);
             }
             const boss = new URL(url, 'http://raid.review').searchParams.get('boss')!;
-            if (url.startsWith('/api/raiders/1/improve/result')) {
-              if (held.has(boss)) {
+            // Another raider's answers are kept under '<id>:<boss>' (the first raider's under the boss, as the
+            // tests set them): the page has to ask for the raider it shows.
+            const raider = url.match(/^\/(?:api\/)?raiders\/(\d+)/)![1];
+            const key = raider === '1' ? boss : `${raider}:${boss}`;
+            if (/^\/api\/raiders\/\d+\/improve\/result/.test(url)) {
+              if (held.has(key)) {
                 await new Promise<void>((resolve) => { release = resolve; });
               }
-              return json(results[boss] ?? { status: 'none' }, resultStatus);
+              return json(results[key] ?? { status: 'none' }, resultStatus);
             }
-            if (url.startsWith('/raiders/1/improve')) {
-              return json(states[boss] ?? { status: 'none' });
+            if (/^\/raiders\/\d+\/improve\?/.test(url)) {
+              return json(states[key] ?? { status: 'none' });
             }
             throw new Error(`Unexpected request: ${method} ${url}`);
           },
@@ -183,6 +190,45 @@ describe('RaiderPage Improve tab', () => {
     // Nothing of the result is HTML inserted: the wrapper that held it is gone.
     expect(page.querySelector('.rr-improve')).toBeFalsy();
     expect(page.querySelector('[innerHTML]')).toBeFalsy();
+  });
+
+  it('starts the tab over for another raider: their boss and their analysis, and none of the previous raider\'s', async () => {
+    states[ULATEK] = doneState();
+    results[ULATEK] = doneResult(RESULT);
+    // Bob's analysis of the same boss: a raid lists its bosses for both, so the boss alone tells whose it is.
+    states[`2:${ULATEK}`] = doneState();
+    results[`2:${ULATEK}`] = doneResult({ ...RESULT, spec: 'Frost' });
+    const fixture = await open();
+    expect(text(root(fixture))).toContain('Compared with 10 top Fire Mage parses');
+
+    await TestBed.inject(Router).navigateByUrl('/raiders/2?tab=improve');
+    await settle(fixture);
+
+    expect(requested.slice(-3)).toEqual([
+      '/api/raiders/2',
+      `/raiders/2/improve?boss=${encodeURIComponent(ULATEK)}`,
+      `/api/raiders/2/improve/result?boss=${encodeURIComponent(ULATEK)}`,
+    ]);
+    const page = text(root(fixture));
+    expect(page).toContain('Compared with 10 top Frost Mage parses');
+    expect(page).not.toContain('Fire Mage parses');
+  });
+
+  it('forgets the previous raider\'s message with the rest of their tab', async () => {
+    states[ULATEK] = doneState();
+    results[ULATEK] = doneResult(RESULT);
+    resultStatus = 500;                     // the result route fails for Anna: the tab says so
+    const fixture = await open();
+    expect(root(fixture).querySelector('.rr-alert--bad')).not.toBeNull();
+
+    resultStatus = 200;
+    states[`2:${ULATEK}`] = doneState();
+    results[`2:${ULATEK}`] = doneResult(RESULT);
+    await TestBed.inject(Router).navigateByUrl('/raiders/2?tab=improve');
+    await settle(fixture);
+
+    expect(root(fixture).querySelector('.rr-alert--bad')).toBeNull();
+    expect(text(root(fixture))).toContain('Compared with 10 top Fire Mage parses');
   });
 
   it('shows a boss without an analysis as a prompt, and Analyse starts it through the POST', async () => {

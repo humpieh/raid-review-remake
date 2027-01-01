@@ -235,6 +235,9 @@ export class RaiderPage implements OnInit {
 
   protected async load(params: ParamMap, query: Params): Promise<void> {
     const id = params.get('id') ?? '';
+    if (id !== this.raiderId()) {
+      this.resetImprove();   // another raider: the tab starts over; the previous raider's analysis is not theirs
+    }
     this.raiderId.set(id);
     this.loading.set(true);
     this.error.set(null);
@@ -298,12 +301,13 @@ export class RaiderPage implements OnInit {
     });
   }
 
-  /** The Improve tab's boss and result belong to a tier: another tier shown starts it over. A request out for
-   * the old boss answers to nobody (loadImprove and runImprove check the boss). */
+  /** The Improve tab's boss, result and message belong to a raider and a tier: another of either starts it
+   * over. A request out for the old raider or boss answers to nobody (loadImprove and runImprove check both). */
   private resetImprove(): void {
     this.improveBoss.set('');
     this.improveState.set(null);
     this.improveResult.set(null);
+    this.improveError.set(null);
     this.clearImproveTimer();
     this.improveLoading.set(false);
     this.improveSaving.set(false);
@@ -324,43 +328,50 @@ export class RaiderPage implements OnInit {
     }
   }
 
+  /** Whether the Improve tab still shows this raider's boss: two raiders of a raid share their bosses, so an
+   *  answer has to match both to be shown. */
+  private improveIsFor(raider: string, boss: string): boolean {
+    return this.raiderId() === raider && this.improveBoss() === boss;
+  }
+
   protected async loadImprove(): Promise<void> {
     const boss = this.improveBoss();
     if (!boss) {
       return;
     }
+    const raider = this.raiderId();
     this.clearImproveTimer();
     this.improveLoading.set(true);
     this.improveError.set(null);
     try {
-      const state = await this.api.improveState<ImproveState>(this.raiderId(), boss);
-      if (this.improveBoss() !== boss) {
-        return;               // another boss was picked meanwhile: that one's answer is the one shown
+      const state = await this.api.improveState<ImproveState>(raider, boss);
+      if (!this.improveIsFor(raider, boss)) {
+        return;               // another raider or boss was opened meanwhile: that one's answer is the one shown
       }
       this.improveState.set(state);
       this.improveResult.set(null);
       if (state.status === 'done') {
-        await this.loadImproveResult(boss);
+        await this.loadImproveResult(raider, boss);
       } else if (state.status === 'queued' && state.start) {
         await this.runImprove();
       } else if (state.status === 'queued' || state.status === 'running') {
         this.scheduleImprove();
       }
     } catch (error) {
-      if (this.improveBoss() === boss) {
+      if (this.improveIsFor(raider, boss)) {
         this.improveError.set(toApiError(error).message);
       }
     } finally {
-      if (this.improveBoss() === boss) {
+      if (this.improveIsFor(raider, boss)) {
         this.improveLoading.set(false);
       }
     }
   }
 
   /** The done analysis's document for the boss (GET /api/raiders/{id}/improve/result), which the tab shows. */
-  private async loadImproveResult(boss: string): Promise<void> {
-    const result = await this.api.improveResult<ImproveResultState>(this.raiderId(), boss);
-    if (this.improveBoss() === boss) {
+  private async loadImproveResult(raider: string, boss: string): Promise<void> {
+    const result = await this.api.improveResult<ImproveResultState>(raider, boss);
+    if (this.improveIsFor(raider, boss)) {
       this.improveResult.set(result);
     }
   }
@@ -370,28 +381,29 @@ export class RaiderPage implements OnInit {
     if (!boss) {
       return;
     }
+    const raider = this.raiderId();
     this.clearImproveTimer();
     this.improveSaving.set(true);
     this.improveError.set(null);
     try {
-      const state = await this.api.startImprove<ImproveState>(this.raiderId(), boss);
-      if (this.improveBoss() !== boss) {
+      const state = await this.api.startImprove<ImproveState>(raider, boss);
+      if (!this.improveIsFor(raider, boss)) {
         return;
       }
       this.improveState.set(state);
       this.improveResult.set(null);
       if (state.status === 'done') {
         // Hosted, the analysis ran in that request: its result is read next.
-        await this.loadImproveResult(boss);
+        await this.loadImproveResult(raider, boss);
       } else if (state.status === 'queued' || state.status === 'running') {
         this.scheduleImprove();
       }
     } catch (error) {
-      if (this.improveBoss() === boss) {
+      if (this.improveIsFor(raider, boss)) {
         this.improveError.set(toApiError(error).message);
       }
     } finally {
-      if (this.improveBoss() === boss) {
+      if (this.improveIsFor(raider, boss)) {
         this.improveSaving.set(false);
       }
     }
