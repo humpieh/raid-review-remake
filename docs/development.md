@@ -247,7 +247,7 @@ The pages are the Angular app at `/live/` (hash routes: `#/dashboard`, `#/ingest
 ### Raider page
 - **Header card:** role badge, class/spec, stat tiles (pulls, deaths per wipe pull vs the raid, mechanic hits per pull, defensive CDs per pull).
 - **Overview:** per boss: pulls they were in, deaths, deaths per wipe pull vs the raid average (boss names link to the Bosses page); per-raid-night trend table below.
-- **Parses:** their Warcraft Logs parse % on every kill of a tracked difficulty (report rankings: DPS, healers on HPS, tanks not The Parses tab's Best and Median and the Improve tab's *Their parse here* (the median of the raider's kills on the boss, `web/src/app/raider/improve/`) share one rounding (`wholeParse`, `web/src/app/raider/format.ts`): a tie goes away from zero, 2.5 is 3, as the server template's round filter did. From 31 December 2026 to 1 January 2027 the Improve tab rounded a tie to the even neighbour, and the two tabs disagreed.
+- **Parses:** their Warcraft Logs parse % on every kill of a tracked difficulty (report rankings: DPS, healers on HPS, tanks not
   ranked), per boss: best, median, kills and every kill oldest first (coloured boxes, hover for DPS/HPS, spec and
   item-level parse; click opens the kill). Average row = mean of the bosses' best / median. Follows the night/boss
   filters. Stored in `kill_parses` at import, **Historical** (the percentile at the time of the kill, fixed — what
@@ -255,6 +255,10 @@ The pages are the Angular app at `/live/` (hash routes: `#/dashboard`, `#/ingest
   average on the character page leaves out bosses with no All-Star points this tier (Vashnik, Nymrissa). Kills
   without parses (WCL ranks a few minutes after upload) are asked again on the next import/Update of that report.
   Only on the raider page — not on the dashboard (owner's call, 2026-10-23).
+  The Parses tab's Best and Median and the Improve tab's *Their parse here* (the median of the raider's kills on
+  the boss, `web/src/app/raider/improve/`) share one rounding (`wholeParse`, `web/src/app/raider/format.ts`): a
+  tie goes away from zero, 2.5 is 3, as the server template's round filter did. From 31 December 2026 to 1 January
+  2027 the Improve tab rounded a tie to the even neighbour, and the two tabs disagreed.
 - **Death Timeline:** deaths with last 3 hits in "Killed by" column (chronological, killing blow last and bold); all Wowhead-linked; survival abilities within 30s of death shown.
 - **Mechanics:** one row per mechanic with total hits and damage; click to list every hit (time in pull, damage, ticks, detail such as "collided with X", WCL link).
 - **Defensives & Pots:** cast/heal events per pull, grouped by ability.
@@ -269,6 +273,9 @@ The pages are the Angular app at `/live/` (hash routes: `#/dashboard`, `#/ingest
   they skip (≥ 60% of the top players) next to what they take instead (≤ 40%); the two sides of one choice node share a row.
   - *Runs only on request:* picking a boss with no saved analysis, or Update. Never on a timer or from imports. One at a time
     (`ImproveQueue`), ≤ 4 WCL requests in flight, waits while an import runs. The tab polls every 5 s only while one is running. A change of raider starts the tab over (boss, state, result, message), and an answer counts only while its raider and boss are the ones shown (2027-01-01; until then the previous raider's tab stayed under the next raider's name when the address moved from one to the other).
+    *Their parse here* is the median of the raider's kills on the boss in the raid the page shows (the Tier filter),
+    not in the raid that is current (owner, 2027-01-01: keep as now). Until 31 December 2026 the server template
+    asked for the current raid's kills and printed nothing for a boss outside that raid.
   - *Cost:* a new reference group ~225 WCL points (rankings pages, each candidate's details and clean-play check), reused for
     7 days by every raider of that spec; a run on an existing group is ~2 points. Stored: one row per reference group (~40 KB) and one per
     raider + boss (`improve_references`, `improve_analyses`) — summaries only, no raw events.
