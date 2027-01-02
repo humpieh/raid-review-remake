@@ -56,6 +56,7 @@ What that means day to day:
 | **Rule tester** *(admins)* | A pull read from Warcraft Logs: every ability with its id, and what the rules say of each record |
 | **Officers** *(admins)* | The accounts |
 | **Watcher** *(admins)* | Live mode's combat-log watcher: it runs on an officer's computer and tells the site when a pull ends there |
+| **Guides** | A guide to each page: real captures with numbered circles, explained in plain words for people who are not used to such sites (written one page at a time; Ingest so far) |
 
 Several guilds can be tracked at once; the guild menu in the sidebar switches between them, and each keeps its own
 data. **Auto-import** picks up new logs by itself, and **live mode** imports new pulls while you're raiding.
@@ -197,6 +198,7 @@ and checks the site's health. The settings listed above are set in the Vercel pr
 - **[docs/api/](docs/api/)**: the JSON the app's pages are built from, endpoint by endpoint
 - **[docs/the-worldcore.md](docs/the-worldcore.md)**: the prep for a new raid, with the game's Dungeon Journal
   list of every ability
+- **[docs/guides.md](docs/guides.md)**: the Guides page: how a guide is written and how its pictures are taken
 - **[AGENTS.md](AGENTS.md)**: the rules and commands for coding agents working in this repository
 
 ## Project layout

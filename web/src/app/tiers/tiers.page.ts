@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ApiService, toApiError } from '../core/api';
 import { ContextService } from '../core/context.service';
+import { GuideLinkComponent } from '../guides/guide-link.component';
 
 /** Tiers: created automatically per Warcraft Logs zone; one is what every page shows by default. */
 @Component({
   selector: 'app-tiers-page',
   templateUrl: './tiers.page.html',
+  imports: [GuideLinkComponent],
   styleUrl: './tiers.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

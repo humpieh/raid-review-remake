@@ -8,6 +8,7 @@ import type { MechanicRow, MechanicsData, MechanicsSection } from './mechanics.m
 
 /** What a boss card's table can be sorted by: its fixed columns, or one mechanic's column (`mech:<key>`). */
 type SortKey = 'player' | 'pulls' | 'total' | 'perPull' | 'damage' | `mech:${string}`;
+import { GuideLinkComponent } from '../guides/guide-link.component';
 
 /**
  * The Mechanics page: every hit each raider took from the tracked boss mechanics, from GET /api/mechanics.
@@ -15,7 +16,7 @@ type SortKey = 'player' | 'pulls' | 'total' | 'perPull' | 'damage' | `mech:${str
  */
 @Component({
   selector: 'app-mechanics-page',
-  imports: [RouterLink, FilterBarComponent],
+  imports: [RouterLink, GuideLinkComponent, FilterBarComponent],
   templateUrl: './mechanics.page.html',
   styleUrl: './mechanics.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

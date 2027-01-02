@@ -19,11 +19,12 @@ type SortKey =
   | 'pulls'
   | 'interrupts'
   | 'dispels';
+import { GuideLinkComponent } from '../guides/guide-link.component';
 
 /** The Defensives page: defensive cooldowns, HP pots, or interrupts and dispels, from GET /api/tools. */
 @Component({
   selector: 'app-tools-page',
-  imports: [RouterLink, FilterBarComponent, RoleIconComponent],
+  imports: [RouterLink, GuideLinkComponent, FilterBarComponent, RoleIconComponent],
   templateUrl: './tools.page.html',
   styleUrl: './tools.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

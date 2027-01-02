@@ -1,0 +1,150 @@
+<section class="rr-guides">
+  <header class="rr-page-header">
+    <div>
+      <h1 class="rr-page-title">Guides</h1>
+      <p class="rr-page-subtitle">How to use Raid Review, page by page</p>
+    </div>
+  </header>
+
+  <nav class="rr-guide-tabs" aria-label="Guides">
+    @for (topic of topics; track topic.id) {
+      <button
+        type="button"
+        class="rr-guide-tab"
+        [class.rr-guide-tab--on]="topic.id === shown()"
+        [disabled]="!topic.written"
+        [attr.aria-current]="topic.id === shown() ? 'page' : null"
+        [title]="topic.written ? topic.title : 'Not written yet'"
+        (click)="open(topic)"
+      >
+        {{ topic.tab }}
+      </button>
+    }
+  </nav>
+
+  @if (guide(); as guide) {
+    <h2 class="rr-guide-title">{{ guide.title }}</h2>
+    <p class="rr-guide-intro">{{ guide.intro }}</p>
+
+    @for (block of guide.blocks; track $index; let blockAt = $index) {
+      @switch (block.type) {
+        @case ('paragraph') {
+          <p class="rr-guide-text">{{ block.text }}</p>
+        }
+        @case ('picture') {
+          <section class="rr-guide-part">
+            @if (block.heading) {
+              <h3>{{ block.heading }}</h3>
+            }
+            <figure class="rr-guide-figure">
+              <div class="rr-guide-shot" [style.max-width.px]="block.picture.width">
+                <img
+                  [src]="'guides/' + guide.id + '/' + block.picture.file"
+                  [alt]="block.picture.alt"
+                  [width]="block.picture.width"
+                  [height]="block.picture.height"
+                  loading="lazy"
+                />
+                @for (marker of block.picture.markers; track marker.n) {
+                  <button
+                    type="button"
+                    class="rr-guide-marker"
+                    [class.rr-guide-marker--lit]="lit() === key(blockAt, marker.n)"
+                    [style.left.%]="marker.x"
+                    [style.top.%]="marker.y"
+                    [attr.aria-label]="'Go to explanation ' + marker.n"
+                    (click)="jump(blockAt, marker.n)"
+                    (mouseenter)="light(blockAt, marker.n)"
+                    (mouseleave)="light(null)"
+                  >
+                    {{ marker.n }}
+                  </button>
+                }
+              </div>
+              <figcaption>
+                {{ block.picture.caption }}
+                <a
+                  class="rr-guide-open"
+                  [href]="'guides/' + guide.id + '/' + block.picture.file"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  Open the picture full size
+                </a>
+              </figcaption>
+            </figure>
+            <ol class="rr-guide-items">
+              @for (item of block.items; track item.n) {
+                <li
+                  class="rr-guide-item"
+                  [id]="anchor(blockAt, item.n)"
+                  [class.rr-guide-item--lit]="lit() === key(blockAt, item.n)"
+                  (mouseenter)="light(blockAt, item.n)"
+                  (mouseleave)="light(null)"
+                >
+                  <span class="rr-guide-n" aria-hidden="true">{{ item.n }}</span>
+                  <div>
+                    <h4>{{ item.title }}</h4>
+                    <p>{{ item.text }}</p>
+                  </div>
+                </li>
+              }
+            </ol>
+          </section>
+        }
+        @case ('steps') {
+          <section class="rr-guide-part">
+            <h3>{{ block.heading }}</h3>
+            <ol class="rr-guide-steps">
+              @for (step of block.steps; track $index) {
+                <li>
+                  <span class="rr-guide-n" aria-hidden="true">{{ $index + 1 }}</span>
+                  <p>{{ step }}</p>
+                </li>
+              }
+            </ol>
+          </section>
+        }
+        @case ('notes') {
+          <section class="rr-guide-part">
+            <h3>{{ block.heading }}</h3>
+            @if (block.intro) {
+              <p class="rr-guide-text">{{ block.intro }}</p>
+            }
+            <dl class="rr-guide-notes">
+              @for (note of block.notes; track note.title) {
+                <div>
+                  <dt>{{ note.title }}</dt>
+                  <dd>{{ note.text }}</dd>
+                </div>
+              }
+            </dl>
+          </section>
+        }
+        @case ('quote') {
+          <blockquote class="rr-guide-quote">
+            @if (block.heading) {
+              <h3>{{ block.heading }}</h3>
+            }
+            <p>{{ block.text }}</p>
+            @if (block.after) {
+              <p class="rr-guide-after">{{ block.after }}</p>
+            }
+          </blockquote>
+        }
+      }
+    }
+  } @else {
+    <div class="rr-card rr-guide-missing">
+      <h2>This guide is not written yet.</h2>
+      @if (written().length) {
+        <p class="rr-guide-text">
+          Written so far:
+          @for (topic of written(); track topic.id) {
+            <a class="rr-guide-open" [routerLink]="['/guides', topic.id]">{{ topic.tab }}</a>@if (!$last) {, }
+          }
+        </p>
+      }
+    </div>
+  }
+</section>

@@ -51,11 +51,13 @@ function isFinished(job: ImportJob): boolean {
 function resultText(done: number, failed: number): string {
   return `${done} ${logs(done)} imported${failed ? `, ${failed} failed` : ''}`;
 }
+import { GuideLinkComponent } from '../guides/guide-link.component';
 
 /** Ingest: the shown guild's Warcraft Logs reports, imports, live mode and auto-import. */
 @Component({
   selector: 'app-ingest-page',
   templateUrl: './ingest.page.html',
+  imports: [GuideLinkComponent],
   styleUrl: './ingest.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

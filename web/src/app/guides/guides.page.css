@@ -1,0 +1,245 @@
+:host {
+  display: block;
+}
+
+/* Text keeps to a readable line; the pictures take the content's full width, so their own text stays legible. */
+.rr-guides {
+  max-width: none;
+}
+
+/* Tabs as the raider page's: quiet until hovered, an accent line under the open one. */
+.rr-guide-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 1.25rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--rr-border);
+}
+
+.rr-guide-tab {
+  appearance: none;
+  margin-right: 14px;
+  padding: 8px 4px;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--rr-ink-soft);
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.rr-guide-tab:hover:not(:disabled),
+.rr-guide-tab:focus-visible {
+  color: var(--rr-ink);
+}
+
+.rr-guide-tab--on,
+.rr-guide-tab--on:hover {
+  color: var(--rr-ink-strong);
+  border-bottom-color: var(--rr-accent);
+}
+
+.rr-guide-tab:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.rr-guide-title {
+  margin: 0 0 0.5rem;
+  color: var(--rr-ink-strong);
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.rr-guide-intro,
+.rr-guide-text {
+  max-width: 75ch;
+  margin: 0 0 1rem;
+  color: var(--rr-ink);
+}
+
+.rr-guide-part {
+  margin: 1.75rem 0 2.25rem;
+}
+
+.rr-guide-part h3,
+.rr-guide-quote h3 {
+  margin: 0 0 0.6rem;
+  color: var(--rr-ink-strong);
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* A real capture of the page in dark mode, in both themes: its frame is the page's own outline. */
+.rr-guide-figure {
+  margin: 0;
+}
+
+.rr-guide-shot {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--rr-edge);
+  border-radius: 10px;
+}
+
+.rr-guide-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.rr-guide-marker {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 0;
+  border-radius: 50%;
+  background: var(--rr-guide-mark);
+  box-shadow: 0 0 0 3px rgba(21, 19, 15, 0.8);
+  color: var(--rr-guide-mark-ink);
+  font: 700 15px/28px 'Segoe UI', system-ui, sans-serif;
+  text-align: center;
+  cursor: pointer;
+}
+
+.rr-guide-marker--lit,
+.rr-guide-marker:hover,
+.rr-guide-marker:focus-visible {
+  outline: 3px solid var(--rr-accent);
+  outline-offset: 2px;
+}
+
+.rr-guide-figure figcaption {
+  margin-top: 0.4rem;
+  color: var(--rr-ink-soft);
+  font-size: 0.9rem;
+}
+
+.rr-guide-open {
+  margin-left: 0.5rem;
+  color: var(--rr-link);
+}
+
+/* The numbered explanations under a picture, the number in the marker's colours. */
+.rr-guide-items,
+.rr-guide-steps {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rr-guide-item {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.rr-guide-item--lit {
+  border-color: var(--rr-accent);
+  background: var(--rr-active);
+}
+
+.rr-guide-item h4 {
+  margin: 0.2rem 0 0.15rem;
+  color: var(--rr-ink-strong);
+  font-size: 1rem;
+}
+
+.rr-guide-item p,
+.rr-guide-steps p {
+  margin: 0;
+  color: var(--rr-ink);
+}
+
+.rr-guide-n {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--rr-guide-mark);
+  color: var(--rr-guide-mark-ink);
+  font: 700 15px/28px 'Segoe UI', system-ui, sans-serif;
+  text-align: center;
+}
+
+.rr-guide-steps li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.rr-guide-steps p {
+  margin-top: 0.25rem;
+}
+
+.rr-guide-notes {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.rr-guide-notes dt {
+  color: var(--rr-ink-strong);
+  font-weight: 700;
+}
+
+.rr-guide-notes dd {
+  margin: 0.15rem 0 0;
+  color: var(--rr-ink);
+}
+
+/* The browser's own question, quoted. */
+.rr-guide-quote {
+  margin: 1.75rem 0 2.25rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--rr-edge);
+  border-left: 4px solid var(--rr-accent);
+  border-radius: 10px;
+  background: var(--rr-card-bg);
+  color: var(--rr-ink);
+}
+
+.rr-guide-quote p {
+  margin: 0;
+}
+
+.rr-guide-after {
+  margin-top: 0.5rem !important;
+  color: var(--rr-ink-soft);
+}
+
+.rr-guide-missing h2 {
+  margin: 0 0 0.4rem;
+  color: var(--rr-ink-strong);
+  font-size: 1.2rem;
+}
+
+@media (max-width: 640px) {
+  .rr-guide-marker,
+  .rr-guide-n {
+    width: 22px;
+    height: 22px;
+    font-size: 12px;
+    line-height: 22px;
+  }
+
+  .rr-guide-item,
+  .rr-guide-steps li {
+    grid-template-columns: 22px 1fr;
+  }
+}

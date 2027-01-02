@@ -1,0 +1,258 @@
+{
+  "id": "ingest",
+  "title": "Ingest: bringing the guild's logs into Raid Review",
+  "intro": "The Ingest page brings the guild's logs from Warcraft Logs into Raid Review. Every other page (Dashboard, Bosses, Mechanics, Defensives and the raider pages) shows only what was imported here. The pictures are real captures of the page with a made-up guild. The numbered circles are placed on each picture and explained under it.",
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "Open the page from the menu on the left: Ingest, under Data. From top to bottom the page holds a line about Warcraft Logs points, a panel that is only there while something is happening or just has happened, the two switches, and the list of the guild's logs."
+    },
+    {
+      "type": "picture",
+      "heading": "1. The page as it opens",
+      "picture": {
+        "file": "01-the-page-as-it-opens.webp",
+        "alt": "The Ingest page with the menu on the left, the two switches off, and a list of six logs of which three are imported, two failed and one not imported.",
+        "width": 1896,
+        "height": 1208,
+        "caption": "The Ingest page as it opens when no import is going on.",
+        "markers": [
+          { "n": 1, "x": 15.1, "y": 47.5 },
+          { "n": 2, "x": 32.6, "y": 5.0 },
+          { "n": 3, "x": 17.0, "y": 12.0 },
+          { "n": 4, "x": 17.0, "y": 17.9 },
+          { "n": 5, "x": 17.0, "y": 25.1 },
+          { "n": 6, "x": 17.0, "y": 33.2 },
+          { "n": 7, "x": 32.4, "y": 33.2 },
+          { "n": 8, "x": 17.0, "y": 42.3 },
+          { "n": 9, "x": 34.4, "y": 38.2 },
+          { "n": 10, "x": 46.8, "y": 38.2 },
+          { "n": 11, "x": 93.6, "y": 38.2 },
+          { "n": 12, "x": 17.0, "y": 53.3 },
+          { "n": 13, "x": 43.9, "y": 51.4 },
+          { "n": 14, "x": 39.0, "y": 55.5 },
+          { "n": 15, "x": 73.7, "y": 79.2 },
+          { "n": 16, "x": 73.7, "y": 87.3 },
+          { "n": 17, "x": 94.9, "y": 84.0 }
+        ]
+      },
+      "items": [
+        { "n": 1, "title": "Ingest, in the menu", "text": "The page you are on. While logs are waiting or being imported, a small number beside it says how many are still to do." },
+        { "n": 2, "title": "Guide", "text": "Opens this guide." },
+        { "n": 3, "title": "Warcraft Logs points", "text": "Warcraft Logs lets the site read a limited amount each hour. This line says how much of this hour's amount has been used (212 of 1,000) and when it comes back (resets 22:30). Importing takes from it. When it is used up, the page says so and waits (picture 7)." },
+        { "n": 4, "title": "Live mode (while raiding)", "text": "A switch, off here. When it is on, the site looks for the raid's new pulls every 20 seconds and imports them, as long as a page of the site is open. It turns itself off after an hour without a new pull. Picture 6 shows it on." },
+        { "n": 5, "title": "Auto-import new logs", "text": "A switch, off here. When it is on, the site checks every 10 minutes whether a new log has appeared and imports it half an hour after it has ended." },
+        { "n": 6, "title": "Refresh", "text": "Reads the list of logs and the points again, for example after a new log was uploaded to Warcraft Logs." },
+        { "n": 7, "title": "Sign out", "text": "Disconnects Raid Review from your Warcraft Logs account. The page then shows the sign-in card (picture 8)." },
+        { "n": 8, "title": "Select all new", "text": "Puts a tick in the box of every log that is not imported yet. You can take ticks off again before clicking Import selected." },
+        { "n": 9, "title": "Import Mythic logs (3)", "text": "Imports every log in the list that has Mythic pulls and is not imported yet. The number in brackets says how many logs that is. A log with Heroic pulls too is imported whole. A small window asks first (see the steps below)." },
+        { "n": 10, "title": "Import Heroic logs (3)", "text": "The same for every log that has Heroic pulls, or only pulls below Heroic. A log with Mythic pulls too is imported whole." },
+        { "n": 11, "title": "Import selected", "text": "Imports the logs whose boxes you ticked. The button is dim until at least one box is ticked." },
+        { "n": 12, "title": "The tick box", "text": "Tick a log to import it with Import selected. The box of a log that is queued or being imported cannot be ticked." },
+        { "n": 13, "title": "The log's title, date and uploader", "text": "Each row is one log. Under the title stand the day and time it started and who uploaded it. The list holds the newest logs." },
+        { "n": 14, "title": "What the log holds", "text": "This line says which pulls the log holds, so you know which of the two Import buttons takes it. Reading difficulties… means the site is still finding out." },
+        { "n": 15, "title": "Failed, with its reason", "text": "The log could not be imported. The red line says why; here Warcraft Logs did not answer, which usually passes by itself. To try again, tick the log and click Import selected." },
+        { "n": 16, "title": "Imported", "text": "The log is in Raid Review. The other pages count its pulls." },
+        { "n": 17, "title": "Update", "text": "Imports the pulls that were added to this log after it was imported. A log grows while the raid night goes on, so after a night the logs of that night can offer Update." }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Under the title of each log the site reads by itself what the log holds. You do not have to do anything for that."
+    },
+    {
+      "type": "steps",
+      "heading": "2. Importing logs, step by step",
+      "steps": [
+        "Open Ingest from the menu on the left.",
+        "Look at the line under each log's title. When no line says Reading difficulties… any more, the two Import buttons show the right numbers.",
+        "Click Import Mythic logs or Import Heroic logs to import everything at once, or tick single logs and click Import selected.",
+        "A small window asks whether you are sure. It says how many logs it is and roughly how long it takes. Click OK.",
+        "The logs now say Queued, then Importing… . The panel at the top of the page shows how far the run is (picture 3).",
+        "You can go to another page or close this page: the imports go on by themselves. When the run has ended, the page says how it went (picture 4)."
+      ]
+    },
+    {
+      "type": "quote",
+      "heading": "The small window that asks first",
+      "text": "Import 3 logs with Mythic pulls? Roughly 10 minutes, and no faster than Warcraft Logs’ hourly allowance allows. Are you sure?",
+      "after": "This is the window of the two Import buttons. The time is an estimate: about three minutes a log, and never more than about 18 logs an hour, because that is what Warcraft Logs allows the site in an hour."
+    },
+    {
+      "type": "picture",
+      "heading": "3. While the import runs",
+      "picture": {
+        "file": "02-while-the-import-runs.webp",
+        "alt": "The Ingest page during an import: a panel at the top says Importing 3 of 5 logs with a progress bar, one log Importing, two Queued with a Cancel link and two Imported. The menu on the left shows Importing 3 of 5 under Ingest.",
+        "width": 1918,
+        "height": 1186,
+        "caption": "The Ingest page while five logs are being imported; two are done.",
+        "markers": [
+          { "n": 1, "x": 16.6, "y": 54.0 },
+          { "n": 2, "x": 16.6, "y": 17.7 },
+          { "n": 3, "x": 34.3, "y": 17.9 },
+          { "n": 4, "x": 18.6, "y": 21.4 },
+          { "n": 5, "x": 98.1, "y": 18.3 },
+          { "n": 6, "x": 18.6, "y": 24.5 },
+          { "n": 7, "x": 18.6, "y": 27.8 },
+          { "n": 8, "x": 98.1, "y": 27.6 },
+          { "n": 9, "x": 16.6, "y": 40.9 },
+          { "n": 10, "x": 71.4, "y": 82.9 },
+          { "n": 11, "x": 71.4, "y": 89.1 }
+        ]
+      },
+      "items": [
+        { "n": 1, "title": "Ingest, in the menu", "text": "From every page of the site you can see that a run is going on. Under Ingest it says Importing 3 of 5, with a bar that fills and the log of the moment. The number 3 beside Ingest says how many logs are still to do." },
+        { "n": 2, "title": "Importing 3 of 5 logs", "text": "The panel at the top of the page. The log being imported now is the third of five." },
+        { "n": 3, "title": "2 / 5", "text": "Two of the five are finished." },
+        { "n": 4, "title": "The progress bar", "text": "Fills as logs are finished." },
+        { "n": 5, "title": "Cancel all queued (2)", "text": "Takes every waiting log back out of the queue. The log being imported right now is still finished. A small window asks whether you are sure." },
+        { "n": 6, "title": "Importing…", "text": "The log of the moment." },
+        { "n": 7, "title": "Queued", "text": "Logs waiting their turn." },
+        { "n": 8, "title": "Cancel", "text": "Takes this one waiting log back out. The other logs stay in the queue." },
+        { "n": 9, "title": "You can keep using the site and close this page", "text": "The most important line: the imports go on while any page of the site is open. You may click anywhere else, or close this page. If every page of the site is closed, the imports can wait until someone opens the site again." },
+        { "n": 10, "title": "Importing… in the list", "text": "In the list of logs the status of the same log…" },
+        { "n": 11, "title": "Queued in the list", "text": "…and of the waiting ones. The tick boxes of these logs cannot be used until they are done." }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Two more small windows can ask first. Cancel all queued says: Take 2 waiting logs out of the queue? The one being imported right now finishes. And when ticked logs are already imported, Import selected says: 2 of the selected logs are already imported. Re-import them? Re-importing reads the whole log again; it is meant for repairing."
+    },
+    {
+      "type": "picture",
+      "heading": "4. When the run has ended",
+      "picture": {
+        "file": "03-when-the-run-has-ended.webp",
+        "alt": "The Ingest page after an import: the panel at the top says 4 logs imported, 1 failed and lists the failed log with the reason Warcraft Logs did not answer. In the list the same log says Failed.",
+        "width": 1918,
+        "height": 1153,
+        "caption": "The Ingest page after a run of five logs: four imported, one failed.",
+        "markers": [
+          { "n": 1, "x": 19.7, "y": 21.8 },
+          { "n": 2, "x": 22.1, "y": 26.5 },
+          { "n": 3, "x": 60.9, "y": 26.5 },
+          { "n": 4, "x": 73.4, "y": 91.8 }
+        ]
+      },
+      "items": [
+        { "n": 1, "title": "4 logs imported, 1 failed", "text": "When the run has ended, the panel says how it went. It stays until you leave the page or start the next import." },
+        { "n": 2, "title": "Failed", "text": "The panel lists only the logs that did not go well…" },
+        { "n": 3, "title": "…with the reason", "text": "Here Warcraft Logs did not answer. That usually passes by itself: try the log again a little later." },
+        { "n": 4, "title": "The same log in the list", "text": "In the list the log is still not imported and says Failed, with its reason. To try again, tick it and click Import selected, or click an Import button again: the button counts this log." }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Did the run end while you were on another page? Then the result is not in a panel but in the menu, under Ingest. This picture was taken on the Dashboard."
+    },
+    {
+      "type": "picture",
+      "heading": "5. The note in the menu",
+      "picture": {
+        "file": "04-the-note-in-the-sidebar.webp",
+        "alt": "Close-up of the menu: under the link Ingest stands a note, 4 logs imported, 1 failed, with a cross to close it. Below it the links Guilds and Tiers.",
+        "width": 500,
+        "height": 451,
+        "caption": "The menu on another page after a run of imports.",
+        "markers": [
+          { "n": 1, "x": 83.6, "y": 31.1 },
+          { "n": 2, "x": 71.0, "y": 48.3 },
+          { "n": 3, "x": 86.2, "y": 48.3 }
+        ]
+      },
+      "items": [
+        { "n": 1, "title": "Ingest", "text": "The note stands right under the Ingest link, on every page of the site." },
+        { "n": 2, "title": "4 logs imported, 1 failed", "text": "How the run went. The failed count is red so that it stands out." },
+        { "n": 3, "title": "The cross", "text": "Closes the note. Opening the Ingest page also takes it away: the result then stands in the panel there (picture 4)." }
+      ]
+    },
+    {
+      "type": "picture",
+      "heading": "6. The two switches on",
+      "picture": {
+        "file": "05-the-two-switches-on.webp",
+        "alt": "The card with the two switches, both ticked. Under Live mode stands Following Mythic progress - 20 December, checked 21:04. Under Auto-import new logs stands Last checked 21:10, queued 2 log(s). Below are the buttons Refresh and Sign out.",
+        "width": 1579,
+        "height": 398,
+        "caption": "The two switches while they are on.",
+        "markers": [
+          { "n": 1, "x": 3.1, "y": 23.9 },
+          { "n": 2, "x": 3.1, "y": 37.2 },
+          { "n": 3, "x": 3.1, "y": 47.5 },
+          { "n": 4, "x": 3.1, "y": 60.9 }
+        ]
+      },
+      "items": [
+        { "n": 1, "title": "Live mode (while raiding)", "text": "Ticked, so it is on. The site looks for the raid's new pulls every 20 seconds and imports them while a page of the site is open." },
+        { "n": 2, "title": "Following “Mythic progress - 20 December” — checked 21:04", "text": "What it is doing right now: which log it follows (the one being written at the moment) and when it last looked. Is no log being written yet, then it says so." },
+        { "n": 3, "title": "Auto-import new logs", "text": "Ticked, so it is on. The site checks every 10 minutes for a new log and imports it half an hour after it has ended." },
+        { "n": 4, "title": "Last checked 21:10 — queued 2 log(s).", "text": "When it last looked and what it did: which logs it queued, or nothing new." }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Both switches can be on at the same time. They stay as you set them, and the other officers see the same."
+    },
+    {
+      "type": "picture",
+      "heading": "7. When Warcraft Logs has given the site enough for this hour",
+      "picture": {
+        "file": "06-waiting-for-warcraft-logs.webp",
+        "alt": "The top of the Ingest page: the points line says none left this hour, resets 21:40, and a red message says Waiting for Warcraft Logs, it allows requests again at 21:40. The log list returns then. The menu says Waiting for Warcraft Logs until 21:40.",
+        "width": 1918,
+        "height": 286,
+        "caption": "The page when Warcraft Logs has no more to give for this hour.",
+        "markers": [
+          { "n": 1, "x": 18.5, "y": 80.4 },
+          { "n": 2, "x": 18.5, "y": 55.2 }
+        ]
+      },
+      "items": [
+        { "n": 1, "title": "The red message", "text": "Warcraft Logs lets a site read a limited amount each hour. When the site has used it, the page says here when it may read again. Nothing goes lost: the site goes on by itself at that time." },
+        { "n": 2, "title": "The points line", "text": "The same in numbers: none left this hour, and when they come back. At other times it says how much has been used, like 212 of 1,000." }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Under Ingest in the menu the same wait is shown. A long run takes more than one hour's amount: the site then waits for the next hour and goes on. That is why a run is never faster than about 18 logs an hour."
+    },
+    {
+      "type": "picture",
+      "heading": "8. Not signed in to Warcraft Logs",
+      "picture": {
+        "file": "07-sign-in-to-warcraft-logs.webp",
+        "alt": "A card with the heading Sign in to Warcraft Logs, a line of explanation, and a blue button Sign in with Warcraft Logs.",
+        "width": 1579,
+        "height": 277,
+        "caption": "The card that stands in place of the switches and the list.",
+        "markers": [
+          { "n": 1, "x": 3.1, "y": 34.9 },
+          { "n": 2, "x": 3.1, "y": 50.3 },
+          { "n": 3, "x": 24.4, "y": 63.2 }
+        ]
+      },
+      "items": [
+        { "n": 1, "title": "Sign in to Warcraft Logs", "text": "Raid Review reads the logs through your own Warcraft Logs account. While the site is not connected to it, the page shows only this card." },
+        { "n": 2, "title": "What it is for", "text": "Because it reads through your own account, Raid Review can also read logs that are unlisted or private to the guild. The site sees only what your account may see." },
+        { "n": 3, "title": "Sign in with Warcraft Logs", "text": "Click it. You go to the sign-in page of Warcraft Logs, sign in there and allow it. Then you come back to this page by yourself, and the list of logs appears." }
+      ]
+    },
+    {
+      "type": "notes",
+      "heading": "If something looks wrong",
+      "intro": "What the page can say, and what to do then.",
+      "notes": [
+        { "title": "An Import button is dim", "text": "There is no log left that it would import: every log with those pulls is imported already, or is on the queue." },
+        { "title": "Import selected is dim", "text": "No tick box is ticked." },
+        { "title": "Under a log stands Reading difficulties…", "text": "The site is still reading what that log holds. It does that by itself. Has Warcraft Logs no points left for this hour (picture 7), then it finishes when it may read again. Until then the Import buttons do not count that log." },
+        { "title": "Waiting for Warcraft Logs — it allows requests again at …", "text": "See picture 7. The page comes back by itself. Refresh makes it look again." },
+        { "title": "Your Warcraft Logs account isn't in a guild named “…”", "text": "The page shows the logs of the guild that is picked at the top of the menu, and Warcraft Logs shows a guild's logs only to its members. Pick the right guild at the top of the menu, or let an officer of that guild sign in on this page." },
+        { "title": "No logs found.", "text": "Warcraft Logs shows no logs of this guild to your account: see the message above. Or no log has been uploaded yet." },
+        { "title": "A log says Failed", "text": "Read the red line under the title. To try again: tick the log and click Import selected. Was the log imported before? Then click Update." },
+        { "title": "Imports are held up: …", "text": "A request to the site went wrong. The red line in the panel says what. Usually it passes: wait a moment or reload the page." },
+        { "title": "A number beside Ingest in the menu", "text": "Logs that are still waiting or being imported." }
+      ]
+    }
+  ]
+}

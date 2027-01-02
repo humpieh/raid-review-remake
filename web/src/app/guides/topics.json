@@ -1,0 +1,11 @@
+[
+  { "id": "start", "tab": "Start here", "title": "The sidebar and the words the site uses", "written": false },
+  { "id": "dashboard", "tab": "Dashboard", "title": "Dashboard", "written": false },
+  { "id": "bosses", "tab": "Bosses", "title": "Bosses", "written": false },
+  { "id": "defensives", "tab": "Defensives", "title": "Defensives", "written": false },
+  { "id": "mechanics", "tab": "Mechanics", "title": "Mechanics", "written": false },
+  { "id": "ingest", "tab": "Ingest", "title": "Ingest: bringing raid nights into the site", "written": true },
+  { "id": "guilds", "tab": "Guilds", "title": "Guilds", "written": false },
+  { "id": "tiers", "tab": "Tiers", "title": "Tiers", "written": false },
+  { "id": "raider", "tab": "Raider page", "title": "A raider's page", "written": false }
+]

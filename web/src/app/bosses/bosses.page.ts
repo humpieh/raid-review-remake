@@ -4,6 +4,7 @@ import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { ApiError, ApiService, toApiError } from '../core/api';
 import { FilterBarComponent } from '../shared/filter-bar.component';
 import type { BlameCandidate, BossesData, BossSection, ChartPoint, LostPull } from './bosses.model';
+import { GuideLinkComponent } from '../guides/guide-link.component';
 
 /**
  * The Bosses page: progression per pull and what wipes the raid, from GET /api/bosses. A boss card is
@@ -11,7 +12,7 @@ import type { BlameCandidate, BossesData, BossSection, ChartPoint, LostPull } fr
  */
 @Component({
   selector: 'app-bosses-page',
-  imports: [RouterLink, FilterBarComponent],
+  imports: [RouterLink, GuideLinkComponent, FilterBarComponent],
   templateUrl: './bosses.page.html',
   styleUrl: './bosses.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

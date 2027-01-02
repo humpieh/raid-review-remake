@@ -9,6 +9,15 @@
   margin-bottom: 22px;
 }
 
+/* A page's title and the small Guide button beside it (guides/guide-link.component.ts) share a row above the
+ * page's subtitle. */
+.rr-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 /* Titles in the old pages' title font, as on every upstream page. */
 .rr-page-title {
   margin: 0;
@@ -18,6 +27,20 @@
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.01em;
+}
+
+.rr-guide-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.8rem;
+}
+
+.rr-guide-link svg {
+  width: 14px;
+  height: 14px;
 }
 
 .rr-page-subtitle {

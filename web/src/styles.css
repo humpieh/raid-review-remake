@@ -56,6 +56,8 @@
   --rr-success-ink: #0e4d26;                          /* success, warning and danger written as text: 5:1 and more on cards and messages */
   --rr-warning-ink: #6a4700;
   --rr-danger-ink: #8a171d;
+  --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a; /* the Guides' numbered marks: one colour in both themes, they sit on pictures that are dark in both */
+  --rr-guide-mark-ink: #1c1915;
   --rr-role-tank: #2f5f96;                            /* the role icons (role-icon.component.ts) */
   --rr-role-tank-bg: rgba(47, 95, 150, 0.13);
   --rr-role-healer: #1f7a45;
@@ -130,6 +132,8 @@
   --rr-success-ink: #8fe0ae;
   --rr-warning-ink: #f0c66a;
   --rr-danger-ink: #ffb3b5;
+  --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a;   --rr-guide-mark: #f0c66a; /* the Guides' numbered marks: one colour in both themes, they sit on pictures that are dark in both */
+  --rr-guide-mark-ink: #1c1915;
   --rr-role-tank: #8dbcf0;
   --rr-role-tank-bg: rgba(120, 170, 230, 0.16);
   --rr-role-healer: #7bd6a0;

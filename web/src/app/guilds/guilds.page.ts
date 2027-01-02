@@ -3,11 +3,13 @@ import { Router } from '@angular/router';
 import { ApiService, toApiError } from '../core/api';
 import { ContextService } from '../core/context.service';
 import type { GuildOption } from '../core/context';
+import { GuideLinkComponent } from '../guides/guide-link.component';
 
 /** Guilds: the tracked guilds and the shown guild's character renames. */
 @Component({
   selector: 'app-guilds-page',
   templateUrl: './guilds.page.html',
+  imports: [GuideLinkComponent],
   styleUrl: './guilds.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

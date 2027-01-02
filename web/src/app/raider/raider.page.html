@@ -14,6 +14,7 @@
           <button type="button" class="rr-link-button" (click)="toggleActive()">
             {{ d.raider.is_active ? 'Hide from dashboard' : 'Reactivate' }}
           </button>
+          <app-guide-link topic="raider" />
         </div>
       </div>
       @if (d.header; as h) {

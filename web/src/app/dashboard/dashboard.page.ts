@@ -17,6 +17,7 @@ type SortKey =
   | 'pots'
   | 'avoidable'
   | 'wipesCaused';
+import { GuideLinkComponent } from '../guides/guide-link.component';
 
 /**
  * The dashboard: the same table as the upstream page, built from
@@ -24,7 +25,7 @@ type SortKey =
  */
 @Component({
   selector: 'app-dashboard-page',
-  imports: [RouterLink, FilterBarComponent, RoleIconComponent],
+  imports: [RouterLink, GuideLinkComponent, FilterBarComponent, RoleIconComponent],
   templateUrl: './dashboard.page.html',
   styleUrl: './dashboard.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

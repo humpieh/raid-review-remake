@@ -32,6 +32,7 @@ interface BossRow {
   /** The rate's badge colour against the raid's rate; null without a rate. */
   tone: 'success' | 'warning' | 'danger' | null;
 }
+import { GuideLinkComponent } from '../guides/guide-link.component';
 
 /**
  * One raider's page: the overview, parses, death timeline, mechanics and tool usage from
@@ -41,7 +42,7 @@ interface BossRow {
  */
 @Component({
   selector: 'app-raider-page',
-  imports: [RouterLink, FilterBarComponent, RoleIconComponent, ImproveTabComponent],   // the Improve tab's is a deferred dependency
+  imports: [RouterLink, GuideLinkComponent, FilterBarComponent, RoleIconComponent, ImproveTabComponent],   // the Improve tab's is a deferred dependency
   templateUrl: './raider.page.html',
   styleUrl: './raider.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
