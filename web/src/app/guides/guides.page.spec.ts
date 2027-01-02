@@ -69,7 +69,7 @@ describe('the Guides page', () => {
     expect(root.querySelector('.rr-guide-title')?.textContent).toContain("Ingest: bringing the guild's logs");
     const tabs = [...root.querySelectorAll<HTMLButtonElement>('.rr-guide-tab')];
     expect(tabs.find((tab) => tab.getAttribute('aria-current') === 'page')?.textContent?.trim()).toBe('Ingest');
-    expect(tabs.filter((tab) => tab.disabled).length).toBe(tabs.length - 1);
+    expect(tabs.filter((tab) => tab.disabled).length).toBe(tabs.length - 2);
     const shots = [...root.querySelectorAll<HTMLElement>('.rr-guide-shot')];
     expect(shots.length).toBe(7);
     // a picture is never shown wider than its own size, which is within the reading width: no screen has to shrink it
@@ -84,6 +84,37 @@ describe('the Guides page', () => {
     expect(shots.map((shot) => shot.querySelectorAll('.rr-guide-marker').length)).toEqual([17, 11, 4, 3, 4, 2, 3]);
     expect(root.querySelectorAll('.rr-guide-steps li').length).toBe(6);
     expect(root.querySelector('.rr-guide-quote p')?.textContent).toContain('Are you sure?');
+  });
+
+  it("shows the Start here guide: the menu on the left and the site's words, in five captures", async () => {
+    const { root } = await open('start');
+    expect(root.querySelector('.rr-guide-title')?.textContent).toContain('Start here: the menu on the left');
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('.rr-guide-tab')];
+    expect(tabs.find((tab) => tab.getAttribute('aria-current') === 'page')?.textContent?.trim()).toBe('Start here');
+    expect(tabs.filter((tab) => tab.disabled).length).toBe(tabs.length - 2);
+    const shots = [...root.querySelectorAll<HTMLElement>('.rr-guide-shot')];
+    expect(shots.map((shot) => shot.style.maxWidth)).toEqual(['1600px', '534px', '534px', '534px', '1299px']);
+    expect(shots.map((shot) => shot.querySelector('img')?.getAttribute('src'))).toEqual([
+      'guides/start/01-the-site-as-it-opens.webp',
+      'guides/start/02-the-menu-upper-part.webp',
+      'guides/start/03-the-menu-data-and-help.webp',
+      'guides/start/04-the-bottom-of-the-menu.webp',
+      'guides/start/05-the-filters-above-a-page.webp',
+    ]);
+    expect(shots.map((shot) => shot.querySelectorAll('.rr-guide-marker').length)).toEqual([9, 8, 6, 3, 4]);
+    // the circles of the first picture are numbered from the top down, as the eye reads
+    expect(shots[0].querySelector('.rr-guide-marker')?.getAttribute('aria-label')).toBe('Explanation 1: Guide');
+    expect(shots[0].querySelectorAll('.rr-guide-marker')[8].getAttribute('aria-label')).toBe('Explanation 9: Your account');
+    // the site's own words, as a list of terms
+    expect([...root.querySelectorAll('.rr-guide-notes dt')].map((term) => term.textContent?.trim())).toEqual([
+      'Raid night',
+      'Tier',
+      'Imported, Update, Failed',
+      'Points',
+      'LIVE and Auto',
+    ]);
+    expect(root.querySelector('.rr-guide-steps')).toBeNull();
+    expect(root.querySelector('.rr-guide-quote')).toBeNull();
   });
 
   it('gives every mark the number of its explanation, 1, 2, 3, and every explanation a name of its own', async () => {
@@ -218,6 +249,7 @@ describe('the Guides page', () => {
     expect(root.querySelector('.rr-guide-missing h2')?.textContent).toContain('not written yet');
     expect(root.querySelector('.rr-guide-title')).toBeNull();
     expect([...root.querySelectorAll('.rr-guide-missing a')].map((link) => link.getAttribute('href'))).toEqual([
+      '/guides/start',
       '/guides/ingest',
     ]);
   });

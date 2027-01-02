@@ -1,0 +1,174 @@
+{
+  "id": "start",
+  "title": "Start here: the menu on the left and the words the site uses",
+  "intro": "Every page of Raid Review is built the same way: the menu on the left, which is the same everywhere, and the page itself beside it. This guide shows both, and then explains the words the site uses. The pictures are real captures of the site with a made-up guild, Dawnbreakers. The numbered circles are placed on each picture and explained under it.",
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "When you open Raid Review you land on the Dashboard. On the left stands the menu; click a page's name there to open it. The rest of the window is the page itself: its title, the filters, and what the page has to show."
+    },
+    {
+      "type": "picture",
+      "heading": "1. The site as it opens",
+      "picture": {
+        "file": "01-the-site-as-it-opens.webp",
+        "alt": "The Dashboard as it opens. On the left the menu: the guild Dawnbreakers, the buttons Heroic 31 and Mythic 140 with Mythic coloured, the pages in three groups, Copy page, the Dark mode switch on, and the name kestrel with Password and Sign out. Beside the title a Guide button; then four filters, four numbers and a table of raiders.",
+        "width": 1600,
+        "height": 1246,
+        "caption": "The site as it opens, on the Dashboard.",
+        "markers": [
+          { "n": 1, "x": 36.7, "y": 4.1 },
+          { "n": 2, "x": 44.8, "y": 5.4 },
+          { "n": 3, "x": 17.1, "y": 9.4 },
+          { "n": 4, "x": 17.1, "y": 13.3 },
+          { "n": 5, "x": 59.6, "y": 9.1 },
+          { "n": 6, "x": 17.1, "y": 35.4 },
+          { "n": 7, "x": 17.9, "y": 76.3 },
+          { "n": 8, "x": 17.1, "y": 91.4 },
+          { "n": 9, "x": 17.1, "y": 95.5 }
+        ]
+      },
+      "items": [
+        { "n": 1, "title": "Guide", "text": "Every page has this button beside its title. It opens that page's guide, with pictures and explanations like these." },
+        { "n": 2, "title": "The filters", "text": "Four fields that decide what the page shows: Tier, Raid night, Boss and Wipe at. Picture 5 explains them." },
+        { "n": 3, "title": "The guild", "text": "The guild every page shows. If the site tracks more than one guild, pick another one here; every page then shows that guild." },
+        { "n": 4, "title": "The difficulty", "text": "Two buttons, Heroic and Mythic. The coloured one is the difficulty you are looking at, here Mythic. The number beside each is how many pulls the guild has on it. Click the other button to look at that difficulty instead; the page loads again." },
+        { "n": 5, "title": "The four numbers", "text": "Raid nights, Pulls, Bosses killed and Deaths per pull: the totals of what the page shows with the filters as they are. Pick a raid night in the filters above, and the four change with it." },
+        { "n": 6, "title": "The menu", "text": "The list of pages in three groups: Analyse, Data and Help. The page you are on is marked with a lighter band and a small bar at its left. Pictures 2, 3 and 4 show the menu close up." },
+        { "n": 7, "title": "The page's own content", "text": "Here it is the table with every raider who was in the pulls shown. On the Dashboard a raider's name is a link to that raider's own page. Each page's guide explains what that page shows." },
+        { "n": 8, "title": "Dark mode", "text": "The switch between dark and light colours. The site remembers your choice in this browser, so every page keeps it." },
+        { "n": 9, "title": "Your account", "text": "The name you are signed in with. Under it are Password, to set a new password, and Sign out." }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "The menu, close up. The next three pictures show it from the top to the bottom, at twice the size."
+    },
+    {
+      "type": "picture",
+      "heading": "2. The top of the menu",
+      "picture": {
+        "file": "02-the-menu-upper-part.webp",
+        "alt": "The top of the menu: the name Raid Review, the guild picker showing Dawnbreakers, the buttons Heroic 31 and Mythic 140 with Mythic coloured, the heading Analyse, and the pages Dashboard, Bosses, Defensives and Mechanics.",
+        "width": 534,
+        "height": 751,
+        "caption": "The top of the menu.",
+        "markers": [
+          { "n": 1, "x": 88.4, "y": 11.9 },
+          { "n": 2, "x": 88.4, "y": 27.1 },
+          { "n": 3, "x": 88.4, "y": 38.4 },
+          { "n": 4, "x": 88.4, "y": 50.0 },
+          { "n": 5, "x": 88.4, "y": 60.1 },
+          { "n": 6, "x": 88.4, "y": 70.7 },
+          { "n": 7, "x": 88.4, "y": 81.2 },
+          { "n": 8, "x": 88.4, "y": 91.8 }
+        ]
+      },
+      "items": [
+        { "n": 1, "title": "Raid Review", "text": "The site's name. A click on it brings you back to the Dashboard." },
+        { "n": 2, "title": "The guild", "text": "The guild every page shows, as in picture 1." },
+        { "n": 3, "title": "Heroic and Mythic", "text": "The difficulty every page shows, as in picture 1. Here Mythic is picked, and the guild has 140 pulls on it." },
+        { "n": 4, "title": "Analyse", "text": "The heading of the first group of pages: the four pages that show how the raid went." },
+        { "n": 5, "title": "Dashboard", "text": "One line for every raider: pulls, deaths, defensives, potions, avoidable damage and wipes caused." },
+        { "n": 6, "title": "Bosses", "text": "How the guild is doing on each boss: the pulls of every raid night, what ended the ones that failed, and the kills." },
+        { "n": 7, "title": "Defensives", "text": "Defensive cooldowns, health potions and healthstones, and interrupts and dispels, per raider." },
+        { "n": 8, "title": "Mechanics", "text": "Who was hit by which of the boss's abilities, how often, and how much damage it was." }
+      ]
+    },
+    {
+      "type": "picture",
+      "heading": "3. The middle of the menu",
+      "picture": {
+        "file": "03-the-menu-data-and-help.webp",
+        "alt": "The middle of the menu: the heading Data with Ingest, Guilds and Tiers, the heading Help with Guides, and the buttons Copy page and Markdown.",
+        "width": 534,
+        "height": 592,
+        "caption": "The middle of the menu.",
+        "markers": [
+          { "n": 1, "x": 88.4, "y": 10.2 },
+          { "n": 2, "x": 88.4, "y": 23.0 },
+          { "n": 3, "x": 88.4, "y": 36.4 },
+          { "n": 4, "x": 88.4, "y": 49.8 },
+          { "n": 5, "x": 88.4, "y": 75.4 },
+          { "n": 6, "x": 88.4, "y": 89.0 }
+        ]
+      },
+      "items": [
+        { "n": 1, "title": "Data", "text": "The heading of the second group: the pages about what the site holds." },
+        { "n": 2, "title": "Ingest", "text": "Where the guild's logs from Warcraft Logs are brought into the site. The other pages show nothing before it is imported here. The Ingest guide takes it step by step." },
+        { "n": 3, "title": "Guilds", "text": "The guilds the site tracks. There a guild can be added, given another name or taken away, and a player who changed name can be filed under the new one." },
+        { "n": 4, "title": "Tiers", "text": "The raids the site holds logs of, with the one every page shows marked Active. When the first log of a new raid is imported, the pages move to that raid by themselves; here you can switch them back to an earlier one." },
+        { "n": 5, "title": "Guides", "text": "Under the heading Help: the Guides page, where this guide stands, one tab per page." },
+        { "n": 6, "title": "Copy page and Markdown", "text": "Copy page puts what the page shows, as tables, on your clipboard as text for Discord. Markdown does the same as Markdown. Both follow the filters and the sorting as you have them, and say beside the buttons what they copied." }
+      ]
+    },
+    {
+      "type": "picture",
+      "heading": "4. The bottom of the menu",
+      "picture": {
+        "file": "04-the-bottom-of-the-menu.webp",
+        "alt": "The bottom of the menu: the Dark mode switch, on, the name kestrel, and the links Password and Sign out.",
+        "width": 534,
+        "height": 225,
+        "caption": "The bottom of the menu.",
+        "markers": [
+          { "n": 1, "x": 88.4, "y": 28.5 },
+          { "n": 2, "x": 88.4, "y": 62.6 },
+          { "n": 3, "x": 88.4, "y": 81.0 }
+        ]
+      },
+      "items": [
+        { "n": 1, "title": "Dark mode", "text": "The switch from picture 1, here on: the site is dark. A click makes it light." },
+        { "n": 2, "title": "Your name", "text": "The name you are signed in with." },
+        { "n": 3, "title": "Password and Sign out", "text": "Password opens the page where you set a new password. Sign out signs you out of Raid Review on this browser; the next time you sign in again with your name and password." }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "The filters stand above the Dashboard, Bosses, Defensives, Mechanics and a raider's page. Whatever you pick there counts on that page."
+    },
+    {
+      "type": "picture",
+      "heading": "5. The filters above a page",
+      "picture": {
+        "file": "05-the-filters-above-a-page.webp",
+        "alt": "The filters above the Dashboard: four fields, Tier showing The Venomous Abyss with a star, Raid night showing All raid nights, Boss showing All bosses, and Wipe at showing 2 deaths.",
+        "width": 1299,
+        "height": 171,
+        "caption": "The filters, as they stand above the Dashboard.",
+        "markers": [
+          { "n": 1, "x": 2.0, "y": 57.5 },
+          { "n": 2, "x": 42.6, "y": 13.1 },
+          { "n": 3, "x": 68.5, "y": 13.1 },
+          { "n": 4, "x": 88.8, "y": 13.1 }
+        ]
+      },
+      "items": [
+        { "n": 1, "title": "Tier", "text": "Which raid the page shows. A star marks the raid the pages show by default. While the site holds logs of one raid only, there is nothing to choose." },
+        { "n": 2, "title": "Raid night", "text": "All raid nights shows everything. Pick one night to see only that evening." },
+        { "n": 3, "title": "Boss", "text": "All bosses, or one boss of the raid." },
+        { "n": 4, "title": "Wipe at", "text": "How many deaths end a pull in the site's counting. The agreed rule is 2 deaths. Pick another number to see the page counted that way: the site remembers the number in this browser, and the label turns yellow as long as it is not the agreed rule." }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "As soon as one of the filters is not at its usual choice, a Reset button appears beside them. It puts them all back."
+    },
+    {
+      "type": "notes",
+      "heading": "6. The words the site uses",
+      "intro": "These words come back on every page, and mean the same each time.",
+      "notes": [
+        { "title": "Raid night", "text": "An evening on which the guild raided. The site knows a raid night by the date of that evening's logs, and counts each evening's pulls together." },
+        { "title": "Tier", "text": "A raid, as the site lists raids on the Tiers page. The current tier is the raid every page shows by default: the one with the newest log." },
+        { "title": "Imported, Update, Failed", "text": "What the Ingest page says about a log. Imported: the log is in the site, and the other pages count its pulls. Update: the log has grown since it was imported, and the new pulls are not in the site yet. Failed: the log could not be imported; the red line under it says why." },
+        { "title": "Points", "text": "Warcraft Logs lets the site read a limited amount each hour. The Ingest page shows how much of this hour's amount is left. When it is used up, importing waits until it is back." },
+        { "title": "LIVE and Auto", "text": "Badges on the Guilds page behind a guild's name. LIVE means live mode is on for that guild: while a page of the site is open, the raid's new pulls are imported as they happen. Auto means auto-import is on: a new log is imported by itself half an hour after it has ended." }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Each page also has a guide of its own, with pictures of that page. Choose it as a tab at the top of the Guides page."
+    }
+  ]
+}

@@ -10,8 +10,19 @@ the pictures whose names start so (03, 07): to take one again. The file names ea
 
 The preview's state; the app's page (what stands after the #); the page's zoom; the browser window in px (optional,
 1936 by 1246 by default); a text the page must show before the capture (`until`), and one it must have stopped
-showing (`gone`, optional); the box to cut, in the page's px at that zoom (docs/guides.md: markers.js finds it in a
-window of the same size); and where the picture goes, from the repository's root.
+showing (`gone`, optional); and where the picture goes, from the repository's root.
+
+The box is either given (`box`, in the page's px at that zoom: markers.js finds one by hand in a browser window of
+the same size) or found: `around` names the elements (selectors) the box is grown around, `from` a point to include,
+`pad` the px around them and `padBottom` another number at the bottom, `rightEl` an element whose right edge the box
+reaches, and `extraRight` px more on the right (room for a close-up's circles). `marks` are circles to place: `n`,
+and what each one points at (markers.js, beside this file, says how: `sel`, `at`, `text`, `all`, `index`, `dy`). The
+tool prints every circle's place as a share of the box (a box that is given counts as it is), for the guide file's
+markers:
+
+    {"state": "start", "page": "/dashboard", "zoom": 1.1561, "window": [1633, 1246], "until": "Raid nights",
+     "box": [0, 0, 1600, 1246], "marks": [{"n": 1, "sel": ".rr-guild-toggle", "at": "gutter"}],
+     "dest": "web/public/guides/start/01-the-site-as-it-opens.webp"}
 
 Every scene is taken twice, so that no screen has to shrink the picture (a browser softens whatever it shrinks): the
 picture itself, one px per page px, under the name given; and one with two px per page px under the same name with
@@ -60,6 +71,7 @@ EDGE = (
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
 )
+MARKERS = HERE / "markers.js"  # the hand-placing tool; evaluated in the page for `around` and `marks`
 
 
 def browser():
@@ -107,15 +119,24 @@ class Tab:
 
 
 def stop(process, profile):
+    """The browser stopped and its profile removed. A browser that was just killed lets go of its files a moment
+    later, so the removal is tried a few times; what still cannot go is removed at the next start (launch)."""
     try:
         process.kill()
-    except OSError:
+        process.wait(timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
         pass
-    shutil.rmtree(profile, ignore_errors=True)
+    for _ in range(6):
+        shutil.rmtree(profile, ignore_errors=True)
+        if not pathlib.Path(profile).exists():
+            return
+        time.sleep(0.5)
 
 
 def launch():
     """The browser, with a throwaway profile and no window. Answers its tab and what to stop and remove afterwards."""
+    for old in pathlib.Path(tempfile.gettempdir()).glob("raid-review-guide-*"):
+        shutil.rmtree(old, ignore_errors=True)  # one that an earlier run could not remove: no browser holds it now
     profile = tempfile.mkdtemp(prefix="raid-review-guide-")
     process = subprocess.Popen(
         [
@@ -170,6 +191,29 @@ def capture(tab, job, dest):
                 print(f"{target.name}: {error} Asking again.")
 
 
+def placed(tab, job):
+    """What markers.js finds in the page for a scene that names `around` or `marks`: the box grown around the scene's
+    elements (the page's px at its zoom) and each circle's place as a share of that box. None for other scenes."""
+    if not (job.get("around") or job.get("marks")):
+        return None
+    spec = {
+        "crop": job.get("around", []), "from": job.get("from"), "pad": job.get("pad", 12), "marks": job.get("marks", []),
+        "padBottom": job.get("padBottom"),
+        "rightEl": job.get("rightEl"), "extraRight": job.get("extraRight"),
+        # A box given as it is: the circles are counted against it.
+        "frame": None if job.get("around") else job.get("box"),
+    }
+    tab.call("Runtime.evaluate", expression=MARKERS.read_text(encoding="utf-8"))
+    answer = tab.value(f"JSON.stringify(window.__cap({json.dumps(spec)}))")
+    if not answer:
+        raise SystemExit(f"{dest_of(job)}: markers.js found nothing for `around` or `marks`.")
+    return json.loads(answer)
+
+
+def dest_of(job):
+    return pathlib.Path(job["dest"]).name
+
+
 def take(tab, job, dest, scale, window):
     """The preview switched to its state, the page opened and waited for, then the box cut at `scale` px per px."""
     # The page that is open keeps asking the preview, and would take the state's first answers: blank it first.
@@ -197,7 +241,10 @@ def take(tab, job, dest, scale, window):
             raise SystemExit(f"{dest.name}: the page never showed “{job.get('until')}”.")
         time.sleep(0.25)
     time.sleep(job.get("settle", SETTLE_MS) / 1000)
-    left, top, width, height = job["box"]
+    found = placed(tab, job)
+    left, top, width, height = found["crop"] if found and job.get("around") else job["box"]
+    if found and scale == 1:
+        print(f"{dest.name}: box {left} {top} {width} {height}; circles {json.dumps(found['marks'], separators=(',', ':'))}")
     shot = tab.call(
         "Page.captureScreenshot", format="png",
         clip={"x": left, "y": top, "width": width, "height": height, "scale": 1},

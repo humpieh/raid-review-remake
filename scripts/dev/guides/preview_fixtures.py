@@ -6,14 +6,20 @@ The guild is invented: Dawnbreakers of Silvermoon, an officer called kestrel, si
 loggers. Nothing in it is real. The answers go to the folder raid-review-guides-preview/fixtures in the system's
 temp folder, one folder per state; preview_server.py answers from them.
 
-Each state is one scene of a guide. Those here are the Ingest page's; a guide for another page adds what that
-page asks (its answers can be shaped after the ones in web/src/app/app.spec.ts).
+Each state is one scene of a guide. Those here are the Ingest page's, and `start` the site as it opens (the
+Dashboard page, full); a guide for another page adds what that page asks (its answers can be shaped after the ones
+in web/src/app/app.spec.ts).
 """
 
 import json
 import pathlib
+import sys
 import tempfile
+import zlib
 from datetime import datetime, timedelta, timezone
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))   # the repository: the boss names come from the app
+from app.mechanics import RAID_ORDER, boss_order_key   # noqa: E402
 
 WORK = pathlib.Path(tempfile.gettempdir()) / "raid-review-guides-preview"
 FIXTURES = WORK / "fixtures"
@@ -58,7 +64,8 @@ def context(live=False, auto=False):
         "guilds": [{"id": GUILD, "label": "Dawnbreakers", "server": "Silvermoon", "region": "EU", "wcl_id": 123456,
                     "live": live, "auto": auto}],
         "difficulty": {"current": 5, "name": "Mythic",
-                       "options": [{"id": 4, "name": "Heroic", "pulls": 312}, {"id": 5, "name": "Mythic", "pulls": 1043}]},
+                       "options": [{"id": 4, "name": "Heroic", "pulls": pulls_of("Heroic")},
+                        {"id": 5, "name": "Mythic", "pulls": pulls_of("Mythic")}]},
         "tiers": [{"id": 7, "name": ZONE, "wcl_zone_id": 243, "is_current": True}],
         "officer": {"username": "kestrel", "is_admin": False},
     }
@@ -85,6 +92,69 @@ def write(state, answers):
 
 def reports_list(*reports, **extra):
     return dict({"signed_in": True, "user": "kestrel", "guild": "Dawnbreakers", "reports": list(reports)}, **extra)
+
+
+# The made-up guild as the Dashboard shows it: the roster, each night's pulls per difficulty, and how a raider
+# plays. Every number the Dashboard and the sidebar's two buttons say is counted from PULLS, as the site counts
+# the stored pulls (app/routers/dashboard.py, docs/api/dashboard.md); the answer's shape is DASHBOARD's in
+# web/src/app/app.spec.ts, so a night or a boss picked in the filter bar narrows the same numbers.
+NEK, SENTINELS, EXPLORERS, VASHNIK, SSZORAK, FANGS, ALTAR, ULATEK = RAID_ORDER[ZONE]
+TIER = {"id": 7, "name": ZONE, "wcl_zone_id": 243, "is_current": True, "start_date": None, "end_date": None}
+# The roster as the site lists it: by role (tank, healer, dps), then by name. Every name is invented.
+ROSTER = (
+    ("Brackle", "tank", "Paladin", "Protection"), ("Marrowick", "tank", "Death Knight", "Blood"),
+    ("Oxbellow", "tank", "Warrior", "Protection"),
+    ("Brookwind", "healer", "Shaman", "Restoration"), ("Glowcap", "healer", "Evoker", "Preservation"),
+    ("Hushbell", "healer", "Priest", "Discipline"), ("Mosslight", "healer", "Druid", "Restoration"),
+    ("Petalwhisk", "healer", "Priest", "Holy"),
+    ("Bramblewick", "dps", "Druid", "Balance"), ("Cindermoth", "dps", "Mage", "Arcane"),
+    ("Duskmere", "dps", "Warlock", "Destruction"), ("Emberlark", "dps", "Evoker", "Devastation"),
+    ("Fennrel", "dps", "Mage", "Fire"), ("Ferndapple", "dps", "Hunter", "Beast Mastery"),
+    ("Grimblet", "dps", "Rogue", "Assassination"), ("Poxley", "dps", "Warlock", "Affliction"),
+    ("Quillhart", "dps", "Warrior", "Arms"), ("Rasket", "dps", "Rogue", "Outlaw"),
+    ("Rookthorn", "dps", "Death Knight", "Unholy"), ("Sablequill", "dps", "Hunter", "Marksmanship"),
+    ("Stormpetal", "dps", "Shaman", "Elemental"), ("Vexley", "dps", "Demon Hunter", "Havoc"),
+    ("Windripple", "dps", "Monk", "Windwalker"),
+)
+HIDDEN = (("Lightrivet", "healer", "Monk", "Mistweaver"), ("Sunkettle", "dps", "Hunter", "Survival"))   # who left
+ABSENT = {"2026-12-10": ("Petalwhisk", "Quillhart", "Windripple"), "2026-12-13": ("Rookthorn", "Sablequill"),
+          "2026-12-20": ("Brackle", "Grimblet", "Stormpetal")}     # not there that night
+LINEUP = 20          # a Mythic pull fields twenty: with more present, the bench turns over from boss to boss
+MIN_PULLS = 10       # wipe pulls before deaths per pull is colour-ranked (MIN_PULLS_FOR_RANKING)
+# Each night's pulls per difficulty, most recent first, boss: kills, wipes, and wipes lost to a wipe trigger (orbs
+# on the Altar, vipers on Ula'tek). Mythic, the nights of the Mythic logs: the first six bosses recleared, the Altar
+# first killed on 13 December, Ula'tek still open. Heroic, the two clears and the Heroic pulls of the mixed logs: a
+# state that shows Heroic needs them (the difficulty is the visitor's session's, so that is another state).
+PULLS = {
+    "Mythic": {
+        "2026-12-20": {NEK: (1, 0, 0), SENTINELS: (1, 0, 0), EXPLORERS: (1, 0, 0), VASHNIK: (1, 0, 0),
+                       SSZORAK: (1, 2, 0), FANGS: (1, 1, 0), ALTAR: (2, 3, 1), ULATEK: (0, 38, 15)},
+        "2026-12-13": {NEK: (1, 0, 0), SENTINELS: (1, 0, 0), EXPLORERS: (1, 0, 0), VASHNIK: (1, 1, 0),
+                       SSZORAK: (1, 0, 0), FANGS: (1, 0, 0), ALTAR: (1, 29, 9), ULATEK: (0, 6, 2)},
+        "2026-12-10": {NEK: (1, 0, 0), SENTINELS: (1, 0, 0), EXPLORERS: (1, 0, 0), VASHNIK: (1, 0, 0),
+                       SSZORAK: (1, 0, 0), FANGS: (1, 1, 0), ALTAR: (0, 38, 12)},
+    },
+    "Heroic": {
+        "2026-12-20": {boss: (1, 0, 0) for boss in RAID_ORDER[ZONE]},
+        "2026-12-17": {**{boss: (1, 0, 0) for boss in RAID_ORDER[ZONE]}, FANGS: (1, 1, 0), ALTAR: (1, 1, 1)},
+        "2026-12-10": {ALTAR: (1, 0, 0), ULATEK: (1, 2, 1)},
+        "2026-12-06": {**{boss: (1, 0, 0) for boss in RAID_ORDER[ZONE]}, ULATEK: (1, 1, 1)},
+    },
+}
+# How a raider plays, by role: their share of the deaths a wipe pull counts (at the agreed rule of two: under two in
+# twenty per pull), the defensives and the potions they use per pull, the avoidable damage they take per pull and
+# their share of the blamed pulls. Each lies between its two numbers, by name.
+TRAITS = {
+    "tank": ((0.02, 0.10), (1.6, 2.6), (0.3, 0.7), (0, 5_000), (0.00, 0.04)),
+    "healer": ((0.02, 0.11), (0.6, 1.3), (0.2, 0.5), (1_000, 40_000), (0.00, 0.08)),
+    "dps": ((0.02, 0.20), (0.2, 0.9), (0.2, 0.7), (4_000, 120_000), (0.05, 0.35)),
+}
+
+
+
+def pulls_of(difficulty):
+    """What the sidebar's button for a difficulty says: the guild's pulls on it, counted from PULLS."""
+    return sum(kills + wipes for pulls in PULLS[difficulty].values() for kills, wipes, _ in pulls.values())
 
 
 # 1. The page as it opens the day after a raid: two new logs, one still being read, one that failed, two imported.
@@ -182,6 +252,105 @@ write("guild-missing", {
     "GET__wcl_auto-import.json": {"enabled": False},
     "GET__wcl_import_status.json": EMPTY,
     "POST__wcl_import_run.json": EMPTY,
+})
+
+# 8. The site as it opens: the Dashboard, full, for the "Start here" guide. Every number is counted from PULLS the way
+#    the site counts the stored pulls (app/routers/dashboard.py, docs/api/dashboard.md; the shape is DASHBOARD's in
+#    web/src/app/app.spec.ts), so a night or a boss picked in the filter bar narrows the same numbers.
+
+
+def roll(name, salt=""):
+    """A number from 0 to 1 out of a name and a salt: the same at every run (hash() of a str is not)."""
+    return zlib.crc32(f"{name} {salt}".encode()) % 1000 / 1000
+
+
+def trait(raider, k):
+    low, high = TRAITS[raider["role"]][k]
+    return low + (high - low) * roll(raider["name"], k)
+
+
+def split(total, weights):
+    """A count in whole parts by the weights, the largest remainders first: the parts add up to it."""
+    shares = [total * w / sum(weights) for w in weights]
+    parts = [int(share) for share in shares]
+    largest = sorted(range(len(parts)), key=lambda i: shares[i] - parts[i], reverse=True)[: total - sum(parts)]
+    return [part + (i in largest) for i, part in enumerate(parts)]
+
+
+def add(counts, rid, n):
+    if n:
+        counts[rid] = counts.get(rid, 0) + n
+
+
+def dashboard(difficulty="Mythic", night=None, boss=None):
+    """GET /api/dashboard's answer under the page's filters (tier_id, night, boss): every number counted from
+    PULLS the way the site counts the stored pulls (app/routers/dashboard.py), the per-raider maps keyed by raider
+    id as a string."""
+    roster = [dict(id=i, name=n, role=role, class_name=cls, spec_name=spec, is_active=True)
+              for i, (n, role, cls, spec) in enumerate(ROSTER, 1)]
+    hidden = [dict(id=i, name=n, role=role, class_name=cls, spec_name=spec, is_active=False)
+              for i, (n, role, cls, spec) in enumerate(HIDDEN, len(ROSTER) + 1)]
+    s = {key: {} for key in ("pulls", "wipe_pulls", "deaths", "defs", "pots", "avoidable", "wipes_caused")}
+    fights = []
+    for n, pulls in PULLS[difficulty].items():
+        if night and n != night:
+            continue
+        present = [r for r in roster if r["name"] not in ABSENT.get(n, ())]
+        for place, (b, (kills, wipes, lost)) in enumerate(pulls.items()):
+            if boss and b != boss:
+                continue
+            fights += [(n, b, kills)] * (kills + wipes)
+            benched = {present[(j + place) % len(present)]["id"] for j in range(len(present) - LINEUP)}
+            lined = [r for r in present if r["id"] not in benched]
+            # A wipe pull counts at most its first two deaths: they fall to whoever dies often, and to some bosses
+            # more than to others.
+            luck = lambda r: 0.5 + roll(r["name"], b)
+            deaths = split(round(wipes * (1.6 + 0.4 * roll(b, n))), [trait(r, 0) * luck(r) for r in lined])
+            for r, dead in zip(lined, deaths):
+                rid = str(r["id"])
+                add(s["pulls"], rid, kills + wipes)
+                add(s["wipe_pulls"], rid, wipes)
+                add(s["deaths"], rid, dead)
+                add(s["defs"], rid, round((kills + wipes) * trait(r, 1)))
+                add(s["pots"], rid, round((kills + wipes) * trait(r, 2)))
+                add(s["avoidable"], rid, round((kills + wipes) * trait(r, 3) * luck(r)))
+                add(s["wipes_caused"], rid, round(lost * trait(r, 4) * luck(r)))
+    per_pull = lambda key: {rid: s[key].get(rid, 0) / n for rid, n in s["pulls"].items()}
+    s["death_rate"] = {rid: s["deaths"].get(rid, 0) / n for rid, n in s["wipe_pulls"].items()}
+    s["def_rate"], s["pot_rate"], s["avoidable_rate"] = (per_pull(key) for key in ("defs", "pots", "avoidable"))
+    # Deaths per wipe pull against the raid's: the worst fifth red, the next third yellow, the rest green; under
+    # MIN_PULLS wipe pulls grey, not judged.
+    ranked = sorted((rid for rid, n in s["wipe_pulls"].items() if n >= MIN_PULLS),
+                    key=lambda rid: s["death_rate"][rid], reverse=True)
+    red, yellow = max(1, round(len(ranked) * 0.20)), max(1, round(len(ranked) * 0.50))
+    s["death_colors"] = {str(r["id"]): "bg-secondary" for r in roster}
+    for rank, rid in enumerate(ranked):
+        s["death_colors"][rid] = ("bg-success" if not s["death_rate"][rid] else "bg-danger" if rank < red
+                                  else "bg-warning" if rank < yellow else "bg-success")
+    wiped = sum(s["wipe_pulls"].values())
+    s["summary"] = {"nights": len({n for n, _, _ in fights}), "pulls": len(fights),
+                    "killed": f"{len({b for _, b, k in fights if k})}/{len({b for _, b, _ in fights})}",
+                    "raid_death_rate": f"{sum(s['deaths'].values()) / wiped:.2f}" if wiped else "—"}
+    s = {key: s[key] for key in ("deaths", "defs", "pots", "pulls", "wipe_pulls", "death_rate", "def_rate", "pot_rate",
+                                 "avoidable", "avoidable_rate", "wipes_caused", "death_colors", "summary")}
+    # The night dropdown keeps the tier's every night; the boss dropdown narrows to the night's bosses.
+    shown = [n for n in PULLS[difficulty] if not night or n == night]
+    bosses = sorted({b for n in shown for b in PULLS[difficulty][n]}, key=boss_order_key)
+    return {"tier": TIER, "all_tiers": [TIER], "selected_tier_id": TIER["id"], "raiders": roster,
+            "hidden_raiders": hidden, "s": s, "min_pulls": MIN_PULLS, "raid_nights": list(PULLS[difficulty]),
+            "selected_night": night or "", "boss_names": bosses, "selected_boss": boss or ""}
+
+
+write("start", {
+    "GET__api_context.json": context(),
+    "GET__wcl_import_status.json": EMPTY,
+    "POST__wcl_import_run.json": EMPTY,
+    "GET__api_dashboard.json": dashboard(),
+    "GET__api_dashboard__tier_id_7.json": dashboard(),     # the address naming the tier, the only one: the same page
+    **{f"GET__api_dashboard__night_{n}.json": dashboard(night=n) for n in PULLS["Mythic"]},
+    **{f"GET__api_dashboard__boss_{b}.json": dashboard(boss=b) for b in RAID_ORDER[ZONE]},
+    **{f"POST__raiders_{i}_reactivate.json": {"ok": True}
+       for i in range(len(ROSTER) + 1, len(ROSTER) + len(HIDDEN) + 1)},     # a hidden raider brought back
 })
 
 (FIXTURES / "states.txt").write_text("\n".join(f"{name}: {len(files)} answers" for name, files in STATES.items()), encoding="utf-8")

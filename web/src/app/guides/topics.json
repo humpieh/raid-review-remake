@@ -1,5 +1,5 @@
 [
-  { "id": "start", "tab": "Start here", "title": "The sidebar and the words the site uses", "written": false },
+  { "id": "start", "tab": "Start here", "title": "The menu on the left and the words the site uses", "written": true },
   { "id": "dashboard", "tab": "Dashboard", "title": "Dashboard", "written": false },
   { "id": "bosses", "tab": "Bosses", "title": "Bosses", "written": false },
   { "id": "defensives", "tab": "Defensives", "title": "Defensives", "written": false },

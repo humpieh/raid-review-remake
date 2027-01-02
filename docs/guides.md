@@ -76,11 +76,14 @@ The pictures are captures of the built app, served on this computer with answers
 Warcraft Logs are never asked, and the guild is invented.
 
 1. Build the app: `cd web; npm run build`.
-2. Once, write the answers: `uv run python scripts/dev/guides/preview_fixtures.py`. They land in the folder
-   `raid-review-guides-preview/fixtures` of the system's temp folder, one folder per *state*. A state is one
-   scene of a guide (`new`, `running`, `done`, `switches`, `waiting`, `signin`, `guild-missing`: the Ingest
-   page's). The files are `<METHOD>__<path, slashes as underscores>.json`; a list in a file gives one answer per
-   request; a `.delay` file makes an answer wait. A guide for another page adds what that page asks.
+2. Write the answers: `uv run python scripts/dev/guides/preview_fixtures.py`, again whenever it changes. They
+   land in the folder `raid-review-guides-preview/fixtures` of the system's temp folder, one folder per *state*.
+   A state is one scene of a guide (`new`, `running`, `done`, `switches`, `waiting`, `signin`, `guild-missing`: the
+   Ingest page's; `start`: the Dashboard, full). The files are `<METHOD>__<path, slashes as underscores>.json`; a
+   list in a file gives one answer per request; a `.delay` file makes an answer wait. A guide for another page
+   adds what that page asks. The script takes the raid's boss names from the app itself, so run it with `uv`. The
+   made-up guild has one set of numbers everywhere: what the sidebar's two difficulty buttons say is counted from
+   the pulls the Dashboard counts.
 3. Serve: `uv run python scripts/dev/guides/preview_server.py`, then open `http://127.0.0.1:8765/live/`. Switch the
    state with `http://127.0.0.1:8765/__state?name=<state>`: it starts that state's answers over. The request log
    is at `/__log` (clear: `/__log?clear=1`): a question without an answer is listed there, and the page shows it
@@ -89,18 +92,28 @@ Warcraft Logs are never asked, and the guild is invented.
    service worker, and with the cookie question answered beforehand. A list's answers are counted per page: each
    page that opens gets its own mark, so a tab that is merely open (it asks the queue every 5 seconds) cannot
    take the answers a captured page is waiting for.
-4. Find the box and the circles' places. In a browser whose window is as wide as the scene's (`window` in its
-   line of `shots/`, 1936 by 1246 by default), open the scene at its zoom, run `scripts/dev/guides/markers.js` in
-   the page, and call `__cap({ crop, pad, right, marks })`: it answers the `crop` (the box, in the page's px at
-   that zoom) and each circle's `x` and `y`. Its comment says what a circle may point at (`gutter` between the
-   menu and the page, `left`, `right`, `above`, `below`).
+4. Say what each picture shows and where its circles go. A scene's line can name the box and the circles itself
+   (`around`, `marks`: step 5 says how), and the tool finds their places and prints them: that is the way for a new
+   picture. To find a box or a circle's place by hand instead (a cut that needs a certain shape, a circle to move),
+   in a browser whose window is as wide as the scene's (`window` in its line of `shots/`, 1936 by 1246 by
+   default), open the scene at its zoom, run `scripts/dev/guides/markers.js` in the page, and call
+   `__cap({ crop, pad, right, marks })`: it answers the `crop` (the box, in the page's px at that zoom) and each
+   circle's `x` and `y`. Its comment says what a circle may point at (`gutter` between the menu and the page,
+   `left`, `right`, `above`, `below`). The Ingest guide's circles were placed and tuned that way.
 5. Capture: `uv run --with pillow --with websocket-client python scripts/dev/guides/capture_pictures.py
    scripts/dev/guides/shots/<id>.json`. Numbers after the file limit the run to the pictures whose names start so
    (`03 07`): to take one again. Each line of that file names a scene: the preview's `state`; the app's `page`
    (what stands after the `#`); the `zoom`; the browser's `window` in px when it is not 1936 by 1246; a text the
-   page must show before the capture (`until`) and one it must have stopped showing (`gone`); the `settle` time in
-   milliseconds after that (1500 by default); the `box`; and the `dest` of the picture, from the repository's
-   root. The tool opens the computer's Chrome or Edge without a window, speaks to it through its DevTools
+   page must show before the capture (`until`, as the page shows it: a label it prints in capitals is capitals) and
+   one it must have stopped showing (`gone`); the `settle` time in
+   milliseconds after that (1500 by default); the box, either given (`box`, in the page's px at that zoom) or found
+   (`around`: the selectors of the elements it is grown around; `from`: a point to include; `pad`: the px around
+   them, and `padBottom`: another number at the bottom; `rightEl`: an element whose right edge it reaches;
+   `extraRight`: px more on the right); `marks`, the
+   circles to place (`n` and what each one points at, as in step 4: the tool prints every circle's place as a share
+   of the box, ready for the guide file's markers, and names a circle that points at nothing); and the `dest` of
+   the picture, from the repository's root.
+   The tool opens the computer's Chrome or Edge without a window, speaks to it through its DevTools
    protocol (the way Chrome DevTools MCP does), and takes a scene when its page shows what it is there for, not
    after a fixed time: the command line's own screenshot fires on a clock, and gave empty pages here. It writes
    two files per scene: the picture, and its `@2x` copy. Put the picture's `width` and `height` (the box) in the
@@ -115,7 +128,9 @@ Warcraft Logs are never asked, and the guild is invented.
    box's width; the new window's width is 1936 times the new zoom divided by the old one; the box's width
    becomes 1600 and its height is scaled by the same factor. The text in the picture is then about 2% smaller
    than it looked when the wider picture was shrunk. The Ingest guide's scenes 1, 2, 3 and 6 were taken again
-   that way on 2 January 2027, and no circle moved.
+   that way on 2 January 2027, and no circle moved. The same four were taken once more that day, after the
+   made-up guild's two difficulty buttons came to be counted from its own pulls (they now say Heroic 31 and
+   Mythic 140, as the Dashboard counts); no circle moved.
 7. Rebuild, open the guide, and look at every picture: does each circle sit on the thing its explanation names?
    Judge that on the built guide, not on the raw capture: a position read from a screenshot can be some 25 px
    off. Then the contrast audit (`/dev/contrast_audit.js` is served by the preview) in both themes, and the two
@@ -133,7 +148,25 @@ The Ingest guide's pictures (their scenes are in `scripts/dev/guides/shots/inges
 | `06-waiting-for-warcraft-logs` | `waiting` | 1.2513 (1615) | 1600 × 239 | the points line and the red message |
 | `07-sign-in-to-warcraft-logs` | `signin` | 1.5 (1936) | 1579 × 277 | the card that stands in place of the rest |
 
+The Start here guide's pictures (`scripts/dev/guides/shots/start.json`; their boxes and their circles' places are
+found by the tool, from what each scene names):
+
+| File | State | Zoom (window) | Own size | Shows |
+|---|---|---|---|---|
+| `01-the-site-as-it-opens` | `start` | 1.1561 (1633) | 1600 × 1246 | the Dashboard with the menu: 9 circles |
+| `02-the-menu-upper-part` | `start` | 2 (1936 × 2400) | 534 × 751 | the name, the guild, the difficulty, Analyse and its four pages: 8 |
+| `03-the-menu-data-and-help` | `start` | 2 (1936 × 2400) | 534 × 592 | Data with its three pages, Help with Guides, Copy page: 6 |
+| `04-the-bottom-of-the-menu` | `start` | 2 (1936 × 1660) | 534 × 225 | the switch, the name, Password and Sign out: 3 |
+| `05-the-filters-above-a-page` | `start` | 1.6 (1936) | 1299 × 171 | the four filters: 4 |
+
+A close-up of the menu is taken in a taller window, so that the whole menu is on it; its box is found from the
+elements it is to show (`around`) and widened 60 px past the menu's edge (`extraRight`), where its circles stand
+(`gutter`). The switch and the account sit at the bottom of the window, far below the pages, so they have a picture
+of their own, in a window just tall enough to keep them near the rest. A circle is not placed at the right edge of a
+wide picture, where its explanation would have no room beside what it points at. The circles of a whole page are
+numbered from the top down, as the eye reads.
+
 ## Status
 
-Written: **Ingest** (2 January 2027, a draft for the owner's review). To write, one at a time after that review:
-Start here, Dashboard, Bosses, Defensives, Mechanics, Guilds, Tiers, Raider page.
+Written: **Ingest** (2 January 2027, a draft the owner took as approved) and **Start here** (2 January 2027). To
+write, one at a time: Dashboard, Bosses, Defensives, Mechanics, Guilds, Tiers, Raider page.

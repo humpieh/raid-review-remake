@@ -1,19 +1,21 @@
 /*
  * Places the guides' numbered circles on a capture (docs/guides.md, "Taking the pictures").
  *
- * With the preview's page open in the browser (dark theme, the window about 1900 px wide), run this file in the
- * page's console, or through the browser tool's evaluate. Then, for each picture:
+ * With the preview's page open in the browser (dark theme, the window as wide as the scene's line in shots/ says),
+ * run this file in the page's console, or through the browser tool's evaluate. Then, for each picture:
  *
  *   document.body.style.zoom = '1.5'            a close-up: 1.3 to 1.6 for a whole page, 2 for the sidebar alone
  *   __zoomToFit('.rr-table tbody tr:nth-child(2)')   or: the zoom at which that element's bottom still fits
  *   __cap({ crop: ['.rr-ingest-controls'], pad: 36, marks: [{ n: 1, sel: '.rr-signin h2', at: 'left' }] })
  *
- * It answers { crop, marks, zoom }: the box to cut out of the screenshot (pixels of the screenshot, which are the
- * page's pixels at that zoom) and, for every mark, its place as a share of that box, for the guide file's markers.
- * Take the screenshot right after, without scrolling, and cut it with crop_pictures.py.
+ * It answers { crop, marks, zoom }: the box (the page's px at that zoom) and, for every mark, its place as a share
+ * of that box, for the guide file's markers. The box, the zoom and the window's size go into the scene's line in
+ * shots/, and capture_pictures.py takes the picture there.
  *
  * crop: the elements the box is grown around; from: a point to include (the page's corner [0, 0]); pad: CSS px
- * around them (12); right: the box's right edge, to widen it (1918 leaves out the scrollbar).
+ * around them (12; padBottom: the same at the bottom, when it is to be less); right: the box's right edge, to widen it (1918 leaves out the scrollbar); rightEl: an element
+ * whose right edge the box reaches; extraRight: px more on the right, room for the circles of a close-up;
+ * frame: a box given as it is ([left, top, width, height]): the circles are counted against it.
  * marks: n, and what it points at: sel (or all and index for the n-th of many), text to measure an inline text,
  * and at: gutter (between the menu and the page), left, right, inright, above, below (dy in CSS px) or centre.
  */
@@ -43,12 +45,26 @@ window.__cap = function (spec) {
     t = Math.min(t, spec.from[1]);
   }
   const pad = (spec.pad === undefined ? 12 : spec.pad) * z;
+  const padBottom = (spec.padBottom === undefined ? pad : spec.padBottom) * z;
   l = Math.max(0, l - pad);
   t = Math.max(0, t - pad);
   r = Math.min(window.innerWidth, r + pad);
-  b = Math.min(window.innerHeight, b + pad);
+  b = Math.min(window.innerHeight, b + padBottom);
   if (spec.right) {
     r = Math.max(r, Math.min(window.innerWidth - 18, spec.right));
+  }
+  if (spec.rightEl && q(spec.rightEl)) {
+    r = Math.max(r, rect(q(spec.rightEl)).right);
+  }
+  if (spec.extraRight) {
+    r = Math.min(window.innerWidth, r + spec.extraRight);
+  }
+  if (spec.frame) {
+    // A box given as it is: the circles are counted against it.
+    l = spec.frame[0];
+    t = spec.frame[1];
+    r = l + spec.frame[2];
+    b = t + spec.frame[3];
   }
   const crop = [Math.round(l), Math.round(t), Math.round(r - l), Math.round(b - t)];
   const marks = [];

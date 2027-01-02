@@ -1,0 +1,70 @@
+[
+  {
+    "state": "start", "page": "/dashboard", "zoom": 1.1561, "window": [1633, 1246], "until": "Bramblewick",
+    "box": [0, 0, 1600, 1246],
+    "marks": [
+      { "n": 1, "sel": ".rr-dashboard .rr-guide-link", "at": "right" },
+      { "n": 2, "sel": ".rr-dashboard app-filter-bar", "at": "left" },
+      { "n": 3, "sel": ".rr-guild-toggle", "at": "gutter" },
+      { "n": 4, "sel": ".rr-difficulty", "at": "gutter" },
+      { "n": 5, "sel": ".rr-dashboard .rr-stats", "at": "above", "dy": 8 },
+      { "n": 6, "sel": "nav[aria-label='Pages']", "at": "gutter" },
+      { "n": 7, "sel": ".rr-dashboard .rr-table-wrap", "at": "left" },
+      { "n": 8, "sel": ".rr-switch", "at": "gutter" },
+      { "n": 9, "sel": ".rr-officer", "at": "gutter" }
+    ],
+    "dest": "web/public/guides/start/01-the-site-as-it-opens.webp"
+  },
+  {
+    "state": "start", "page": "/dashboard", "zoom": 2, "window": [1936, 2400], "until": "Bramblewick",
+    "around": [".rr-brand", ".rr-difficulty", "nav[aria-label='Pages'] a.rr-nav-link:nth-of-type(4)"], "from": [0, 0],
+    "pad": 12, "rightEl": "aside.rr-sidebar", "extraRight": 60,
+    "marks": [
+      { "n": 1, "sel": ".rr-brand", "at": "gutter" },
+      { "n": 2, "sel": ".rr-guild-toggle", "at": "gutter" },
+      { "n": 3, "sel": ".rr-difficulty", "at": "gutter" },
+      { "n": 4, "sel": "nav[aria-label='Pages'] .rr-nav-label:nth-of-type(1)", "at": "gutter" },
+      { "n": 5, "all": "nav[aria-label='Pages'] a.rr-nav-link", "index": 0, "at": "gutter" },
+      { "n": 6, "all": "nav[aria-label='Pages'] a.rr-nav-link", "index": 1, "at": "gutter" },
+      { "n": 7, "all": "nav[aria-label='Pages'] a.rr-nav-link", "index": 2, "at": "gutter" },
+      { "n": 8, "all": "nav[aria-label='Pages'] a.rr-nav-link", "index": 3, "at": "gutter" }
+    ],
+    "dest": "web/public/guides/start/02-the-menu-upper-part.webp"
+  },
+  {
+    "state": "start", "page": "/dashboard", "zoom": 2, "window": [1936, 2400], "until": "Bramblewick",
+    "around": ["nav[aria-label='Pages'] .rr-nav-label:nth-of-type(2)", "app-copy-page"], "pad": 12,
+    "rightEl": "aside.rr-sidebar", "extraRight": 60,
+    "marks": [
+      { "n": 1, "sel": "nav[aria-label='Pages'] .rr-nav-label:nth-of-type(2)", "at": "gutter" },
+      { "n": 2, "all": "nav[aria-label='Pages'] a.rr-nav-link", "index": 4, "at": "gutter" },
+      { "n": 3, "all": "nav[aria-label='Pages'] a.rr-nav-link", "index": 5, "at": "gutter" },
+      { "n": 4, "all": "nav[aria-label='Pages'] a.rr-nav-link", "index": 6, "at": "gutter" },
+      { "n": 5, "all": "nav[aria-label='Pages'] a.rr-nav-link", "index": 7, "at": "gutter" },
+      { "n": 6, "sel": "app-copy-page", "at": "gutter" }
+    ],
+    "dest": "web/public/guides/start/03-the-menu-data-and-help.webp"
+  },
+  {
+    "state": "start", "page": "/dashboard", "zoom": 2, "window": [1936, 1660], "until": "Bramblewick",
+    "around": [".rr-switch", ".rr-officer"], "pad": 12,
+    "rightEl": "aside.rr-sidebar", "extraRight": 60,
+    "marks": [
+      { "n": 1, "sel": ".rr-switch", "at": "gutter" },
+      { "n": 2, "sel": ".rr-officer-name", "at": "gutter" },
+      { "n": 3, "sel": ".rr-officer-links", "at": "gutter" }
+    ],
+    "dest": "web/public/guides/start/04-the-bottom-of-the-menu.webp"
+  },
+  {
+    "state": "start", "page": "/dashboard", "zoom": 1.6, "window": [1936, 1246], "until": "Bramblewick",
+    "around": [".rr-dashboard app-filter-bar"], "pad": 36, "padBottom": 20,
+    "marks": [
+      { "n": 1, "sel": ".rr-dashboard app-filter-bar label.rr-filter:nth-of-type(1)", "at": "left" },
+      { "n": 2, "sel": ".rr-dashboard app-filter-bar label.rr-filter:nth-of-type(2)", "at": "above", "dy": 22 },
+      { "n": 3, "sel": ".rr-dashboard app-filter-bar label.rr-filter:nth-of-type(3)", "at": "above", "dy": 22 },
+      { "n": 4, "sel": ".rr-dashboard app-filter-bar label.rr-filter-narrow", "at": "above", "dy": 22 }
+    ],
+    "dest": "web/public/guides/start/05-the-filters-above-a-page.webp"
+  }
+]

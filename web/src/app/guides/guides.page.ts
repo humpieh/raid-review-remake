@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import ingestJson from './content/ingest.json';
+import startJson from './content/start.json';
 import topicsJson from './topics.json';
 import {
   Guide,
@@ -16,7 +17,7 @@ import {
 } from './guides.model';
 
 /** Every written guide by its id, read and checked once, here: a new guide is a file and one line. */
-const GUIDES: Record<string, Guide> = { ingest: readGuide(ingestJson) };
+const GUIDES: Record<string, Guide> = { start: readGuide(startJson), ingest: readGuide(ingestJson) };
 
 type PictureBlock = Extract<GuideBlock, { type: 'picture' }>;
 
