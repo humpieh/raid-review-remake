@@ -89,10 +89,12 @@
   position: relative;
 }
 
+/* The edge is a shadow, not a border: a border would make the picture two px narrower than its own size, and a
+ * browser softens whatever it has to shrink (docs/guides.md). */
 .rr-guide-shot-frame {
   overflow: hidden;
-  border: 1px solid var(--rr-edge);
   border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--rr-edge);
 }
 
 .rr-guide-shot-frame img {

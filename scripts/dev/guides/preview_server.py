@@ -9,19 +9,24 @@ and nothing is asked of the real site or of Warcraft Logs.
 
 Answers: <work>/fixtures/<state>/<METHOD>__<path, slashes as underscores>.json, where <work> is the folder
 raid-review-guides-preview in the system's temp folder. A list in that file gives one answer per request, the last
-one repeating. A file of the same name ending in .delay holds the seconds to wait first. A question with a query
+one repeating, counted per page: each page that opens is given its own mark, so a page that is merely open (a tab
+of the owner's, asking the queue every few seconds) cannot take the answers a captured page is waiting for. A file of the same name ending in .delay holds the seconds to wait first. A question with a query
 gets its own file when one exists: GET__wcl_reports__refresh_true.json.
 Switch the state: http://127.0.0.1:8765/__state?name=<state>  (it starts that state's answers over)
 The request log: /__log  (clear: /__log?clear=1).  The audit scripts of scripts/dev are served under /dev/.
-The page is served with the desktop mark, so the app registers no service worker here.
+The page takes the zoom it is to be shown at: /live/?zoom=1.37#/ingest  (capture_pictures.py uses it).
+The page is served with the desktop mark, so the app registers no service worker here, and with the cookie
+question answered beforehand (a new browser profile would show the notice over the page).
 """
 
 import json
 import pathlib
+import re
 import tempfile
 import threading
 import time
 import urllib.parse
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -46,6 +51,7 @@ LEAVE = ("self.addEventListener('install',function(){self.skipWaiting()});"
 LOCK = threading.Lock()
 SEEN = {}
 STATE = ""
+CLIENT_COOKIE = "rr_preview_client"
 
 
 def states():
@@ -85,13 +91,23 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def _send(self, status, body, kind):
+    def _send(self, status, body, kind, headers=()):
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        for name, value in headers:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
+
+    def client(self):
+        """The mark a page was served with: its turns in an answer list are counted apart from every other page's."""
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == CLIENT_COOKIE:
+                return value
+        return ""
 
     def _json(self, status, data):
         self._send(status, json.dumps(data).encode("utf-8"), "application/json")
@@ -135,8 +151,16 @@ class Handler(BaseHTTPRequestHandler):
             if not (DIST / "index.html").is_file():
                 return self._send(503, b"Build the app first: cd web; npm run build", "text/plain; charset=utf-8")
             page = (DIST / "index.html").read_text(encoding="utf-8")
-            page = page.replace("<head>", '<head>\n<meta name="raid-review-desktop" content="1">', 1)
-            return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+            # The cookie question is answered beforehand: a new browser profile would show the notice over the page.
+            head = ('<head>\n<meta name="raid-review-desktop" content="1">\n'
+                    '<script>try{localStorage.setItem("rr-cookie-choice","necessary")}catch(e){}</script>')
+            zoom = (query.get("zoom") or [""])[0]
+            if re.fullmatch(r"\d+(\.\d+)?", zoom):
+                head += ('\n<script>document.addEventListener("DOMContentLoaded",function()'
+                         '{document.body.style.zoom="' + zoom + '";});</script>')
+            page = page.replace("<head>", head, 1)
+            return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8",
+                              [("Set-Cookie", f"{CLIENT_COOKIE}={uuid.uuid4().hex}; Path=/; SameSite=Lax")])
         if path.startswith("/live/"):
             relative = path[len("/live/"):]
             return self._file(DIST, relative) if relative else self._send(404, b"not found", "text/plain; charset=utf-8")
@@ -164,8 +188,9 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(float(delay.read_text(encoding="utf-8").strip() or 0))
         if isinstance(data, list):
             with LOCK:
-                index = SEEN.get(file.name, 0)
-                SEEN[file.name] = index + 1
+                key = (self.client(), file.name)
+                index = SEEN.get(key, 0)
+                SEEN[key] = index + 1
             data = data[min(index, len(data) - 1)]
         note(f"{state}  {method} {path}  ->  {file.name}")
         self._json(200, data)

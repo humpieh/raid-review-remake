@@ -41,6 +41,7 @@
                 <div class="rr-guide-shot-frame">
                   <img
                     [src]="'guides/' + guide.id + '/' + block.picture.file"
+                    [attr.srcset]="sources(block.picture)"
                     [alt]="block.picture.alt"
                     [width]="block.picture.width"
                     [height]="block.picture.height"

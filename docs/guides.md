@@ -19,13 +19,13 @@ The page is at `/live/#/guides/<id>` ("Help" in the menu); `/live/#/guides` open
 |---|---|
 | `web/src/app/guides/topics.json` | The tabs, in order: `id`, the tab's word, the guide's `title`, and `written` |
 | `web/src/app/guides/content/<id>.json` | A written guide: its `title`, `intro` and `blocks` |
-| `web/public/guides/<id>/NN-<name>.webp` | Its pictures, served to the app at `/live/guides/<id>/` |
+| `web/public/guides/<id>/NN-<name>.webp` | Its pictures, served to the app at `/live/guides/<id>/`, each with a copy `NN-<name>@2x.webp` that holds two pixels per page pixel |
 | `web/src/app/guides/guides.page.{ts,html,css}` | The page: the tabs, each picture with its circles, the explanations |
-| `web/src/app/guides/guides.model.ts` | What a guide's file may hold; `readGuide` checks a file once, when the page's code loads |
+| `web/src/app/guides/guides.model.ts` | What a guide's file may hold; `readGuide` checks a file once, when the page's code loads; `denserFile` names a picture's copy |
 | `web/src/app/guides/guide-link.component.ts` | The Guide button beside a page's title |
 | `web/src/styles.css` | `--rr-guide-mark` and `--rr-guide-mark-ink`, a circle's two colours: the same in both themes, because the pictures are dark in both |
 | `tests/test_guides.py`, `web/src/app/guides/guides.page.spec.ts` | The files, and the page |
-| `scripts/dev/guides/` | The tools that take the pictures (below) |
+| `scripts/dev/guides/` | The tools that take the pictures (below), and `shots/` with each guide's scenes |
 
 ## A guide's file
 
@@ -33,9 +33,9 @@ A guide is `id`, `title`, `intro` and `blocks`. Each block is one of:
 
 - `paragraph`: `text`.
 - `picture`: an optional `heading`, the `picture` (`file`, `alt`, `width`, `height`, `caption`, `markers`) and
-  `items`. A marker is `n`, `x`, `y`: its place as a share (0 to 100) of the picture's width and height. The
-  markers are numbered 1, 2, 3, and every one has its explanation: an item with the same `n`, a `title` and a
-  `text`.
+  `items`. `width` and `height` are the file's own size. A marker is `n`, `x`, `y`: its place as a share (0 to
+  100) of the picture's width and height. The markers are numbered 1, 2, 3, and every one has its explanation: an
+  item with the same `n`, a `title` and a `text`.
 - `steps`: a `heading` and `steps`.
 - `notes`: a `heading`, an optional `intro`, and `notes` of `title` and `text`: what the page can say, and what
   to do then.
@@ -44,12 +44,12 @@ A guide is `id`, `title`, `intro` and `blocks`. Each block is one of:
 The rules (AGENTS.md; the tests hold most of them): every text is plain, the app inserts no HTML; difficulties
 are said by name; times are 24-hour; no Warcraft terms are explained; a picture is referred to by the number of
 its heading ("picture 7"), so number the headings in order and let the text say "picture" only for parts that
-have one.
+have one; a picture is no wider than the reading width, 1600 px, and its copy is there beside it.
 
 A new guide is: its line in `topics.json` (with `written: true`), `content/<id>.json`, the file's import and one
-entry in `GUIDES` (`guides.page.ts`), its pictures, and its counts in `guides.page.spec.ts`. A tab that is not
-written is disabled and says "Not written yet"; its address shows a card that says so, with a link to what is
-written.
+entry in `GUIDES` (`guides.page.ts`), its pictures and their copies, and its counts in `guides.page.spec.ts`. A
+tab that is not written is disabled and says "Not written yet"; its address shows a card that says so, with a
+link to what is written.
 
 ## The page
 
@@ -58,8 +58,14 @@ written.
   circle, in a small card; on a touch screen a tap does, and it stays until a tap elsewhere on the picture; with
   the keyboard it shows while the circle has the focus. Clicking a circle brings its explanation under the picture
   into view.
-- "Open the picture full size" shows the capture alone, at its own size.
-- A picture wider than the content is shown smaller; a narrower one keeps its own size (the sidebar close-up).
+- A picture is shown at its own size, never wider. The content is wider than that in a window of about 1930 px or
+  wider, which is what the pictures are made for: there a browser shows them pixel for pixel. A browser softens a
+  picture it has to shrink, so a narrower window shows it a little softer; that cannot be helped.
+- Each picture has a copy with two pixels per page pixel, named with the picture in its `srcset`. A browser takes
+  the copy on a screen with dense pixels, so the picture is sharp there too.
+- The picture's edge is a shadow, not a border: a border would make the picture two px narrower than its own
+  size, and the browser would soften it.
+- "Open the picture full size" shows the picture alone, at its own size.
 - The **Guide** button stands beside the page's title, in the page's title row (`.rr-title-row`,
   `web/src/app/shared/rr-common.css`); on a raider's page at the end of the name card's row of quiet links,
   because the card's corner holds the number tiles.
@@ -78,33 +84,54 @@ Warcraft Logs are never asked, and the guild is invented.
 3. Serve: `uv run python scripts/dev/guides/preview_server.py`, then open `http://127.0.0.1:8765/live/`. Switch the
    state with `http://127.0.0.1:8765/__state?name=<state>`: it starts that state's answers over. The request log
    is at `/__log` (clear: `/__log?clear=1`): a question without an answer is listed there, and the page shows it
-   as "Raid Review answered HTTP 404".
-4. Capture, in the browser, in dark mode, with the window about 1900 px wide:
-   - reload the page after switching state (the app asks its questions then);
-   - set the size: `document.body.style.zoom = '1.5'` (1.3 to 1.6 for a whole page, 2 for the menu alone; the
-     menu keeps its shape down to a 900 px window);
-   - run `scripts/dev/guides/markers.js` in the page, and call `__cap({ crop, pad, right, marks })`: it answers
-     the `crop` (the box to cut out of the screenshot) and each mark's `x` and `y`. Its comment says what a mark
-     may point at (`gutter` between the menu and the page, `left`, `right`, `above`, `below`);
-   - take the screenshot at once, without scrolling.
-5. Cut: `uv run --with pillow python scripts/dev/guides/crop_pictures.py jobs.json` (a list of `src`, `box`,
-   `dest`), into `web/public/guides/<id>/NN-<name>.webp`. Put each file's `width` and `height` in the guide file.
-6. Rebuild, open the guide, and look at every picture: does each circle sit on the thing its explanation names?
+   as "Raid Review answered HTTP 404". The page takes the zoom it is to be shown at:
+   `http://127.0.0.1:8765/live/?zoom=1.1561#/ingest`. It comes with the desktop mark, so the app registers no
+   service worker, and with the cookie question answered beforehand. A list's answers are counted per page: each
+   page that opens gets its own mark, so a tab that is merely open (it asks the queue every 5 seconds) cannot
+   take the answers a captured page is waiting for.
+4. Find the box and the circles' places. In a browser whose window is as wide as the scene's (`window` in its
+   line of `shots/`, 1936 by 1246 by default), open the scene at its zoom, run `scripts/dev/guides/markers.js` in
+   the page, and call `__cap({ crop, pad, right, marks })`: it answers the `crop` (the box, in the page's px at
+   that zoom) and each circle's `x` and `y`. Its comment says what a circle may point at (`gutter` between the
+   menu and the page, `left`, `right`, `above`, `below`).
+5. Capture: `uv run --with pillow --with websocket-client python scripts/dev/guides/capture_pictures.py
+   scripts/dev/guides/shots/<id>.json`. Numbers after the file limit the run to the pictures whose names start so
+   (`03 07`): to take one again. Each line of that file names a scene: the preview's `state`; the app's `page`
+   (what stands after the `#`); the `zoom`; the browser's `window` in px when it is not 1936 by 1246; a text the
+   page must show before the capture (`until`) and one it must have stopped showing (`gone`); the `settle` time in
+   milliseconds after that (1500 by default); the `box`; and the `dest` of the picture, from the repository's
+   root. The tool opens the computer's Chrome or Edge without a window, speaks to it through its DevTools
+   protocol (the way Chrome DevTools MCP does), and takes a scene when its page shows what it is there for, not
+   after a fixed time: the command line's own screenshot fires on a clock, and gave empty pages here. It writes
+   two files per scene: the picture, and its `@2x` copy. Put the picture's `width` and `height` (the box) in the
+   guide file.
+6. Keep each picture within the reading width, 1600 px. A browser softens whatever it has to shrink, and on
+   2 January 2027 the owner found the text slightly blurry: the pictures were about 1,900 px wide and were shown
+   in 1,620. A sharper file does not help there (measured: a file with two pixels per page pixel, shown at the
+   same width, is as soft); only not shrinking it does. A whole page is wider than 1600 px at a zoom that makes
+   its text readable, and the page's layout depends on the width it is given in its own px (the window's width
+   divided by the zoom). So a wide scene keeps its layout, and every circle's place (the places are shares), when
+   it is taken at a lower zoom in a narrower window: the new zoom is the old one times 1600 divided by the old
+   box's width; the new window's width is 1936 times the new zoom divided by the old one; the box's width
+   becomes 1600 and its height is scaled by the same factor. The text in the picture is then about 2% smaller
+   than it looked when the wider picture was shrunk. The Ingest guide's scenes 1, 2, 3 and 6 were taken again
+   that way on 2 January 2027, and no circle moved.
+7. Rebuild, open the guide, and look at every picture: does each circle sit on the thing its explanation names?
    Judge that on the built guide, not on the raw capture: a position read from a screenshot can be some 25 px
    off. Then the contrast audit (`/dev/contrast_audit.js` is served by the preview) in both themes, and the two
    test files.
 
-The Ingest guide's pictures:
+The Ingest guide's pictures (their scenes are in `scripts/dev/guides/shots/ingest.json`):
 
-| File | State | Zoom | Shows |
-|---|---|---|---|
-| `01-the-page-as-it-opens` | `new` | 1.37 | the page when no import is going on: 17 circles |
-| `02-while-the-import-runs` | `running` | 1.35 | the panel, the menu's own panel, the list's statuses |
-| `03-when-the-run-has-ended` | `done`, Ingest open | 1.6 | the result in the page's panel |
-| `04-the-note-in-the-sidebar` | `done`, Dashboard open | 2 | the same result as the note under Ingest in the menu |
-| `05-the-two-switches-on` | `switches` | 1.5 | live mode and auto-import on, with their lines |
-| `06-waiting-for-warcraft-logs` | `waiting` | 1.5 | the points line and the red message |
-| `07-sign-in-to-warcraft-logs` | `signin` | 1.5 | the card that stands in place of the rest |
+| File | State | Zoom (window) | Own size | Shows |
+|---|---|---|---|---|
+| `01-the-page-as-it-opens` | `new` | 1.1561 (1633) | 1600 × 1019 | the page when no import is going on: 17 circles |
+| `02-while-the-import-runs` | `running` | 1.1262 (1615) | 1600 × 989 | the panel, the menu's own panel, the list's statuses |
+| `03-when-the-run-has-ended` | `done`, Ingest open | 1.3347 (1615) | 1600 × 962 | the result in the page's panel |
+| `04-the-note-in-the-sidebar` | `done`, Dashboard open | 2 (1936) | 500 × 451 | the same result as the note under Ingest in the menu |
+| `05-the-two-switches-on` | `switches` | 1.5 (1936) | 1579 × 398 | live mode and auto-import on, with their lines |
+| `06-waiting-for-warcraft-logs` | `waiting` | 1.2513 (1615) | 1600 × 239 | the points line and the red message |
+| `07-sign-in-to-warcraft-logs` | `signin` | 1.5 (1936) | 1579 × 277 | the card that stands in place of the rest |
 
 ## Status
 

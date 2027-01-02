@@ -4,7 +4,16 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import ingestJson from './content/ingest.json';
 import topicsJson from './topics.json';
-import { Guide, GuideBlock, GuideItem, GuideMarker, GuideTopic, readGuide } from './guides.model';
+import {
+  Guide,
+  GuideBlock,
+  GuideItem,
+  GuideMarker,
+  GuidePicture,
+  GuideTopic,
+  denserFile,
+  readGuide,
+} from './guides.model';
 
 /** Every written guide by its id, read and checked once, here: a new guide is a file and one line. */
 const GUIDES: Record<string, Guide> = { ingest: readGuide(ingestJson) };
@@ -93,6 +102,12 @@ export class GuidesPage {
   /** Where the shown explanation stands: at its circle, as a share of the picture. */
   protected tipStyle(marker: GuideMarker): string {
     return `--x: ${marker.x}%; --y: ${marker.y}%`;
+  }
+
+  /** A picture and its copy with two pixels per page pixel: the browser takes the copy on a screen with dense pixels. */
+  protected sources(picture: GuidePicture): string {
+    const file = `guides/${this.guide()?.id}/${picture.file}`;
+    return `${file} 1x, ${denserFile(file)} 2x`;
   }
 
   /** The pointer comes to rest on a circle, or the keyboard's focus does. */

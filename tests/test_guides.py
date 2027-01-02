@@ -3,8 +3,8 @@
 A guide is a JSON file of plain text and real captures of the app. These tests check the files the way the
 page's own reader does (guides.model.ts), so that a wrong number or a missing picture is caught here and not
 on the page: every written topic has its file, the marks are numbered with their explanations, every picture
-is there at the size the guide says, and no text carries markup, an AM/PM time or a difficulty said as a
-number (AGENTS.md).
+is there at the size the guide says, with its copy for dense screens, no picture is wider than the reading width,
+and no text carries markup, an AM/PM time or a difficulty said as a number (AGENTS.md).
 """
 
 import json
@@ -16,6 +16,7 @@ import pytest
 WEB = Path(__file__).resolve().parents[1] / "web"
 GUIDES = WEB / "src" / "app" / "guides"
 KINDS = {"paragraph", "picture", "steps", "notes", "quote"}
+READING_WIDTH = 1600  # docs/guides.md: the width a picture's own size stays within
 
 
 def topics() -> list[dict]:
@@ -88,6 +89,8 @@ def test_the_guide_file_is_whole(topic_id):
         else:
             picture = block["picture"]
             assert picture["alt"] and picture["caption"]
+            # its own width is within the reading width, so that no browser has to shrink it (docs/guides.md)
+            assert picture["width"] <= READING_WIDTH, picture["file"]
             numbers = [marker["n"] for marker in picture["markers"]]
             assert numbers == list(range(1, len(numbers) + 1)), "the marks are numbered 1, 2, 3 in order"
             assert [item["n"] for item in block["items"]] == numbers, "every mark has its explanation"
@@ -111,6 +114,10 @@ def test_every_picture_is_there_at_the_said_size(picture):
     else:
         pytest.fail(f"no file web/public/guides/<guide>/{name}")
     assert webp_size(path.read_bytes()) == (picture["width"], picture["height"]), name
+    # and its copy with two pixels per page pixel, which a browser takes on a screen with dense pixels
+    denser = path.with_name(f"{path.stem}@2x{path.suffix}")
+    assert denser.is_file(), f"no file {denser.name}"
+    assert webp_size(denser.read_bytes()) == (picture["width"] * 2, picture["height"] * 2), denser.name
 
 
 @pytest.mark.parametrize("topic_id", written())

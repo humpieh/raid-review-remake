@@ -14,11 +14,17 @@ export interface GuidePicture {
   /** The file's name under web/public/guides/<guide>/, served from /guides/<guide>/. */
   file: string;
   alt: string;
-  /** The picture's own size in pixels. */
+  /** The picture's own size in px. Its width is within the reading width (docs/guides.md), so that a browser never
+   * has to shrink it: a browser softens whatever it shrinks. */
   width: number;
   height: number;
   caption: string;
   markers: GuideMarker[];
+}
+
+/** The same picture with two pixels per page pixel, for a screen with dense pixels: the guide's srcset names both. */
+export function denserFile(file: string): string {
+  return file.replace(/(\.[A-Za-z0-9]+)$/, '@2x$1');
 }
 
 /** One numbered explanation under a picture. */

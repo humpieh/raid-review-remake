@@ -72,6 +72,12 @@ describe('the Guides page', () => {
     expect(tabs.filter((tab) => tab.disabled).length).toBe(tabs.length - 1);
     const shots = [...root.querySelectorAll<HTMLElement>('.rr-guide-shot')];
     expect(shots.length).toBe(7);
+    // a picture is never shown wider than its own size, which is within the reading width: no screen has to shrink it
+    expect(shots.map((shot) => shot.style.maxWidth)).toEqual(['1600px', '1600px', '1600px', '500px', '1579px', '1600px', '1579px']);
+    // and the browser takes the copy with two pixels per page pixel on a screen with dense pixels
+    const sets = [...root.querySelectorAll<HTMLImageElement>('.rr-guide-shot img')].map((image) => image.getAttribute('srcset'));
+    expect(sets[0]).toBe('guides/ingest/01-the-page-as-it-opens.webp 1x, guides/ingest/01-the-page-as-it-opens@2x.webp 2x');
+    expect(sets.every((set) => /^(guides\/ingest\/.+)\.webp 1x, \1@2x\.webp 2x$/.test(set ?? ''))).toBe(true);
     const sources = shots.map((shot) => shot.querySelector('img')?.getAttribute('src') ?? '');
     expect(sources.every((src) => /^guides\/ingest\/\d\d-[a-z-]+\.webp$/.test(src))).toBe(true);
     expect(sources[0]).toBe('guides/ingest/01-the-page-as-it-opens.webp');

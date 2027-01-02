@@ -13,8 +13,8 @@
       "picture": {
         "file": "01-the-page-as-it-opens.webp",
         "alt": "The Ingest page with the menu on the left, the two switches off, and a list of six logs of which three are imported, two failed and one not imported.",
-        "width": 1896,
-        "height": 1208,
+        "width": 1600,
+        "height": 1019,
         "caption": "The Ingest page as it opens when no import is going on.",
         "markers": [
           { "n": 1, "x": 15.1, "y": 47.5 },
@@ -84,8 +84,8 @@
       "picture": {
         "file": "02-while-the-import-runs.webp",
         "alt": "The Ingest page during an import: a panel at the top says Importing 3 of 5 logs with a progress bar, one log Importing, two Queued with a Cancel link and two Imported. The menu on the left shows Importing 3 of 5 under Ingest.",
-        "width": 1918,
-        "height": 1186,
+        "width": 1600,
+        "height": 989,
         "caption": "The Ingest page while five logs are being imported; two are done.",
         "markers": [
           { "n": 1, "x": 16.6, "y": 54.0 },
@@ -125,8 +125,8 @@
       "picture": {
         "file": "03-when-the-run-has-ended.webp",
         "alt": "The Ingest page after an import: the panel at the top says 4 logs imported, 1 failed and lists the failed log with the reason Warcraft Logs did not answer. In the list the same log says Failed.",
-        "width": 1918,
-        "height": 1153,
+        "width": 1600,
+        "height": 962,
         "caption": "The Ingest page after a run of five logs: four imported, one failed.",
         "markers": [
           { "n": 1, "x": 19.7, "y": 21.8 },
@@ -200,8 +200,8 @@
       "picture": {
         "file": "06-waiting-for-warcraft-logs.webp",
         "alt": "The top of the Ingest page: the points line says none left this hour, resets 21:40, and a red message says Waiting for Warcraft Logs, it allows requests again at 21:40. The log list returns then. The menu says Waiting for Warcraft Logs until 21:40.",
-        "width": 1918,
-        "height": 286,
+        "width": 1600,
+        "height": 239,
         "caption": "The page when Warcraft Logs has no more to give for this hour.",
         "markers": [
           { "n": 1, "x": 18.5, "y": 80.4 },

@@ -1,0 +1,64 @@
+[
+  {
+    "state": "new",
+    "page": "/ingest",
+    "zoom": 1.1561,
+    "window": [1633, 1246],
+    "until": "Import Mythic logs",
+    "gone": "Reading the difficulties",
+    "box": [0, 0, 1600, 1019],
+    "dest": "web/public/guides/ingest/01-the-page-as-it-opens.webp"
+  },
+  {
+    "state": "running",
+    "page": "/ingest",
+    "zoom": 1.1262,
+    "window": [1615, 1246],
+    "until": "Importing 3 of 5",
+    "settle": 300,
+    "box": [0, 0, 1600, 989],
+    "dest": "web/public/guides/ingest/02-while-the-import-runs.webp"
+  },
+  {
+    "state": "done",
+    "page": "/ingest",
+    "zoom": 1.3347,
+    "window": [1615, 1246],
+    "until": "logs imported",
+    "box": [0, 0, 1600, 962],
+    "dest": "web/public/guides/ingest/03-when-the-run-has-ended.webp"
+  },
+  {
+    "state": "done",
+    "page": "/dashboard",
+    "zoom": 2,
+    "until": "logs imported",
+    "box": [0, 701, 500, 451],
+    "dest": "web/public/guides/ingest/04-the-note-in-the-sidebar.webp"
+  },
+  {
+    "state": "switches",
+    "page": "/ingest",
+    "zoom": 1.5,
+    "until": "Following",
+    "box": [348, 141, 1579, 398],
+    "dest": "web/public/guides/ingest/05-the-two-switches-on.webp"
+  },
+  {
+    "state": "waiting",
+    "page": "/ingest",
+    "zoom": 1.2513,
+    "window": [1615, 1246],
+    "until": "Waiting for Warcraft Logs",
+    "box": [0, 0, 1600, 239],
+    "dest": "web/public/guides/ingest/06-waiting-for-warcraft-logs.webp"
+  },
+  {
+    "state": "signin",
+    "page": "/ingest",
+    "zoom": 1.5,
+    "until": "Sign in with Warcraft Logs",
+    "box": [348, 105, 1579, 277],
+    "dest": "web/public/guides/ingest/07-sign-in-to-warcraft-logs.webp"
+  }
+]
