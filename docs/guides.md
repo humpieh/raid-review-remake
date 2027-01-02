@@ -54,8 +54,10 @@ written.
 ## The page
 
 - It loads when it is opened, and so do its pictures: nothing of the guides is in the app's first load.
-- A circle and its explanation light each other: rest the pointer on either, or pick a circle to bring its
-  explanation into view.
+- A circle and its explanation light each other. Resting the pointer on a circle also shows the explanation at the
+  circle, in a small card; on a touch screen a tap does, and it stays until a tap elsewhere on the picture; with
+  the keyboard it shows while the circle has the focus. Clicking a circle brings its explanation under the picture
+  into view.
 - "Open the picture full size" shows the capture alone, at its own size.
 - A picture wider than the content is shown smaller; a narrower one keeps its own size (the sidebar close-up).
 - The **Guide** button stands beside the page's title, in the page's title row (`.rr-title-row`,

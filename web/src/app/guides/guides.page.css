@@ -83,14 +83,19 @@
   margin: 0;
 }
 
+/* The capture lies in a frame clipped to its rounded corners; the circles and their explanation stand over it,
+ * and the explanation may stand out over the frame's edge rather than be cut off. */
 .rr-guide-shot {
   position: relative;
+}
+
+.rr-guide-shot-frame {
   overflow: hidden;
   border: 1px solid var(--rr-edge);
   border-radius: 10px;
 }
 
-.rr-guide-shot img {
+.rr-guide-shot-frame img {
   display: block;
   width: 100%;
   height: auto;
@@ -117,6 +122,47 @@
 .rr-guide-marker:focus-visible {
   outline: 3px solid var(--rr-accent);
   outline-offset: 2px;
+}
+
+/* A circle's explanation, shown at the circle while the pointer rests on it, after a tap, or while the circle has
+ * the keyboard's focus. It stands under the circle, or over it in the lower part of the picture, and never past
+ * the picture's sides. Its own card colour is see-through in the dark theme, so the input colour lies under it. */
+.rr-guide-tip {
+  --w: min(360px, 74%);
+  --half: min(180px, 37%);
+  position: absolute;
+  box-sizing: border-box;
+  left: clamp(0px, calc(var(--x) - var(--half)), calc(100% - var(--w)));
+  top: calc(var(--y) + 22px);
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 0.6rem;
+  width: var(--w);
+  padding: 0.6rem 0.8rem 0.7rem;
+  border: 1px solid var(--rr-edge);
+  border-radius: 10px;
+  background: linear-gradient(var(--rr-card-bg), var(--rr-card-bg)), var(--rr-input-bg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  color: var(--rr-ink);
+  pointer-events: none;
+}
+
+.rr-guide-tip--above {
+  top: auto;
+  bottom: calc(100% - var(--y) + 22px);
+}
+
+.rr-guide-tip h4 {
+  margin: 0.2rem 0 0.15rem;
+  color: var(--rr-ink-strong);
+  font-size: 0.95rem;
+}
+
+.rr-guide-tip p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
 }
 
 .rr-guide-figure figcaption {
@@ -230,6 +276,10 @@
 }
 
 @media (max-width: 640px) {
+  .rr-guide-tip {
+    --w: min(300px, 78%);
+    --half: min(150px, 39%);
+  }
   .rr-guide-marker,
   .rr-guide-n {
     width: 22px;

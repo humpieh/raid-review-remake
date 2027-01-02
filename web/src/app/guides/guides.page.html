@@ -37,14 +37,16 @@
               <h3>{{ block.heading }}</h3>
             }
             <figure class="rr-guide-figure">
-              <div class="rr-guide-shot" [style.max-width.px]="block.picture.width">
-                <img
-                  [src]="'guides/' + guide.id + '/' + block.picture.file"
-                  [alt]="block.picture.alt"
-                  [width]="block.picture.width"
-                  [height]="block.picture.height"
-                  loading="lazy"
-                />
+              <div class="rr-guide-shot" [style.max-width.px]="block.picture.width" (click)="untouch($event)">
+                <div class="rr-guide-shot-frame">
+                  <img
+                    [src]="'guides/' + guide.id + '/' + block.picture.file"
+                    [alt]="block.picture.alt"
+                    [width]="block.picture.width"
+                    [height]="block.picture.height"
+                    loading="lazy"
+                  />
+                </div>
                 @for (marker of block.picture.markers; track marker.n) {
                   <button
                     type="button"
@@ -52,13 +54,31 @@
                     [class.rr-guide-marker--lit]="lit() === key(blockAt, marker.n)"
                     [style.left.%]="marker.x"
                     [style.top.%]="marker.y"
-                    [attr.aria-label]="'Go to explanation ' + marker.n"
-                    (click)="jump(blockAt, marker.n)"
-                    (mouseenter)="light(blockAt, marker.n)"
-                    (mouseleave)="light(null)"
+                    [attr.aria-label]="'Explanation ' + marker.n + ': ' + explanation(blockAt, marker.n)?.title"
+                    [attr.aria-describedby]="tipFor(blockAt)?.n === marker.n ? 'guide-tip-' + blockAt + '-' + marker.n : null"
+                    (click)="pick($event, blockAt, marker.n)"
+                    (mouseenter)="overMarker(blockAt, marker.n)"
+                    (mouseleave)="leaveMarker()"
+                    (focusin)="overMarker(blockAt, marker.n)"
+                    (focusout)="leaveMarker()"
                   >
                     {{ marker.n }}
                   </button>
+                }
+                @if (tipFor(blockAt); as tip) {
+                  <div
+                    class="rr-guide-tip"
+                    [class.rr-guide-tip--above]="tip.marker.y > 55"
+                    [style]="tipStyle(tip.marker)"
+                    [attr.id]="'guide-tip-' + blockAt + '-' + tip.n"
+                    role="tooltip"
+                  >
+                    <span class="rr-guide-n" aria-hidden="true">{{ tip.n }}</span>
+                    <div>
+                      <h4>{{ tip.item.title }}</h4>
+                      <p>{{ tip.item.text }}</p>
+                    </div>
+                  </div>
                 }
               </div>
               <figcaption>
@@ -79,8 +99,8 @@
                   class="rr-guide-item"
                   [id]="anchor(blockAt, item.n)"
                   [class.rr-guide-item--lit]="lit() === key(blockAt, item.n)"
-                  (mouseenter)="light(blockAt, item.n)"
-                  (mouseleave)="light(null)"
+                  (mouseenter)="overItem(blockAt, item.n)"
+                  (mouseleave)="leaveItem()"
                 >
                   <span class="rr-guide-n" aria-hidden="true">{{ item.n }}</span>
                   <div>
